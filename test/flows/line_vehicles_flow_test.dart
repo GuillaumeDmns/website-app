@@ -170,7 +170,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('a line with branches: its trunk, its branches folded, its trains not stopping everywhere', (tester) async {
+  testWidgets('a line with branches: every branch listed on its own lane, its trains not stopping everywhere', (tester) async {
     StopRef at(String id, double km) => StopRef(id: id, name: 'Gare $id', lat: 48.8, lon: 2.0 + km * 0.013662);
     StopRef off(String id, double km) => StopRef(id: id, name: 'Gare $id', lat: 48.8 + km * 0.009, lon: 2.0 + 2 * 0.013662);
     const line = LineSummary(id: 'C09999', name: 'Z', mode: TransportMode.transilien, color: '00A88F', textColor: 'FFFFFF');
@@ -202,28 +202,20 @@ void main() {
     // The direct train on the rail among the stops it runs past: halfway from A to D, past C (2 km of 10)
     expect(mark('direct'), findsOneWidget);
     expect(rowY(mark('direct')), greaterThan(rowY(find.widgetWithText(LineStopTile, 'Gare C'))));
-    // The branch folded, the train between it and the trunk on its row
-    final folded = find.widgetWithText(LineSpurTile, currentL10n.lineBranchFrom('Gare F'));
-    expect(folded, findsOneWidget);
-    expect(find.text('Gare E'), findsNothing);
-    expect(mark('joining'), findsOneWidget);
-    expect(rowY(mark('joining')), moreOrLessEquals(rowY(folded), epsilon: 1));
-
-    // Unfolded: its stops, the train still there once, between E and C
-    await tapOn(tester, find.text(currentL10n.lineBranchFrom('Gare F')));
-    expect(find.text('Gare E'), findsOneWidget);
-    expect(mark('joining'), findsOneWidget);
-    expect(rowY(mark('joining')), greaterThan(rowY(find.widgetWithText(LineStopTile, 'Gare E'))));
-
-    // Another way between two stops: folded as a closed loop; unfolded, its lane runs on until the stop it rejoins
+    // Every branch listed, nothing folded: the train joining at C between E and C, on E's lane
     LineStopTile stopTile(String name) =>
         tester.widget<LineStopTile>(find.byWidgetPredicate((widget) => widget is LineStopTile && widget.stop.name == name));
-    expect(tester.widget<LineSpurTile>(find.widgetWithText(LineSpurTile, currentL10n.lineBranchVia('Gare W'))).loop, isTrue);
-    expect(stopTile('Gare C').rail.joinFrom, isEmpty);
-    await tapOn(tester, find.text(currentL10n.lineBranchVia('Gare W')));
+    expect(find.text('Gare E'), findsOneWidget);
     expect(find.text('Gare W'), findsOneWidget);
-    expect(stopTile('Gare B').rail.passing, contains(1));
-    expect(stopTile('Gare C').rail.joinFrom, {1});
+    expect(mark('joining'), findsOneWidget);
+    expect(rowY(mark('joining')), greaterThan(rowY(find.widgetWithText(LineStopTile, 'Gare E'))));
+    expect(rowY(mark('joining')), lessThan(rowY(find.widgetWithText(LineStopTile, 'Gare C'))));
+    expect(tester.getCenter(mark('joining')).dx, moreOrLessEquals(tester.getTopLeft(find.byType(LineStopTile).first).dx + laneX(2), epsilon: 1));
+    // The other way from A to C, by W, on its own lane; both bend into C
+    expect(stopTile('Gare W').rail.lane, 1);
+    expect(stopTile('Gare A').rail.toBottom, {0, 1});
+    expect(stopTile('Gare C').rail.fromTop, {0, 1, 2});
+    expect(stopTile('Gare A').terminus, isTrue);
 
     await closeApp(tester);
   });
