@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/lines/line_graph.dart';
@@ -25,6 +27,13 @@ Vehicle vehicle(String id, {String? from, required String to, int direction = 0,
 List<String> layout(LineGraph graph) => [for (final row in graph.rows) '${row.stop.id}@${row.lane}'];
 
 GraphRow row(LineGraph graph, String id) => graph.rows[graph.rowOf[id]!];
+
+/// How many lanes a bend into or out of a stop crosses
+int crossings(LineGraph graph) => graph.rows.fold(0, (count, row) => count + [
+      for (final lane in {...row.fromTop, ...row.toBottom})
+        for (final other in row.passing)
+          if (other > math.min(lane, row.lane) && other < math.max(lane, row.lane)) other,
+    ].length);
 
 GraphEdge edge(LineGraph graph, String from, String to) =>
     graph.edges.singleWhere((edge) => edge.from == from && edge.to == to);
@@ -104,6 +113,21 @@ void main() {
       expect(row(graph, 'Mantes').passing, isEmpty);
       expect(graph.edges.where((edge) => edge.from == 'StLazare' && edge.to == 'Poissy'), isEmpty);
       expect(graph.edges.where((edge) => edge.from == 'Poissy' && edge.to == 'Mantes'), isEmpty);
+    });
+
+    test('lays the lanes so that no bend crosses another lane (the line J from Paris)', () {
+      final graph = lineGraph([
+        branch('Ermont', 500, ['StLazare', 'Asnieres', 'Argenteuil', 'Sannois', 'Ermont']),
+        branch('Mantes', 380, ['StLazare', 'Asnieres', 'Argenteuil', 'ValArgenteuil', 'Conflans', 'FinOise', 'Limay', 'MantesStation', 'Mantes']),
+        branch('Gisors', 340, ['StLazare', 'Asnieres', 'Argenteuil', 'ValArgenteuil', 'Conflans', 'Eragny', 'Gisors']),
+        branch('Vernon', 280, ['StLazare', 'Houilles', 'Poissy', 'Epone', 'MantesStation', 'Mantes', 'Vernon']),
+      ]);
+
+      expect(crossings(graph), 0);
+      expect(graph.laneCount, 3);
+      // Poissy's lane on the outside, Conflans' between it and the line to Ermont
+      expect(edge(graph, 'StLazare', 'Houilles').lane, 2);
+      expect(edge(graph, 'Argenteuil', 'ValArgenteuil').lane, 1);
     });
 
     test('draws a loop at the end of the line coming back up, the way back by the same stops once', () {

@@ -411,57 +411,137 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
         GraphEdge(from: from, to: to, top: rowOf[to]!, bottom: rowOf[from]!, weight: weights[(from, to)]!, back: true),
   ];
 
-  // The lanes, row after row: a stop on the lane of the stretches reaching it (the leftmost), else the first free one;
-  // one stretch leaving it on its lane, the others on the first free lanes
+  // The lanes, row after row: a stop on the lane of the stretches reaching it, else the first free one; one stretch
+  // leaving it on its lane (the spine going on, else the stretch to the closest row: the branch listed next), the
+  // others on the free lanes their bend crosses the fewest lanes to. A stretch crossed by a bend is pushed past it
+  // and the lanes laid again, until nothing is crossed (or as little as can be)
   final starting = <int, List<GraphEdge>>{};
   final ending = <int, List<GraphEdge>>{};
   for (final edge in edges) {
     (starting[edge.top] ??= []).add(edge);
     (ending[edge.bottom] ??= []).add(edge);
   }
-  final busy = <int, GraphEdge>{};
-  final rows = <GraphRow>[];
-  for (final (index, stop) in order.indexed) {
-    final ends = ending[index] ?? const <GraphEdge>[];
-    for (final edge in ends) {
-      busy.remove(edge.lane);
-    }
-    final passing = busy.keys.toSet();
-    int free(Set<int> taken) {
-      var lane = 0;
-      while (taken.contains(lane)) {
-        lane++;
+  bool spineEdge(GraphEdge edge) => onSpine.containsKey(edge.from) && onSpine.containsKey(edge.to);
+  int rank(GraphEdge edge) => edge.back ? 2 : spineEdge(edge) ? 0 : 1;
+  final minLane = <GraphEdge, int>{};
+  ({List<GraphRow> rows, int crossings, Map<GraphEdge, int> crossed}) layLanes() {
+    final crossed = <GraphEdge, int>{};
+    var crossings = 0;
+    final busy = <int, GraphEdge>{};
+    final rows = <GraphRow>[];
+    for (final (index, stop) in order.indexed) {
+      final ends = ending[index] ?? const <GraphEdge>[];
+      for (final edge in ends) {
+        busy.remove(edge.lane);
       }
-      return lane;
-    }
+      final passing = busy.keys.toSet();
+      int between(int a, int b) => passing.where((other) => other > math.min(a, b) && other < math.max(a, b)).length;
+      // A bend between the stop's lane and [other]: the stretches passing in between are crossed, pushed past it
+      void bend(int lane, int other) {
+        for (final crossedLane in passing.where((it) => it > math.min(lane, other) && it < math.max(lane, other))) {
+          crossings++;
+          final edge = busy[crossedLane]!;
+          crossed[edge] = math.max(crossed[edge] ?? 0, math.max(lane, other) + 1);
+        }
+      }
 
-    // The spine back on the left once it is free there
-    final lane = onSpine.containsKey(stop) && !passing.contains(0)
-        ? 0
-        : ends.isEmpty
-            ? free(passing)
-            : ends.map((edge) => edge.lane).reduce(math.min);
-    // Keeping its lane: the spine going on, else the stretch to the closest row (the branch listed next)
-    int rank(GraphEdge edge) => edge.back ? 2 : onSpine.containsKey(edge.from) && onSpine.containsKey(edge.to) ? 0 : 1;
-    final leaving = [...?starting[index]]
-      ..sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : a.bottom != b.bottom ? a.bottom - b.bottom : b.weight - a.weight);
-    final taken = {...passing};
-    for (final edge in leaving) {
-      edge.lane = taken.contains(lane) ? free(taken) : lane;
-      taken.add(edge.lane);
-      busy[edge.lane] = edge;
+      int fewestCrossings(Iterable<int> candidates, int from) => candidates.reduce((a, b) {
+            final byCrossings = between(from, a).compareTo(between(from, b));
+            if (byCrossings != 0) {
+              return byCrossings < 0 ? a : b;
+            }
+            final byDistance = (a - from).abs().compareTo((b - from).abs());
+            return byDistance < 0 || (byDistance == 0 && a < b) ? a : b;
+          });
+      var free = 0;
+      while (passing.contains(free)) {
+        free++;
+      }
+      // The spine back on the left once it is free there
+      final lane = onSpine.containsKey(stop) && !passing.contains(0)
+          ? 0
+          : ends.isEmpty
+              ? free
+              : ends.map((edge) => edge.lane).reduce((a, b) {
+                  int crossingsInto(int lane) => ends.fold(0, (count, edge) => count + between(edge.lane, lane));
+                  final byCrossings = crossingsInto(a).compareTo(crossingsInto(b));
+                  return byCrossings < 0 || (byCrossings == 0 && a < b) ? a : b;
+                });
+      for (final edge in ends) {
+        bend(lane, edge.lane);
+      }
+      final leaving = [...?starting[index]]
+        ..sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : a.bottom != b.bottom ? a.bottom - b.bottom : b.weight - a.weight);
+      final taken = {...passing};
+      for (final edge in leaving) {
+        final atLeast = minLane[edge] ?? 0;
+        if (!taken.contains(lane) && lane >= atLeast) {
+          edge.lane = lane;
+        } else {
+          final highest = taken.fold(math.max(lane, atLeast), math.max) + 1;
+          edge.lane = fewestCrossings([
+            for (var candidate = atLeast; candidate <= highest; candidate++)
+              if (!taken.contains(candidate)) candidate,
+          ], lane);
+          bend(lane, edge.lane);
+        }
+        taken.add(edge.lane);
+        busy[edge.lane] = edge;
+      }
+      rows.add(GraphRow(
+        stop: stops[stop]!,
+        lane: lane,
+        passing: passing,
+        fromTop: {for (final edge in ends) edge.lane},
+        toBottom: {for (final edge in leaving) edge.lane},
+        terminus: termini.contains(stop),
+        otherWayOnly: !forwardStops.contains(stop),
+        gapBefore: gaps.contains(stop),
+      ));
     }
-    rows.add(GraphRow(
-      stop: stops[stop]!,
-      lane: lane,
-      passing: passing,
-      fromTop: {for (final edge in ends) edge.lane},
-      toBottom: {for (final edge in leaving) edge.lane},
-      terminus: termini.contains(stop),
-      otherWayOnly: !forwardStops.contains(stop),
-      gapBefore: gaps.contains(stop),
-    ));
+    return (rows: rows, crossings: crossings, crossed: crossed);
   }
+
+  var best = layLanes();
+  var bestLanes = {for (final edge in edges) edge: edge.lane};
+  var crossed = best.crossed;
+  for (var attempt = 0; attempt < 12 && crossed.isNotEmpty; attempt++) {
+    var pushed = false;
+    for (final MapEntry(key: edge, value: past) in crossed.entries) {
+      if (!spineEdge(edge) && (minLane[edge] ?? 0) < past) {
+        minLane[edge] = past;
+        pushed = true;
+      }
+    }
+    if (!pushed) {
+      break;
+    }
+    final next = layLanes();
+    crossed = next.crossed;
+    if (next.crossings < best.crossings) {
+      best = next;
+      bestLanes = {for (final edge in edges) edge: edge.lane};
+    }
+  }
+  // Lanes no stretch ended up on taken out
+  final used = {for (final edge in edges) bestLanes[edge]!, for (final row in best.rows) row.lane}.toList()..sort();
+  final dense = {for (final (index, lane) in used.indexed) lane: index};
+  for (final edge in edges) {
+    edge.lane = dense[bestLanes[edge]]!;
+  }
+  final rows = [
+    for (final row in best.rows)
+      GraphRow(
+        stop: row.stop,
+        lane: dense[row.lane]!,
+        passing: {for (final lane in row.passing) dense[lane]!},
+        fromTop: {for (final lane in row.fromTop) dense[lane]!},
+        toBottom: {for (final lane in row.toBottom) dense[lane]!},
+        terminus: row.terminus,
+        otherWayOnly: row.otherWayOnly,
+        gapBefore: row.gapBefore,
+      ),
+  ];
   return LineGraph(rows: rows, edges: edges, stops: stops);
 }
 
