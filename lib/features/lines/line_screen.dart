@@ -23,7 +23,7 @@ import '../favorites/favorite_widgets.dart';
 import '../service_hours/service_hours.dart';
 import '../traffic/disruption_widgets.dart';
 import '../traffic/traffic_providers.dart';
-import 'line_tree.dart';
+import 'line_graph.dart';
 import 'line_vehicles.dart';
 import 'vehicle_sheet.dart';
 import 'widgets/line_stop_tile.dart';
@@ -48,9 +48,6 @@ class _LineScreenState extends ConsumerState<LineScreen> {
 
   /// Destination shown in that direction (a branch's headsign), null for all of them
   String? _destination;
-
-  /// Branches unfolded in the stop list, by [LineSpur.id]
-  final _unfolded = <String>{};
 
   /// Measured path of each branch, computed once
   final _paths = Expando<BranchPath>();
@@ -461,7 +458,6 @@ class _LineScreenState extends ConsumerState<LineScreen> {
               onSelectionChanged: (selection) => setState(() {
                 _direction = selection.first < 0 ? null : selection.first;
                 _destination = null;
-                _unfolded.clear();
               }),
             ),
           ),
@@ -483,8 +479,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     selected: _destination == null,
                     onSelected: (_) => setState(() {
                       _destination = null;
-                      _unfolded.clear();
-                    }),
+                          }),
                   ),
                   for (final destination in destinations)
                     ChoiceChip(
@@ -492,8 +487,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                       selected: _destination == destination,
                       onSelected: (_) => setState(() {
                         _destination = _destination == destination ? null : destination;
-                        _unfolded.clear();
-                      }),
+                              }),
                     ),
                 ],
               );
@@ -515,7 +509,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     if (_matches(detail, entry.vehicle)) entry,
                 ];
                 // Both ways, the stops only the other direction serves too (a bus taking other streets back)
-                final trunk = lineTree(
+                final graph = lineGraph(
                   shown,
                   otherWay: _direction != null
                       ? const []
@@ -524,21 +518,18 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                         ],
                 );
                 final fetchedAt = ref.watch(lineVehiclesProvider(widget.lineId)).value?.fetchedAt;
-                final rows = _TreeRows(
+                final rows = _GraphRows(
                   line: line,
                   color: color,
                   now: now,
                   closed: closed,
-                  placements: treeVehicles(
-                    trunk,
+                  graph: graph,
+                  placements: graphVehicles(
+                    graph,
                     listed,
                     pathOf: (vehicle) => _vehiclePath(detail, vehicle),
                     runsUp: (vehicle) => vehicle.direction != (_direction ?? 0),
                   ),
-                  // One lane more for an unfolded other way running beside its parent's stops
-                  width: railWidth(treeDepth(trunk) + (treeNodes(trunk).any((node) => node.spurs.any((spur) => spur.rejoin != null)) ? 1 : 0)),
-                  unfolded: _unfolded,
-                  onToggle: (id) => setState(() => _unfolded.contains(id) ? _unfolded.remove(id) : _unfolded.add(id)),
                   onOpen: (vehicles) => _openMark(line, vehicles, now),
                   scale: MediaQuery.textScalerOf(context).scale,
                 );
@@ -553,7 +544,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                         fetchedAt: fetchedAt,
                         now: now,
                       ),
-                    rows.build(trunk),
+                    rows.build(),
                   ],
                 );
               }),
@@ -564,31 +555,28 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   }
 }
 
-/// The rows of the stop list for a tree of branches: each node's stops on its lane, the branches off it folded on a
-/// row (unfolded: their own stops on the next lane), and over them the vehicles on the rail ([LineVehicleMark]),
+/// The rows of the stop list for a [LineGraph]: each stop on its row and lane, the lanes passing by, bending into a
+/// stop where branches meet and out of it where they part; over them the vehicles on the rail ([LineVehicleMark]),
 /// never on rows of their own: standing at a stop over its dot, running between two stops where they are between
 /// them; several the same way between the same stops are one mark with how many they are, and when both ways run
 /// there, each way's mark stands back to back with the other's, each against the stop it goes to.
-class _TreeRows {
-  _TreeRows({
+class _GraphRows {
+  _GraphRows({
     required this.line,
     required this.color,
     required this.now,
     required this.closed,
-    required List<TreePlacement> placements,
-    required this.width,
-    required this.unfolded,
-    required this.onToggle,
+    required this.graph,
+    required List<GraphPlacement> placements,
     required this.onOpen,
     required this.scale,
   }) {
     for (final placement in placements) {
-      if (placement.stop case final stop?) {
-        (_standing[placement.node] ??= {}).putIfAbsent(stop, () => []).add(placement);
+      if (placement.row case final row?) {
+        (_standing[row] ??= []).add(placement);
       } else {
-        (_running[placement.node] ??= {}).putIfAbsent(placement.gap!, () => []).add(placement);
+        (_running[placement.edge!] ??= []).add(placement);
       }
-      _counts[placement.node] = (_counts[placement.node] ?? 0) + 1;
     }
   }
 
@@ -596,178 +584,58 @@ class _TreeRows {
   final Color color;
   final DateTime now;
   final Set<String> closed;
-  final double width;
-  final Set<String> unfolded;
-  final ValueChanged<String> onToggle;
+  final LineGraph graph;
   final ValueChanged<List<Vehicle>> onOpen;
 
   /// The text size's scale of a row height
   final double Function(double) scale;
 
-  final _standing = <LineTreeNode, Map<int, List<TreePlacement>>>{};
-  final _running = <LineTreeNode, Map<int, List<TreePlacement>>>{};
-  final _counts = <LineTreeNode, int>{};
+  final _standing = <int, List<GraphPlacement>>{};
+  final _running = <GraphEdge, List<GraphPlacement>>{};
 
-  final _rows = <Widget>[];
+  /// The middle of each row's height
+  final _rowY = <double>[];
 
-  /// Height of the rows added so far
-  double _y = 0;
-
-  /// The lane of each node drawn
-  final _lanes = <LineTreeNode, int>{};
-
-  /// The middle of each stop's dot, by node and index in its stops
-  final _stopAt = <LineTreeNode, Map<int, Offset>>{};
-
-  /// The middle of a branch's own row, on its lane: where it leaves or joins its parent
-  final _headerAt = <LineSpur, Offset>{};
-
-  /// Where an unfolded other way comes back into its parent, on its lane
-  final _rejoinAt = <LineSpur, Offset>{};
-
-  /// The dots with vehicles standing over them
-  final _standingAt = <Offset>{};
-
-  int _countIn(LineTreeNode node) => (_counts[node] ?? 0) + node.spurs.fold(0, (count, spur) => count + _countIn(spur));
-
-  RailSpec _rail(int lane, Set<int> passing, {bool top = true, bool bottom = true}) =>
-      RailSpec(color: color, lane: lane, passing: passing, top: top, bottom: bottom, width: width);
-
-  /// Adds [row], [height] high before the text size; returns the middle of its height
-  double _add(Widget row, double height) {
-    final scaled = scale(height);
-    final middle = _y + scaled / 2;
-    _rows.add(row);
-    _y += scaled;
-    return middle;
-  }
-
-  /// The rows of [trunk]'s tree, the vehicles over them
-  Widget build(LineTrunk trunk) {
-    _of(trunk, lane: 0, passing: const {});
+  /// The rows, the vehicles over them
+  Widget build() {
+    final width = railWidth(graph.laneCount);
+    final rows = <Widget>[];
+    var y = 0.0;
+    for (final row in graph.rows) {
+      if (row.gapBefore) {
+        final gap = scale(16);
+        rows.add(SizedBox(height: gap));
+        y += gap;
+      }
+      final height = scale(LineStopTile.height);
+      _rowY.add(y + height / 2);
+      y += height;
+      rows.add(LineStopTile(
+        stop: row.stop,
+        rail: RailSpec(
+          color: color,
+          lane: row.lane,
+          passing: row.passing,
+          fromTop: row.fromTop,
+          toBottom: row.toBottom,
+          width: width,
+        ),
+        terminus: row.terminus,
+        closed: closed.contains(row.stop.id),
+        otherWayOnly: row.otherWayOnly,
+      ));
+    }
     // Wider than the capsule, for the finger; as long as it, so that two back to back stay apart
     final tapWidth = math.max(LineVehicleMark.size, 40.0);
     const box = LineVehicleMark.length;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _rows),
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
         for (final (:at, :mark) in _marks())
           Positioned(left: at.dx - tapWidth / 2, top: at.dy - box / 2, width: tapWidth, height: box, child: mark),
       ],
     );
-  }
-
-  /// [node]'s rows on [lane], the lanes [passing] by drawn across them
-  void _of(LineTreeNode node, {required int lane, required Set<int> passing}) {
-    _lanes[node] = lane;
-    final spur = node is LineSpur ? node : null;
-    final fork = spur != null && !spur.merges;
-    final count = node.stops.length;
-    // Other ways unfolded and not back yet: their lane goes on beside this node's stops until the stop they rejoin
-    final open = <String, ({int lane, LineSpur spur})>{};
-    for (var i = 0; i < count; i++) {
-      final stop = node.stops[i];
-      final top = i > 0 || fork;
-      final bottom = i < count - 1 || (spur?.merges ?? false) || spur?.rejoin != null;
-      Set<int> here() => {...passing, for (final way in open.values) way.lane};
-      for (final merging in node.spurs.where((other) => other.merges && other.attach.id == stop.id)) {
-        _spur(merging, lane: lane + 1 + open.length, parentLane: lane, passing: {...here(), if (top) lane});
-      }
-      final back = open.remove(stop.id);
-      final middle = _add(
-        LineStopTile(
-          stop: stop,
-          rail: RailSpec(
-            color: color,
-            lane: lane,
-            passing: here(),
-            top: top,
-            bottom: bottom,
-            joinFrom: {?back?.lane},
-            width: width,
-          ),
-          terminus: spur == null ? i == 0 || i == count - 1 : stop.id == spur.end.id,
-          closed: closed.contains(stop.id),
-        ),
-        LineStopTile.height,
-      );
-      (_stopAt[node] ??= {})[i] = Offset(laneX(lane), middle);
-      if (back != null) {
-        _rejoinAt[back.spur] = Offset(laneX(back.lane), middle);
-      }
-      for (final forking in node.spurs.where((other) => !other.merges && other.attach.id == stop.id)) {
-        final spurLane = lane + 1 + open.length;
-        _spur(forking, lane: spurLane, parentLane: lane, passing: {...here(), if (bottom) lane});
-        // Unfolded, another way back to a later stop of this node: its lane goes on until then
-        final rejoin = forking.rejoin;
-        if (rejoin != null &&
-            unfolded.contains(forking.id) &&
-            node.stops.skip(i + 1).any((later) => later.id == rejoin.id)) {
-          open[rejoin.id] = (lane: spurLane, spur: forking);
-        }
-      }
-    }
-  }
-
-  /// A branch off its parent: its row, and when unfolded its stops on its own [lane] (after the row when it leaves
-  /// the parent, before it when it joins it)
-  void _spur(LineSpur spur, {required int lane, required int parentLane, required Set<int> passing}) {
-    _lanes[spur] = lane;
-    final expanded = unfolded.contains(spur.id);
-    void header() => _headerAt[spur] = Offset(
-          laneX(lane),
-          _add(
-            LineSpurTile(
-              title: switch (spur) {
-                LineSpur(otherWay: true) => currentL10n.lineBranchOtherWay(spur.stops.first.name),
-                LineSpur(rejoin: _?) => currentL10n.lineBranchVia(spur.stops.first.name),
-                _ => null,
-              },
-              loop: spur.rejoin != null,
-              end: spur.end,
-              merges: spur.merges,
-              stopCount: spur.stopCount,
-              vehicleCount: _countIn(spur),
-              mode: line.mode,
-              expanded: expanded,
-              rail: _rail(lane, passing.difference({lane})),
-              parentLane: parentLane,
-              onToggle: () => onToggle(spur.id),
-            ),
-            LineSpurTile.height,
-          ),
-        );
-    if (!expanded) {
-      // Folded, its vehicles stand on its row
-      header();
-    } else if (spur.merges) {
-      _of(spur, lane: lane, passing: passing);
-      header();
-    } else {
-      header();
-      _of(spur, lane: lane, passing: passing);
-    }
-  }
-
-  /// Where the stop [index] of [node]'s sequence (with the stop a branch is attached at) is drawn: its dot; the
-  /// branch's own row for the stop it is attached at, or for any of its stops while it is folded
-  Offset? _sequenceAt(LineTreeNode node, int index) {
-    final header = node is LineSpur ? _headerAt[node] : null;
-    final stops = _stopAt[node];
-    if (node is LineSpur) {
-      if (!unfolded.contains(node.id) || stops == null) {
-        return header;
-      }
-      if (node.merges) {
-        return index >= node.stops.length ? header : stops[index];
-      }
-      if (index == 0) {
-        return header;
-      }
-      return index - 1 < node.stops.length ? stops[index - 1] : _rejoinAt[node] ?? header;
-    }
-    return stops?[index];
   }
 
   /// The marks of the vehicles: standing at stops, then running between them
@@ -775,7 +643,8 @@ class _TreeRows {
     final marks = <({Offset at, Widget mark})>[];
     // From the middle of a capsule to the dot it goes to: its nose just on the dot's edge
     const reach = LineVehicleMark.length / 2 + 2;
-    void add(List<TreePlacement> placements, Offset at, {required bool atStop}) => marks.add((
+    const half = LineVehicleMark.length / 2;
+    void add(List<GraphPlacement> placements, Offset at, {required bool atStop}) => marks.add((
           at: at,
           mark: LineVehicleMark(
             line: line,
@@ -787,75 +656,58 @@ class _TreeRows {
           ),
         ));
 
-    for (final MapEntry(key: node, value: stops) in _standing.entries) {
-      for (final MapEntry(key: index, value: placements) in stops.entries) {
-        final at = _stopAt[node]?[index];
-        if (at == null) {
-          // A folded branch: its vehicles on its row
-          if (node case final LineSpur spur when _headerAt[spur] != null) {
-            add(placements, _headerAt[spur]!, atStop: true);
-          }
-          continue;
-        }
-        _standingAt.add(at);
-        final up = [for (final placement in placements) if (placement.reverse) placement];
-        final down = [for (final placement in placements) if (!placement.reverse) placement];
-        if (up.isNotEmpty && down.isNotEmpty) {
-          // Both ways at the same stop: back to back over its dot
-          add(up, at.translate(0, -LineVehicleMark.length / 2), atStop: true);
-          add(down, at.translate(0, LineVehicleMark.length / 2), atStop: true);
-        } else {
-          add(placements, at, atStop: true);
-        }
+    for (final MapEntry(key: index, value: placements) in _standing.entries) {
+      final at = Offset(laneX(graph.rows[index].lane), _rowY[index]);
+      final up = [for (final placement in placements) if (placement.reverse) placement];
+      final down = [for (final placement in placements) if (!placement.reverse) placement];
+      if (up.isNotEmpty && down.isNotEmpty) {
+        // Both ways at the same stop: back to back over its dot
+        add(up, at.translate(0, -half), atStop: true);
+        add(down, at.translate(0, half), atStop: true);
+      } else {
+        add(placements, at, atStop: true);
       }
     }
 
-    for (final MapEntry(key: node, value: gaps) in _running.entries) {
-      final x = laneX(_lanes[node] ?? 0);
-      for (final MapEntry(key: gap, value: placements) in gaps.entries) {
-        final from = _sequenceAt(node, gap);
-        final to = _sequenceAt(node, gap + 1);
-        if (from == null || to == null) {
-          continue;
-        }
-        final top = math.min(from.dy, to.dy);
-        final bottom = math.max(from.dy, to.dy);
-        final middle = (top + bottom) / 2;
-        // Clear of the vehicles standing at the two stops
-        const half = LineVehicleMark.length / 2;
-        final low = top + reach + (_standingAt.contains(Offset(x, top)) ? half : 0);
-        final high = bottom - reach - (_standingAt.contains(Offset(x, bottom)) ? half : 0);
-        final up = [for (final placement in placements) if (placement.reverse) placement];
-        final down = [for (final placement in placements) if (!placement.reverse) placement];
-        if (up.isNotEmpty && down.isNotEmpty) {
-          // Both ways: back to back, each against the stop it goes to (around the middle when crowded)
-          final room = high - low >= LineVehicleMark.length;
-          add(up, Offset(x, room ? low : middle - half), atStop: false);
-          add(down, Offset(x, room ? high : middle + half), atStop: false);
-        } else if (bottom - top < 2 * reach) {
-          // A folded branch's row: on it
-          add(placements, Offset(x, middle), atStop: false);
-        } else {
-          // One way: where the one ahead is between the two stops
-          final ahead = placements.reduce((a, b) => (a.reverse ? a.position < b.position : a.position > b.position) ? a : b);
-          final share = (ahead.position - gap).clamp(0.0, 1.0);
-          final y = from.dy + (to.dy - from.dy) * share;
-          add(placements, Offset(x, low <= high ? y.clamp(low, high) : middle), atStop: false);
-        }
+    final rowHeight = scale(LineStopTile.height);
+    for (final MapEntry(key: edge, value: placements) in _running.entries) {
+      // On the stretch's lane, clear of the vehicles standing at its two stops
+      final x = laneX(edge.lane);
+      final top = _rowY[edge.top];
+      final bottom = _rowY[edge.bottom];
+      final low = top + reach + (_standing.containsKey(edge.top) ? half : 0);
+      final high = bottom - reach - (_standing.containsKey(edge.bottom) ? half : 0);
+      final middle = (top + bottom) / 2;
+      final up = [for (final placement in placements) if (placement.reverse) placement];
+      final down = [for (final placement in placements) if (!placement.reverse) placement];
+      if (up.isNotEmpty && down.isNotEmpty) {
+        // Both ways: back to back, each against the stop it goes to (around the middle when crowded)
+        final room = high - low >= LineVehicleMark.length;
+        add(up, Offset(x, room ? low : middle - half), atStop: false);
+        add(down, Offset(x, room ? high : middle + half), atStop: false);
+        continue;
       }
+      // One way: where the one ahead is between the two stops; on a stretch passing by other rows, within a row of
+      // the stop it left or of the one it goes to
+      final reverse = placements.first.reverse;
+      final ahead = placements.reduce((a, b) => (reverse ? a.share < b.share : a.share > b.share) ? a : b);
+      final long = bottom - top > rowHeight * 1.5;
+      final y = !long
+          ? top + (bottom - top) * ahead.share
+          : ahead.share < 0.5
+              ? low + ahead.share * rowHeight
+              : high - (1 - ahead.share) * rowHeight;
+      add(placements, Offset(x, low <= high ? y.clamp(low, high) : middle), atStop: false);
     }
     return marks;
   }
 
   /// What a screen reader says of a mark: its vehicle, or how many and the one ahead
-  String _label(List<TreePlacement> placements) {
+  String _label(List<GraphPlacement> placements) {
     final first = vehicleLabel(placements.first.vehicle, now, line.mode);
     return placements.length == 1 ? first : '${vehiclesCount(line.mode, placements.length)} · $first';
   }
 }
-
-/// How deep [node]'s branches go: 0 for a trunk alone
-int treeDepth(LineTreeNode node) => node.spurs.fold(0, (depth, spur) => math.max(depth, 1 + treeDepth(spur)));
 
 /// The headsign of the branch [vehicle] runs on, null when the line has no such branch
 String? headsignOf(LineDetail detail, Vehicle vehicle) {
