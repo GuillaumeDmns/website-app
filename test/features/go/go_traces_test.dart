@@ -35,8 +35,9 @@ import '../../support/go_replay.dart';
 /// (`choose` events), the same way.
 ///
 /// Checked for every session: played to its end; the departure aimed at never swaps back and forth before boarding
-/// (A, B, then A again within 3 minutes, the user choosing nothing); the end reached when the trace reached it; and on
-/// board each ride, the departure GO follows is the one taken.
+/// (A, B, then A again within 3 minutes, the user choosing nothing); never waiting for a departure gone 2.5 min ago
+/// without saying it is missed; the end reached when the trace reached it; and on board each ride, never before the
+/// departure GO follows left (a minute's leeway), that departure the one taken.
 void main() {
   final folder = Directory('traces');
   final sessions = _sessions(folder);
@@ -105,6 +106,17 @@ void main() {
               reason: 'ride $step: aimed at ${a.id}, ${b.id} then ${c.id} again by ${_clock(c.at)}');
         }
 
+        // Waiting: never for a departure gone minutes ago without a word (missed, the next one kept); not travelling
+        // (12 km from the stop), nothing to say
+        for (final (:at, :state) in said['onBoard'] == false ? const <GoReplayed>[] : replayed) {
+          final progress = state.progress;
+          final vehicle = state.vehicleStep == step ? state.vehicle : null;
+          if (progress.step == step && progress.phase == GoPhase.waiting && vehicle != null && vehicle.atStop != true &&
+              vehicle.time.isBefore(at.subtract(const Duration(minutes: 2, seconds: 30))) && progress.issue == null) {
+            fail('ride $step: at ${_clock(at)} still waiting for ${_identity(vehicle)}, gone at ${_clock(vehicle.time)}');
+          }
+        }
+
         // On board: the departure followed, the one taken
         final onBoard = replayed.where((replayed) => replayed.state.progress.step == step && replayed.state.progress.phase == GoPhase.onBoard);
         if (said['onBoard'] == false) {
@@ -121,6 +133,12 @@ void main() {
         summary.add('ride $step: on board ${_clock(onBoard.first.at)}–${_clock(last.at)}, follows '
             '${followed == null ? '?' : _identity(followed.departure)} (${_clock(section.departure)} → ${_clock(section.arrival)})'
             '${taken[step] == null ? '' : ', taken ${_identity(taken[step]!)}'}');
+        // Never on board before it left
+        if (followed != null) {
+          expect(onBoard.first.at.isBefore(followed.departure.time.subtract(const Duration(seconds: 60))), isFalse,
+              reason: 'ride $step: on board at ${_clock(onBoard.first.at)}, ${_identity(followed.departure)} leaving at '
+                  '${_clock(followed.departure.time)}');
+        }
         if (taken[step] case final truth?) {
           expect(followed != null && sameVehicleDeparture(followed.departure, truth), isTrue,
               reason: 'ride $step: follows ${followed == null ? 'none' : _identity(followed.departure)}, took ${_identity(truth)}');

@@ -317,6 +317,38 @@ void main() {
     expect(tracker.eta(progress, null), plan.arrival);
   });
 
+  test('a rough position\'s speed is no ride: the network\'s jumps on the platform never put the user on board', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    // Saint-Lazare, metro 12: a position of the network 100 m off, "7 m/s", 120 m along the line, three minutes before
+    // the metro comes
+    final (rough, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 100));
+    expect(rough.phase, GoPhase.waiting);
+
+    // The same from the GPS: the metro moving with the user
+    final (precise, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 8));
+    expect(precise.phase, GoPhase.onBoard);
+  });
+
+  test('a sign of boarding no departure explains is noise: on board only once one left since the user was seen off it', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    // Seen by the GPS on the platform at 8:03
+    final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
+    GoInput moving(DateTime now, List<Departure> departures) => GoInput(
+        now: now, position: ride.line.pointAt(150), accuracy: 8, speed: 10, fixAt: now, vehicleStep: 1, departures: departures,
+        realtimeDepartures: true);
+
+    // At 8:03:20 moving along the line, though the last metro left at 8:01 and the next one leaves at 8:06: still waiting
+    final (noise, _) = tracker.update(seen, moving(at(3, 20), [departure(at(1)), departure(at(6))]));
+    expect(noise.phase, GoPhase.waiting);
+
+    // A metro left at 8:03:05: on it
+    final (onBoard, _) = tracker.update(seen, moving(at(3, 20), [departure(at(1)), departure(at(3, 5)), departure(at(6))]));
+    expect(onBoard.phase, GoPhase.onBoard);
+    expect(onBoard.departedAt, at(3, 5));
+  });
+
   test('seen on board only far down the line: never left before the GPS last saw the user on the platform', () {
     // Like the line L at Bécon: the metro of 8:06 late beyond what the real time said, the user still on the platform
     // at 8:08:30 by the GPS, then only rough positions until one far down the line

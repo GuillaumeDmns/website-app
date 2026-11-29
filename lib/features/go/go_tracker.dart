@@ -189,6 +189,7 @@ class GoProgress {
     this.byClock = false,
     this.seenStep,
     this.preciseFixAt,
+    this.offAt,
     this.hintStop = 0,
     this.pendingHintStop,
   });
@@ -244,6 +245,10 @@ class GoProgress {
   /// underground
   final DateTime? preciseFixAt;
 
+  /// When a precise fix last saw the user off a vehicle: on the way to a ride's stop, or on its platform. The vehicle
+  /// they board left after that (see [GoTracker._departureTaken])
+  final DateTime? offAt;
+
   /// On board underground: the last stop a rough position was taken as a sign of being at ([stopFloor]'s like for
   /// hints), and a stop further back than the clock waiting for a second hint to confirm it
   final int hintStop;
@@ -268,6 +273,7 @@ class GoProgress {
     bool? byClock,
     int? Function()? seenStep,
     DateTime? preciseFixAt,
+    DateTime? offAt,
     int? hintStop,
     int? Function()? pendingHintStop,
   }) =>
@@ -290,6 +296,7 @@ class GoProgress {
         byClock: byClock ?? this.byClock,
         seenStep: seenStep != null ? seenStep() : this.seenStep,
         preciseFixAt: preciseFixAt ?? this.preciseFixAt,
+        offAt: offAt ?? this.offAt,
         hintStop: hintStop ?? this.hintStop,
         pendingHintStop: pendingHintStop != null ? pendingHintStop() : this.pendingHintStop,
       );
@@ -334,6 +341,7 @@ class GoInput {
     this.fixAt,
     this.vehicle,
     this.vehicleStep,
+    this.departures,
     this.realtimeDepartures = false,
     this.relocate = false,
   });
@@ -351,6 +359,10 @@ class GoInput {
   /// Real-time departure of the planned vehicle at the boarding stop of the ride [vehicleStep], when found
   final Departure? vehicle;
   final int? vehicleStep;
+
+  /// The departures seen at the boarding stop of the ride [vehicleStep], departed ones included with their last times;
+  /// null when unknown (nothing then rules a boarding out)
+  final List<Departure>? departures;
 
   /// The departures of the ride [vehicleStep] come with real time (see [GoState.realtimeDepartures])
   final bool realtimeDepartures;
@@ -595,6 +607,12 @@ class GoTracker {
       }
     }
 
+    // Seen off any vehicle, on the way to a ride or at its stop: the one they board leaves after that
+    if (fix != null && (input.accuracy ?? 0) <= _preciseAccuracy &&
+        (current.phase == GoPhase.moving || current.phase == GoPhase.waiting)) {
+      current = current.copyWith(offAt: input.fixAt ?? input.now);
+    }
+
     // Right by the destination on the last step
     if (current.phase != GoPhase.arrived && fix != null && current.step >= steps.length - 1 &&
         _atDestination(current, fix, input.accuracy, input.now)) {
@@ -693,7 +711,13 @@ class GoTracker {
       // Already riding the next vehicle (seen far along its line too, back from a tunnel, unless still on the walk)
       if (!done && nextStep != null && nextStep.isRide) {
         final onWalk = projection != null && projection.distance <= 60;
-        done = _riding(nextStep, fix, input.speed ?? 0, far: !onWalk) != null;
+        final riding = _riding(nextStep, fix, _fixSpeed(input), far: !onWalk);
+        // Only once one of its departures can have taken the user (principle 6)
+        done = riding != null &&
+            _departureTaken(nextStep, current.step + 1, current, input,
+                    expectedDeparture(nextStep, current, input.vehicleOf(current.step + 1)), riding.along,
+                    _leftAt(nextStep, input.now, riding.along, _fixSpeed(input))) !=
+                null;
       }
 
       // Hurry: the vehicle leaves before the user gets to the stop at a normal pace
@@ -789,14 +813,18 @@ class GoTracker {
       ));
     }
 
-    // Seen riding: on board, of the vehicle seen leaving then
-    final speed = input.speed ?? 0;
+    // Seen riding: on board, of a departure that left since the user was last seen off it (principle 6); a sign no
+    // departure explains is noise (the network's positions jumping on a metro platform)
+    final speed = _fixSpeed(input);
     final precise = fix != null && (input.accuracy ?? 0) <= _preciseAccuracy;
     if (fix != null) {
       final riding = _riding(ride, fix, speed);
       if (riding != null) {
         final left = _leftAt(ride, input.now, riding.along, speed, seat: current.preciseAlong);
-        return _board(current, input.now, _departureTaken(departure, input.now, riding.along, left), byClock: !precise);
+        final taken = _departureTaken(ride, current.step, current, input, departure, riding.along, left);
+        if (taken != null) {
+          return _board(current, input.now, taken, byClock: !precise);
+        }
       }
     }
 
@@ -886,6 +914,10 @@ class GoTracker {
     return far && awayFromStop && projection.distance < 100 && projection.along >= beyond ? projection : null;
   }
 
+  /// The speed of [input]'s fix when it is precise (a P fix): a rougher one's is the jump between two rough positions
+  /// (7 m/s on a metro platform), no movement
+  static double _fixSpeed(GoInput input) => (input.accuracy ?? 0) <= _preciseAccuracy ? input.speed ?? 0 : 0;
+
   /// Nobody waits this far down the line from their stop: seen there, the user is on board…
   static const _farAlong = 400.0;
 
@@ -909,28 +941,61 @@ class GoTracker {
   /// Waiting for a vehicle only scheduled, how late it may still come before it is given up for missed
   static const _scheduledLateness = Duration(minutes: 3);
 
-  /// When the vehicle the user is on left, seen [along] meters from the stop at [now] and estimated to have [left]
-  /// then. Close to the stop (the first fixes on board), that is well known: the [expected] departure when it is
-  /// within a minute of it (its real time is the more precise), else the user is on another vehicle than expected: a
-  /// late one (taken after it was given up for missed and the next one retained) or one before the planned one.
-  /// Further, stops on the way blur it: only an expected departure still to come is surely not the one taken.
-  static DateTime _departureTaken(DateTime expected, DateTime now, double along, DateTime left) {
-    final anotherVehicle = expected.isAfter(now.add(const Duration(minutes: 1))) ||
-        along <= 500 && expected.difference(left).abs() > const Duration(minutes: 1);
-    return anotherVehicle ? left : expected;
+  /// How much a departure's real time may be off when it left: a train left this long before its time said…
+  static const _realtimeEarly = Duration(seconds: 60);
+
+  /// …or this long after (the user moving along the line as its time comes)
+  static const _realtimeLate = Duration(seconds: 60);
+
+  /// When the departure the user is on left, of the ride [ride] (step [step]), seen [along] meters down its line and
+  /// estimated to have left at [left]; null when no departure can have taken them (principle 6).
+  ///
+  /// Which one: of the departures seen at its stop, those that left since the user was last seen off a vehicle
+  /// ([GoProgress.offAt], a minute of leeway for the real time, [_scheduledLateness] for one only scheduled) and by now;
+  /// the one aimed at ([expected]) when it is one of them, else the one leaving closest to [left]. Without the departures
+  /// known, the one aimed at when it can be the one, else one leaving when the user was seen to.
+  ///
+  /// When: that departure's time, unless the user was seen leaving close to the stop (within 500 m: the first fixes on
+  /// board) more than a minute off it (a train late beyond what its real time said); never before the user was last
+  /// seen off it (seen on board only far down the line, the schedule's time made the late direct of 9:16 at Bécon the
+  /// stopping train of 9:14, gone while the user still stood there).
+  DateTime? _departureTaken(GoStep ride, int step, GoProgress progress, GoInput input, DateTime expected, double along,
+      DateTime left) {
+    final now = input.now;
+    final off = progress.offAt;
+    bool canBe(DateTime time, {required bool realtime}) =>
+        !time.isAfter(now.add(_realtimeLate)) &&
+        (off == null || !time.isBefore(off.subtract(realtime ? _realtimeEarly : _scheduledLateness)));
+    final realtime = input.vehicleOf(step)?.realtime ?? (input.vehicleStep == step && input.realtimeDepartures);
+    final listed = input.vehicleStep == step ? input.departures : null;
+    DateTime? taken;
+    if (listed == null) {
+      taken = canBe(expected, realtime: realtime) ? expected : left;
+    } else {
+      final times = [
+        for (final departure in listed)
+          if (departure.cancelled != true && canBe(departure.time, realtime: departure.realtime)) departure.time,
+      ];
+      if (times.isEmpty) {
+        return null;
+      }
+      taken = times.contains(expected)
+          ? expected
+          : times.reduce((a, b) => a.difference(left).abs() <= b.difference(left).abs() ? a : b);
+    }
+    if (along <= _seenLeavingMeters && taken.difference(left).abs() > const Duration(minutes: 1)) {
+      taken = left;
+    }
+    return off != null && taken.isBefore(off) ? off : taken;
   }
+
+  /// Seen this close to the stop on board, when the vehicle left is well measured
+  static const _seenLeavingMeters = 500.0;
 
   GoProgress _board(GoProgress progress, DateTime? now, DateTime? departure, {bool byClock = false}) {
     final ride = stepOf(progress);
     if (ride == null) {
       return progress;
-    }
-    // Never left before the GPS last saw the user on the platform: seen on board only far down the line (rough
-    // positions as the train left), the schedule's time made the direct of 9:16 at Bécon the stopping one of 9:14,
-    // gone while the user still stood there (November 2026)
-    final seen = progress.phase == GoPhase.waiting ? progress.preciseAt : null;
-    if (departure != null && seen != null && departure.isBefore(seen)) {
-      departure = seen;
     }
     // Schedule shift from the real departure: later or earlier than planned (an earlier vehicle, a late one taken
     // after the next one was retained), clamped so that a wrong detection never shifts by hours
@@ -1348,6 +1413,8 @@ class GoTracker {
       phase: _phaseOf(next),
       shift: progress.shift,
       lastFixAt: progress.lastFixAt,
+      preciseFixAt: progress.preciseFixAt,
+      offAt: progress.offAt,
       fired: progress.fired,
       byClock: byClock,
       seenStep: byClock ? _seenBefore(progress) : null,
