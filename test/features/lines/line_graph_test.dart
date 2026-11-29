@@ -203,6 +203,29 @@ void main() {
       expect(row(extra, 'X').otherWayOnly, isTrue);
     });
 
+    test('runs the other direction beside a stop only the listed one serves (the 276 at Général Leclerc)', () {
+      final leclerc = lineGraph(
+        [branch('E', 100, ['A', 'B', 'L', 'C', 'E'])],
+        otherWay: [branch('A', 100, ['E', 'C', 'B', 'A'])],
+      );
+
+      expect(layout(leclerc), ['A@0', 'B@0', 'L@0', 'C@0', 'E@0']);
+      // B → C, run towards A only, on a lane of its own by L
+      expect(edge(leclerc, 'B', 'C').lane, 1);
+      expect(row(leclerc, 'L').passing, {1});
+      expect(row(leclerc, 'L').otherWayOnly, isFalse);
+    });
+
+    test('leaves out a stretch of the other direction skipping a stop it serves too (a direct bus back)', () {
+      final direct = lineGraph(
+        [branch('E', 100, ['A', 'B', 'L', 'C', 'E'])],
+        otherWay: [branch('A', 100, ['E', 'C', 'L', 'B', 'A']), branch('A', 20, ['E', 'C', 'B', 'A'])],
+      );
+
+      expect(layout(direct), ['A@0', 'B@0', 'L@0', 'C@0', 'E@0']);
+      expect(direct.edges.where((edge) => edge.from == 'B' && edge.to == 'C'), isEmpty);
+    });
+
     test('adds nothing for a direction serving the same stops back', () {
       final same = lineGraph([going], otherWay: [branch('A', 100, ['E', 'D', 'C', 'B', 'A'])]);
       expect(layout(same), ['A@0', 'B@0', 'C@0', 'D@0', 'E@0']);

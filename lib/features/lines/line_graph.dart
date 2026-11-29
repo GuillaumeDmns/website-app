@@ -165,6 +165,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
   final weights = <(String, String), int>{};
   final forwardEdges = <(String, String)>{};
   final forwardStops = <String>{};
+  final otherWayStops = <String>{};
   final starts = <String>[];
   final termini = <String>{};
 
@@ -198,6 +199,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
     final sequence = stopsOnce(branch).reversed.toList();
     if (sequence.any((stop) => forwardStops.contains(keyOf(stop)))) {
       add(sequence, branch.tripCount, forward: false);
+      otherWayStops.addAll(sequence.map(keyOf));
     }
   }
   if (stops.isEmpty) {
@@ -224,8 +226,9 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
   }
 
   // A stretch skipping stops another way links (a direct train): left out, one after the other (the least run
-  // first, the busiest branch's last), so that what one can reach stays reachable. The listed direction's only by stops it serves: a stop only
-  // the other direction serves is another way, not a stop skipped.
+  // first, the busiest branch's last), so that what one can reach stays reachable. Each direction's only by stops it
+  // serves: a stop only one direction serves is another way for the other one, not a stop skipped (the 276's Général
+  // Leclerc, served towards Asnières only: the buses towards La Défense run beside it, on a lane of their own).
   final all = outOf(weights.keys);
   final skipped = <(String, String)>{};
   bool reachable(String from, String to, (String, String) without) {
@@ -237,7 +240,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
       for (final next in all[stop] ?? const <String>[]) {
         if ((stop, next) == without ||
             skipped.contains((stop, next)) ||
-            (forward && next != to && !forwardStops.contains(next)) ||
+            (next != to && !(forward ? forwardStops : otherWayStops).contains(next)) ||
             !seen.add(next)) {
           continue;
         }
