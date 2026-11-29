@@ -34,6 +34,7 @@ class GraphEdge {
 /// ([toBottom])
 class GraphRow {
   GraphRow({
+    required this.key,
     required this.stop,
     required this.lane,
     required this.passing,
@@ -44,6 +45,9 @@ class GraphRow {
     required this.gapBefore,
   });
 
+  /// The stop's key in the graph ([GraphEdge.from], [LineGraph.rowOf]): its stop area's id, with its name when a
+  /// branch stops at two quays of that stop area under different names ([graphKey])
+  final String key;
   final StopRef stop;
   final int lane;
   final Set<int> passing;
@@ -69,7 +73,19 @@ class LineGraph {
   final List<GraphEdge> edges;
   final Map<String, StopRef> stops;
 
-  late final Map<String, int> rowOf = {for (final (index, row) in rows.indexed) row.stop.id: index};
+  late final Map<String, int> rowOf = {for (final (index, row) in rows.indexed) row.key: index};
+
+  /// The keys of the rows of each stop area, in the order of the rows: two when a branch stops at two of its quays
+  late final Map<String, List<String>> keysOf = () {
+    final keys = <String, List<String>>{};
+    for (final row in rows) {
+      (keys[row.stop.id] ??= []).add(row.key);
+    }
+    return keys;
+  }();
+
+  /// The first row of the stop area [stopId] (the vehicles' stops are stop areas)
+  int? rowOfStop(String stopId) => switch (keysOf[stopId]) { final keys? => rowOf[keys.first], null => null };
 
   /// How many lanes it needs side by side
   late final int laneCount = rows.fold(
@@ -118,6 +134,23 @@ class LineGraph {
   }
 }
 
+/// The key of a stop in the graph of [branches]: its stop area's id, with its name for a stop area one of them stops at
+/// under two names (two quays, as the 277 at "Nanterre - Université RER" then "- Gascogne", or at "Voltaire
+/// Lumières" then "Place Voltaire" with "Gabriel Péri" between: two stops, not a loop). A stop area served twice under
+/// one name stays one stop: a loop coming back to it.
+String Function(StopRef stop) graphKey(List<LineBranch> branches) {
+  final split = <String>{};
+  for (final branch in branches) {
+    final names = <String, String>{};
+    for (final stop in branch.stops) {
+      if (names.putIfAbsent(stop.id, () => stop.name) != stop.name) {
+        split.add(stop.id);
+      }
+    }
+  }
+  return (stop) => split.contains(stop.id) ? '${stop.id}\n${stop.name}' : stop.id;
+}
+
 /// The stop list of [branches] (one direction, or the branches to one destination) as a [LineGraph]. The branches of
 /// the [otherWay] (both ways: the other directions' branches) add, read against their direction, the stops only they
 /// serve and the stretches only they run; those sharing no stop with [branches] are left out.
@@ -127,19 +160,21 @@ class LineGraph {
 /// runs the same stretch down too (a bus going back the way it came, at the end of a loop).
 LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = const []}) {
   final ordered = [...branches]..sort((a, b) => b.tripCount.compareTo(a.tripCount));
+  final keyOf = graphKey([...branches, ...otherWay]);
   final stops = <String, StopRef>{};
   final weights = <(String, String), int>{};
   final forwardEdges = <(String, String)>{};
   final forwardStops = <String>{};
+  final otherWayStops = <String>{};
   final starts = <String>[];
   final termini = <String>{};
 
   void add(List<StopRef> sequence, int trips, {required bool forward}) {
     for (final stop in sequence) {
-      stops.putIfAbsent(stop.id, () => stop);
+      stops.putIfAbsent(keyOf(stop), () => stop);
     }
     for (var i = 0; i + 1 < sequence.length; i++) {
-      final edge = (sequence[i].id, sequence[i + 1].id);
+      final edge = (keyOf(sequence[i]), keyOf(sequence[i + 1]));
       if (edge.$1 == edge.$2) {
         continue;
       }
@@ -156,14 +191,15 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
       continue;
     }
     add(sequence, branch.tripCount, forward: true);
-    forwardStops.addAll(sequence.map((stop) => stop.id));
-    starts.add(sequence.first.id);
-    termini.addAll({sequence.first.id, sequence.last.id});
+    forwardStops.addAll(sequence.map(keyOf));
+    starts.add(keyOf(sequence.first));
+    termini.addAll({keyOf(sequence.first), keyOf(sequence.last)});
   }
   for (final branch in [...otherWay]..sort((a, b) => b.tripCount.compareTo(a.tripCount))) {
     final sequence = stopsOnce(branch).reversed.toList();
-    if (sequence.any((stop) => forwardStops.contains(stop.id))) {
+    if (sequence.any((stop) => forwardStops.contains(keyOf(stop)))) {
       add(sequence, branch.tripCount, forward: false);
+      otherWayStops.addAll(sequence.map(keyOf));
     }
   }
   if (stops.isEmpty) {
@@ -190,8 +226,9 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
   }
 
   // A stretch skipping stops another way links (a direct train): left out, one after the other (the least run
-  // first, the busiest branch's last), so that what one can reach stays reachable. The listed direction's only by stops it serves: a stop only
-  // the other direction serves is another way, not a stop skipped.
+  // first, the busiest branch's last), so that what one can reach stays reachable. Each direction's only by stops it
+  // serves: a stop only one direction serves is another way for the other one, not a stop skipped (the 276's Général
+  // Leclerc, served towards Asnières only: the buses towards La Défense run beside it, on a lane of their own).
   final all = outOf(weights.keys);
   final skipped = <(String, String)>{};
   bool reachable(String from, String to, (String, String) without) {
@@ -203,7 +240,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
       for (final next in all[stop] ?? const <String>[]) {
         if ((stop, next) == without ||
             skipped.contains((stop, next)) ||
-            (forward && next != to && !forwardStops.contains(next)) ||
+            (next != to && !(forward ? forwardStops : otherWayStops).contains(next)) ||
             !seen.add(next)) {
           continue;
         }
@@ -217,7 +254,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
   }
 
   final busiest = stopsOnce(ordered.firstWhere((branch) => branch.stops.isNotEmpty));
-  final busiestEdges = {for (var i = 0; i + 1 < busiest.length; i++) (busiest[i].id, busiest[i + 1].id)};
+  final busiestEdges = {for (var i = 0; i + 1 < busiest.length; i++) (keyOf(busiest[i]), keyOf(busiest[i + 1]))};
   for (final edge in [...weights.keys]
     ..sort((a, b) => busiestEdges.contains(a) != busiestEdges.contains(b) ? (busiestEdges.contains(a) ? 1 : -1) : byWeight(b, a))) {
     if (reachable(edge.$1, edge.$2, edge)) {
@@ -302,9 +339,9 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
 
   // The spine: the busiest branch, run on up (down) while a single stop leads into (out of) its end
   final spine = <String>[];
-  for (final stop in busiest) {
-    if (!spine.contains(stop.id)) {
-      spine.add(stop.id);
+  for (final stop in busiest.map(keyOf)) {
+    if (!spine.contains(stop)) {
+      spine.add(stop);
     }
   }
   while ((into[spine.first] ?? const []).length == 1 && !spine.contains(into[spine.first]!.single)) {
@@ -489,6 +526,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
         busy[edge.lane] = edge;
       }
       rows.add(GraphRow(
+        key: stop,
         stop: stops[stop]!,
         lane: lane,
         passing: passing,
@@ -532,6 +570,7 @@ LineGraph lineGraph(List<LineBranch> branches, {List<LineBranch> otherWay = cons
   final rows = [
     for (final row in best.rows)
       GraphRow(
+        key: row.key,
         stop: row.stop,
         lane: dense[row.lane]!,
         passing: {for (final lane in row.passing) dense[lane]!},
@@ -574,12 +613,12 @@ List<GraphPlacement> graphVehicles(
 }) {
   final placed = <GraphPlacement>[];
   for (final (:vehicle, :progress) in vehicles) {
-    final to = graph.rowOf[vehicle.toStopId];
+    final to = graph.rowOfStop(vehicle.toStopId);
     if (to == null) {
       continue;
     }
     final fromId = vehicle.fromStopId;
-    final from = fromId == null ? null : graph.rowOf[fromId];
+    final from = fromId == null ? null : graph.rowOfStop(fromId);
     if (isAtStop(vehicle, progress) || fromId == vehicle.toStopId) {
       placed.add((
         row: to,
@@ -597,15 +636,33 @@ List<GraphPlacement> graphVehicles(
     final path = pathOf?.call(vehicle);
     bool near(String stop) => path?.alongStop(graph.stops[stop]!) != null;
     final through = path == null ? null : near;
-    // Run the way the stretches go, else against it (the other direction)
-    final forward = graph.route(fromId, vehicle.toStopId, through: through);
-    final backward = forward == null ? graph.route(vehicle.toStopId, fromId, through: through) : null;
+    // Run the way the stretches go, else against it (the other direction); between the rows of its stop areas closest
+    // to each other on the way (a stop area listed twice: two of its quays)
+    List<GraphEdge>? shortest(Iterable<(String, String)> pairs) => pairs
+        .map((pair) => graph.route(pair.$1, pair.$2, through: through))
+        .nonNulls
+        .fold<List<GraphEdge>?>(null, (best, route) => best == null || route.length < best.length ? route : best);
+    final fromKeys = graph.keysOf[fromId]!;
+    final toKeys = graph.keysOf[vehicle.toStopId]!;
+    final forward = shortest([
+      for (final a in fromKeys)
+        for (final b in toKeys) (a, b),
+    ]);
+    final backward = forward == null
+        ? shortest([
+            for (final a in fromKeys)
+              for (final b in toKeys) (b, a),
+          ])
+        : null;
     final route = forward ?? backward?.reversed.toList();
     if (route == null) {
       continue;
     }
     // The stops on its way, in the order it runs them
-    final ids = [fromId, for (final edge in route) forward != null ? edge.to : edge.from];
+    final ids = [
+      forward != null ? route.first.from : route.first.to,
+      for (final edge in route) forward != null ? edge.to : edge.from,
+    ];
     var position = progress * route.length;
     if (route.length > 1 && path != null) {
       final along = path.alongOf(vehicle, progress);
@@ -636,7 +693,7 @@ bool? _runsUp(LineGraph graph, Vehicle vehicle, int? from, int to) {
     return from > to;
   }
   for (final call in vehicle.calls) {
-    final next = graph.rowOf[call.stopId];
+    final next = graph.rowOfStop(call.stopId);
     if (next != null && next != to) {
       return next < to;
     }

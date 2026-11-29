@@ -196,11 +196,12 @@ class BranchPath {
   }
 }
 
-/// The stops of [branch], a stop area served twice in a row (two of its quays, as the bus 38 at Denfert-Rochereau)
-/// once
+/// The stops of [branch], a stop area served twice in a row under the same name (two of its quays, as the bus 38 at
+/// Porte de la Chapelle) once; two quays of their own names (the 38's "Denfert-Rochereau - Daguerre" and "- Arago")
+/// are two stops
 List<StopRef> stopsOnce(LineBranch branch) => [
       for (final (index, stop) in branch.stops.indexed)
-        if (index == 0 || branch.stops[index - 1].id != stop.id) stop,
+        if (index == 0 || branch.stops[index - 1].id != stop.id || branch.stops[index - 1].name != stop.name) stop,
     ];
 
 /// Whether a vehicle at [progress] stands at a stop: waiting where its trip starts, or arrived at its next stop

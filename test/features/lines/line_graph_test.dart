@@ -203,6 +203,29 @@ void main() {
       expect(row(extra, 'X').otherWayOnly, isTrue);
     });
 
+    test('runs the other direction beside a stop only the listed one serves (the 276 at Général Leclerc)', () {
+      final leclerc = lineGraph(
+        [branch('E', 100, ['A', 'B', 'L', 'C', 'E'])],
+        otherWay: [branch('A', 100, ['E', 'C', 'B', 'A'])],
+      );
+
+      expect(layout(leclerc), ['A@0', 'B@0', 'L@0', 'C@0', 'E@0']);
+      // B → C, run towards A only, on a lane of its own by L
+      expect(edge(leclerc, 'B', 'C').lane, 1);
+      expect(row(leclerc, 'L').passing, {1});
+      expect(row(leclerc, 'L').otherWayOnly, isFalse);
+    });
+
+    test('leaves out a stretch of the other direction skipping a stop it serves too (a direct bus back)', () {
+      final direct = lineGraph(
+        [branch('E', 100, ['A', 'B', 'L', 'C', 'E'])],
+        otherWay: [branch('A', 100, ['E', 'C', 'L', 'B', 'A']), branch('A', 20, ['E', 'C', 'B', 'A'])],
+      );
+
+      expect(layout(direct), ['A@0', 'B@0', 'L@0', 'C@0', 'E@0']);
+      expect(direct.edges.where((edge) => edge.from == 'B' && edge.to == 'C'), isEmpty);
+    });
+
     test('adds nothing for a direction serving the same stops back', () {
       final same = lineGraph([going], otherWay: [branch('A', 100, ['E', 'D', 'C', 'B', 'A'])]);
       expect(layout(same), ['A@0', 'B@0', 'C@0', 'D@0', 'E@0']);
@@ -210,6 +233,50 @@ void main() {
 
     test('leaves out the other direction\'s branches sharing no stop', () {
       expect(lineGraph([going], otherWay: [branch('Q', 10, ['P', 'Q'])]).rows, hasLength(5));
+    });
+  });
+
+  group('two quays of a stop area', () {
+    // Like the 277: two quays of Nanterre Université in a row, Voltaire Lumières and Place Voltaire (one stop area)
+    // with Gabriel Péri between them
+    StopRef quay(String id, String name) => StopRef(id: id, name: name, lat: 48.8, lon: 2.3);
+    final forth = LineBranch(headsign: 'Bords de Seine', tripCount: 360, stops: [
+      quay('Anatole', 'Anatole France'), quay('U', 'Université RER'), quay('U', 'Université RER - Gascogne'),
+      quay('Hanriot', 'François Hanriot'), quay('V', 'Voltaire Lumières'), quay('Peri', 'Gabriel Péri'),
+      quay('V', 'Place Voltaire'), quay('Seine', 'Bords de Seine'),
+    ]);
+    final back = LineBranch(headsign: 'Anatole France', tripCount: 363, stops: forth.stops.reversed.toList());
+
+    test('lists each quay as a stop of its own, without a loop, both ways too', () {
+      for (final graph in [lineGraph([forth]), lineGraph([forth], otherWay: [back])]) {
+        expect([for (final row in graph.rows) row.stop.name], [
+          'Anatole France', 'Université RER', 'Université RER - Gascogne', 'François Hanriot', 'Voltaire Lumières', //
+          'Gabriel Péri', 'Place Voltaire', 'Bords de Seine',
+        ]);
+        expect(graph.laneCount, 1);
+        expect(graph.edges.where((edge) => edge.back), isEmpty);
+        expect(graph.rows.where((row) => row.otherWayOnly), isEmpty);
+      }
+    });
+
+    test('places a vehicle at the quay of its stop area on its way', () {
+      final graph = lineGraph([forth]);
+      final placed = graphVehicles(graph, [
+        (vehicle: vehicle('coming', from: 'Hanriot', to: 'V'), progress: 0.5),
+        (vehicle: vehicle('leaving', from: 'Peri', to: 'V'), progress: 0.5),
+        (vehicle: vehicle('going', from: 'V', to: 'Seine'), progress: 0.5),
+      ]);
+
+      final byId = {for (final placement in placed) placement.vehicle.id: placement};
+      expect((byId['coming']!.edge!.top, byId['coming']!.edge!.bottom, byId['coming']!.reverse), (3, 4, false));
+      expect((byId['leaving']!.edge!.top, byId['leaving']!.edge!.bottom, byId['leaving']!.reverse), (5, 6, false));
+      expect((byId['going']!.edge!.top, byId['going']!.edge!.bottom, byId['going']!.reverse), (6, 7, false));
+    });
+
+    test('keeps a stop area served twice under one name one stop: a loop', () {
+      final loop = lineGraph([branch('E', 10, ['A', 'M', 'B', 'M', 'E'])]);
+
+      expect([for (final row in loop.rows) row.stop.id], ['A', 'M', 'B', 'E']);
     });
   });
 
