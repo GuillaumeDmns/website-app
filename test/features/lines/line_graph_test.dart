@@ -213,6 +213,50 @@ void main() {
     });
   });
 
+  group('two quays of a stop area', () {
+    // Like the 277: two quays of Nanterre Université in a row, Voltaire Lumières and Place Voltaire (one stop area)
+    // with Gabriel Péri between them
+    StopRef quay(String id, String name) => StopRef(id: id, name: name, lat: 48.8, lon: 2.3);
+    final forth = LineBranch(headsign: 'Bords de Seine', tripCount: 360, stops: [
+      quay('Anatole', 'Anatole France'), quay('U', 'Université RER'), quay('U', 'Université RER - Gascogne'),
+      quay('Hanriot', 'François Hanriot'), quay('V', 'Voltaire Lumières'), quay('Peri', 'Gabriel Péri'),
+      quay('V', 'Place Voltaire'), quay('Seine', 'Bords de Seine'),
+    ]);
+    final back = LineBranch(headsign: 'Anatole France', tripCount: 363, stops: forth.stops.reversed.toList());
+
+    test('lists each quay as a stop of its own, without a loop, both ways too', () {
+      for (final graph in [lineGraph([forth]), lineGraph([forth], otherWay: [back])]) {
+        expect([for (final row in graph.rows) row.stop.name], [
+          'Anatole France', 'Université RER', 'Université RER - Gascogne', 'François Hanriot', 'Voltaire Lumières', //
+          'Gabriel Péri', 'Place Voltaire', 'Bords de Seine',
+        ]);
+        expect(graph.laneCount, 1);
+        expect(graph.edges.where((edge) => edge.back), isEmpty);
+        expect(graph.rows.where((row) => row.otherWayOnly), isEmpty);
+      }
+    });
+
+    test('places a vehicle at the quay of its stop area on its way', () {
+      final graph = lineGraph([forth]);
+      final placed = graphVehicles(graph, [
+        (vehicle: vehicle('coming', from: 'Hanriot', to: 'V'), progress: 0.5),
+        (vehicle: vehicle('leaving', from: 'Peri', to: 'V'), progress: 0.5),
+        (vehicle: vehicle('going', from: 'V', to: 'Seine'), progress: 0.5),
+      ]);
+
+      final byId = {for (final placement in placed) placement.vehicle.id: placement};
+      expect((byId['coming']!.edge!.top, byId['coming']!.edge!.bottom, byId['coming']!.reverse), (3, 4, false));
+      expect((byId['leaving']!.edge!.top, byId['leaving']!.edge!.bottom, byId['leaving']!.reverse), (5, 6, false));
+      expect((byId['going']!.edge!.top, byId['going']!.edge!.bottom, byId['going']!.reverse), (6, 7, false));
+    });
+
+    test('keeps a stop area served twice under one name one stop: a loop', () {
+      final loop = lineGraph([branch('E', 10, ['A', 'M', 'B', 'M', 'E'])]);
+
+      expect([for (final row in loop.rows) row.stop.id], ['A', 'M', 'B', 'E']);
+    });
+  });
+
   group('graphVehicles', () {
     final graph = lineGraph(north);
 

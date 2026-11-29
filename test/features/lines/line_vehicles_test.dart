@@ -176,7 +176,7 @@ void main() {
     });
   });
 
-  test('lists a stop area served twice in a row once', () {
+  test('lists a stop area served twice in a row under one name once', () {
     const denfert = StopRef(id: 'D', name: 'Denfert-Rochereau', lat: 48.834, lon: 2.333);
     const branch = LineBranch(headsign: 'Porte de la Chapelle', tripCount: 10, stops: [
       StopRef(id: 'A', name: 'Alésia', lat: 48.828, lon: 2.327),
@@ -184,10 +184,15 @@ void main() {
       denfert,
       StopRef(id: 'P', name: 'Port Royal', lat: 48.840, lon: 2.337),
       denfert,
+      // Two quays of their own names, as the 38's at Denfert-Rochereau: two stops
+      StopRef(id: 'R', name: 'Denfert-Rochereau - Daguerre', lat: 48.834, lon: 2.333),
+      StopRef(id: 'R', name: 'Denfert-Rochereau - Arago', lat: 48.834, lon: 2.333),
     ]);
 
     // Twice in a row once; again later (a loop) kept
-    expect(stopsOnce(branch).map((stop) => stop.id), ['A', 'D', 'P', 'D']);
+    expect(stopsOnce(branch).map((stop) => stop.name), [
+      'Alésia', 'Denfert-Rochereau', 'Port Royal', 'Denfert-Rochereau', 'Denfert-Rochereau - Daguerre', 'Denfert-Rochereau - Arago',
+    ]);
   });
 
   test('tells how on time a vehicle is', () {
