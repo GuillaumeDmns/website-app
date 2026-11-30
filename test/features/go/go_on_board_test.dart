@@ -10,6 +10,7 @@ import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
+import 'package:website_app/features/journey/journey_providers.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -97,9 +98,10 @@ void main() {
     DateTime at(int minutes) => now.add(Duration(minutes: minutes));
     Ride train(String number, int leaves, int arrives) =>
         ride(at(leaves), trainNumber: number, ride: Duration(minutes: arrives - leaves));
-    // 4 min of walk planned to Châtelet, then the train of +4 min; the user, at their door, is more than 7 min away at
-    // a usual pace: the train of +9 arriving at +17 can be caught, and the direct of +11 arriving at +16
-    final plan = journey([walk(now, 240), transit(at(4), 480, line: rerA, via: [gareDeLyon])]);
+    // 8 min of walk to Châtelet as Navitia plans it, the train of +4 min planned (the user starts late): about 7.5 min
+    // away at a usual pace, give or take 2: the train of +9 arriving at +17 possibly caught, the direct of +11 arriving
+    // at +16 surely
+    final plan = journey([walk(now, 480), transit(at(4), 480, line: rerA, via: [gareDeLyon])]);
     final backend = standardBackend();
     backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
           train('1', 4, 12).toJson(),
@@ -120,7 +122,7 @@ void main() {
 
     controller.start(plan, const JourneyRequest());
     await pumpEventQueue();
-    // At the door for half a minute: the same departure to aim at for 20 s before it is aimed at
+    // At the door for half a minute
     for (var second = 0; second <= 30; second += 5) {
       time = now.add(Duration(seconds: second));
       fixes.add(Position(
@@ -136,9 +138,6 @@ void main() {
         speedAccuracy: 0.5,
       ));
       await pumpEventQueue();
-      if (second == 10) {
-        expect(container.read(goControllerProvider)!.journey.rides.single.departure, at(4));
-      }
     }
     for (var k = 0; k < 5; k++) {
       await pumpEventQueue();
@@ -171,6 +170,65 @@ void main() {
       await pumpEventQueue();
     }
     expect(container.read(goControllerProvider)!.vehicle?.trainNumber, '2');
+
+    controller.stop();
+  });
+
+  test('the train waited for leaves without the user on the platform: gone from the departures, it is no longer "at the '
+      'stop", and the next one is aimed at without a word', () async {
+    final now = DateTime.now().toUtc();
+    DateTime at(int minutes, [int seconds = 0]) => now.add(Duration(minutes: minutes, seconds: seconds));
+    Ride train(String number, int leaves, {bool atStop = false}) {
+      final leaving = ride(at(leaves), trainNumber: number);
+      return leaving.copyWith(departure: leaving.departure.copyWith(atStop: atStop ? true : null));
+    }
+
+    final plan = journey([transit(at(2), 480, line: rerA, via: [gareDeLyon])]);
+    var rides = [train('1', 2, atStop: true), train('2', 9)];
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([for (final ride in rides) ride.toJson()]));
+    final fixes = StreamController<Position>.broadcast();
+    addTearDown(fixes.close);
+    var time = now;
+    final container = testContainer(backend, overrides: [
+      positionFeedProvider.overrideWithValue(PositionFeed(open: (_) => fixes.stream)),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+      userLocationProvider.overrideWith((ref) => Stream.value(LatLng(chatelet.lat, chatelet.lon))),
+      goClockProvider.overrideWithValue(() => time),
+    ]);
+    container.listen(goControllerProvider, (_, _) {});
+    final controller = container.read(goControllerProvider.notifier);
+    controller.start(plan, const JourneyRequest());
+    await pumpEventQueue();
+
+    // On the platform from +1 to +5, the train of +2 at the stop until it leaves, then gone from the list
+    for (var second = 60; second <= 300; second += 10) {
+      time = now.add(Duration(seconds: second));
+      if (second == 150) {
+        rides = [train('2', 9)];
+        container.invalidate(rideOptionsProvider);
+      }
+      fixes.add(Position(
+        latitude: chatelet.lat + second % 7 * 1e-6,
+        longitude: chatelet.lon,
+        timestamp: time,
+        accuracy: 8,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0.5,
+      ));
+      await pumpEventQueue();
+    }
+
+    // On the platform before it left: let go, the next one aimed at without a word
+    final state = container.read(goControllerProvider)!;
+    expect(state.progress.phase, GoPhase.waiting);
+    expect(state.journey.rides.single.departure, at(9));
+    expect(state.progress.issue, isNull);
+    expect(state.retained, isNull);
 
     controller.stop();
   });
@@ -210,11 +268,13 @@ void main() {
     final step = container.read(goControllerProvider)!.tracker.steps.single;
     Position fix(double along, {double speed = 0}) {
       final point = step.line.pointAt(along);
-      return Position(latitude: point.latitude, longitude: point.longitude, timestamp: time, accuracy: 8, altitude: 0,
-          altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: speed, speedAccuracy: 0.5);
+      // A GPS standing still wanders by a few centimeters: each fix a new one (see positionSince)
+      return Position(latitude: point.latitude + time.second % 7 * 1e-6, longitude: point.longitude, timestamp: time,
+          accuracy: 8, altitude: 0, altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: speed, speedAccuracy: 0.5);
     }
 
-    // Seated 420 m from the stop's point from 8:04 to 8:12
+    // Seated 420 m from the stop's point from 8:04 to 8:12; the train at the next platform leaving on time at 8:07
+    // arrives first, and is aimed at: the user staying, it is let go without a word
     while (time.isBefore(at(12))) {
       fixes.add(fix(420));
       await pumpEventQueue();
@@ -261,7 +321,8 @@ void main() {
 
 /// No notification nor screen kept on in the tests
 void _sameMinuteTests() {
-  test('two trains leaving the same minute: the one chosen is the vehicle followed, its mission the header\'s', () async {
+  test('two trains leaving the same minute: the one arriving first aimed at, the one the user chooses followed, its '
+      'mission the header\'s', () async {
     final now = DateTime.now().toUtc();
     final leaves = now.add(const Duration(minutes: 5));
     Ride train(String mission, int minutes) => ride(leaves, ride: Duration(minutes: minutes))
@@ -280,11 +341,13 @@ void _sameMinuteTests() {
 
     controller.start(plan, const JourneyRequest());
     await pumpEventQueue();
-    expect(container.read(goControllerProvider)!.vehicle?.mission, 'NOPE');
-
-    await controller.choose(0, train('SEBU', 6));
-    await pumpEventQueue();
+    // The direct, arriving first, is aimed at on its own
     expect(container.read(goControllerProvider)!.vehicle?.mission, 'SEBU');
+
+    // The user chooses the stopping one: theirs, whatever arrives first
+    await controller.choose(0, train('NOPE', 10), byUser: true);
+    await pumpEventQueue();
+    expect(container.read(goControllerProvider)!.vehicle?.mission, 'NOPE');
 
     controller.stop();
   });

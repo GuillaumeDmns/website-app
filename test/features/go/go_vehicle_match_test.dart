@@ -129,12 +129,22 @@ void main() {
     travel(slow, onStopping, (time: at(150), along: lyon - 300), List.filled(60, 4));
     expect(slow.better, isNull);
 
-    // Fixes within 80 m only
+    // Fixes within 400 m only: never surely before nor beyond the station
     final blurred = VehicleMatch.start(0, onStopping, [stopping, express], departed: at(10));
     for (var k = 0; k < 30; k++) {
-      blurred.observe(at(150 + 3 * k), onStopping.line.pointAt(lyon - 600 + 45.0 * k), speed: 15, accuracy: 80);
+      blurred.observe(at(150 + 3 * k), onStopping.line.pointAt(lyon - 600 + 45.0 * k), speed: 15, accuracy: 400);
     }
     expect(blurred.better, isNull);
+  });
+
+  test('rough fixes say what their accuracy can\'t explain: through a station at 15 m/s within 80 m, the express', () {
+    // Bécon → Saint-Lazare, Nov 30: only the network's positions on board, 40 to 150 m, the direct running through
+    // Asnières, Clichy and Pont Cardinet at 18 m/s
+    final rough = VehicleMatch.start(0, onStopping, [stopping, express], departed: at(10));
+    for (var k = 0; k < 30; k++) {
+      rough.observe(at(150 + 3 * k), onStopping.line.pointAt(lyon - 600 + 45.0 * k), speed: 15, accuracy: 80);
+    }
+    expect(rough.better, express);
   });
 
   test('the same stops: nothing to tell them apart but the time', () {

@@ -403,61 +403,60 @@ Ride? replacementRide(List<Ride> rides, GoIssue issue, DateTime planned, DateTim
     .where((ride) => issue != GoIssue.cancelled || ride.departure.time.isAfter(planned.add(const Duration(seconds: 30))))
     .firstOrNull;
 
-/// Time to spare at the stop for a departure to count as one the user can catch
-const targetMargin = Duration(seconds: 30);
-
-/// A departure aimed at is kept while the user can still catch it hurrying, this late on their pace
-const targetStillCatchable = Duration(seconds: 60);
-
-/// Another one is aimed at instead only when it arrives this much earlier
-const targetBetterBy = Duration(seconds: 60);
+/// How early the user must be on the platform for a departure to count as one they can catch (principle 7): better the
+/// next one than one missed by a few seconds
+const catchMargin = Duration(seconds: 45);
 
 /// Where a ride's vehicle gets to the alighting stop: its arrival as the API gives it, else its last stop's time
 DateTime? rideArrival(Ride ride) => ride.arrivalAt ?? ride.stops.lastOrNull?.time;
 
-/// The departure GO aims at for a ride the user isn't on yet, getting to its stop at [readyAt] (their pace on the
-/// moves before it, the vehicle they are on): of the departures they can catch with [targetMargin] to spare, the one
-/// arriving first, the earlier of two arriving together. Never one arriving later than another they can catch: a
-/// direct train is never swapped for a stopping one leaving first. [current], the one aimed at so far, is kept while
-/// it can still be caught hurrying ([targetStillCatchable]) and none arrives [targetBetterBy] earlier, so that a pace
-/// measured a little faster or slower never swaps trains back and forth; kept too when no other one can be caught.
-Ride? targetRide(List<Ride> rides, DateTime readyAt, {Ride? current}) {
+/// The departure GO aims at for a ride the user isn't on yet, given when they get onto its platform ([platformAt],
+/// see [readyAtRide]): principle 7 of `docs/go-tracking.md`. Of the departures they can catch, those leaving
+/// [catchMargin] after it (none once on the platform, [onPlatform]: the one there is tried), the one arriving first
+/// (the earlier of two arriving together): the user at their next connection as early as can be, a direct train never
+/// swapped for a stopping one leaving first. [current] when [held] (the user's own choice) until it leaves ([now]: the
+/// "hurry" alert says when it is tight); on the platform, when it just left (the user may be on it); without any to
+/// catch, the one aimed at stays.
+Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? current, bool held = false, bool onPlatform = false}) {
+  final kept = current == null ? null : rides.where((ride) => sameDeparture(ride, current)).firstOrNull;
+  if (held && kept != null && kept.departure.cancelled != true && !kept.departure.time.isBefore(now)) {
+    return kept;
+  }
+  // On the platform, the one aimed at that just left may be the one the user is on: kept until they are seen on board
+  // or it is missed (`GoTracker._wait`, `GoController._replaceMissed`)
+  if (onPlatform && kept != null && kept.departure.time.isBefore(platformAt)) {
+    return kept;
+  }
+  final from = onPlatform ? platformAt : platformAt.add(catchMargin);
   Ride? best;
   DateTime? bestArrival;
   for (final ride in rides) {
     final arrival = rideArrival(ride);
-    if (ride.departure.cancelled == true || arrival == null || ride.departure.time.isBefore(readyAt.add(targetMargin))) {
+    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from)) {
       continue;
     }
-    if (best == null ||
-        arrival.isBefore(bestArrival!) ||
-        arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
+    if (best == null || arrival.isBefore(bestArrival!) || arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
       best = ride;
       bestArrival = arrival;
-    }
-  }
-  final kept = current == null
-      ? null
-      : rides.where((ride) => sameDeparture(ride, current) && ride.departure.cancelled != true).firstOrNull;
-  if (kept != null && !kept.departure.time.isBefore(readyAt.subtract(targetStillCatchable))) {
-    final keptArrival = rideArrival(kept);
-    if (best == null || keptArrival == null || bestArrival!.isAfter(keptArrival.subtract(targetBetterBy))) {
-      return kept;
     }
   }
   return best ?? kept;
 }
 
-/// How far before the stop's point a platform starts, where a train, a metro or a tram is boarded ([GoStep.platformZone])
-const _platformAhead = 150.0;
-
-/// When the user can be at the boarding stop of the ride [step], from where they are at [now]: the move in progress at
-/// their pace (as the walk's card counts it), a ride they are on or wait for at its arrival as the API gives it, the
-/// moves between them at their planned durations
+/// When the user gets onto the platform of the ride [step], from where they are at [now] (principle 7): the walk left
+/// to the end of its path (a station's entrance) at the walking speed set in the app ([WalkingSpeed.metersPerSecond],
+/// the one Navitia planned it at, never one measured: a user standing at their door walks at no pace), plus Navitia's
+/// access from there to the platform ([accessSeconds]); the moves after it at their planned durations (access
+/// included), a ride on or waited for at its arrival as the API gives it. Waiting at its stop: the access left since
+/// the walk ended there ([GoProgress.stepSince]), else now.
 DateTime readyAtRide(GoState state, int step, DateTime now) {
   final tracker = state.tracker;
   final progress = state.progress;
   var at = now;
+  if (progress.step == step && progress.phase == GoPhase.waiting) {
+    final onPlatform = tracker.onPlatformAt(progress);
+    return onPlatform != null && onPlatform.isAfter(now) ? onPlatform : now;
+  }
   for (var i = progress.step; i < step && i < tracker.steps.length; i++) {
     final move = tracker.steps[i];
     if (move.isRide) {
@@ -465,15 +464,13 @@ DateTime readyAtRide(GoState state, int step, DateTime now) {
       final arrival = move.section.arrival;
       at = arrival.isAfter(at) ? arrival : at;
     } else if (i == progress.step && progress.phase == GoPhase.moving) {
-      // A train, a metro or a tram is boarded from where its platform starts, before the stop's point the walk ends at
-      // (Saint-Lazare: 200 m before it); a bus at its stop
-      final ride = tracker.steps[step];
-      final boardFrom = i + 1 == step && (ride.section.line?.mode.hasPlatforms ?? false) ? _platformAhead : 0.0;
-      final meters = math.max(0.0, metersToGo(state) - boardFrom);
-      at = at.add(Duration(milliseconds: (meters / movePace(state, move) * 1000).round()));
+      final pace = move.section.kind == SectionKind.bike ? movePace(state, move) : state.request.walkingSpeed.metersPerSecond;
+      final seconds = state.tracker.metersLeft(progress) / pace + accessSeconds(move.section);
+      at = at.add(Duration(milliseconds: (seconds * 1000).round()));
     } else {
       at = at.add(Duration(seconds: move.section.duration));
     }
   }
   return at;
 }
+

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_controller.dart';
@@ -29,14 +30,16 @@ import '../../support/go_replay.dart';
 ///       }
 ///     }
 ///
+/// `awaits`: why the departure taken can't be checked yet (what data is missing); every other check still runs.
 /// `taken`: per ride (step of the journey) the departure taken, by its train number, else its time (`15:11`, local
 /// time of the device, scheduled or real); `onBoard: false`: the user boarded nothing (a session left running at home,
 /// where an older GO got on board by the clock); `taps`: the departures chosen in a card before the traces kept them
 /// (`choose` events), the same way.
 ///
 /// Checked for every session: played to its end; the departure aimed at never swaps back and forth before boarding
-/// (A, B, then A again within 3 minutes, the user choosing nothing); the end reached when the trace reached it; and on
-/// board each ride, the departure GO follows is the one taken.
+/// (A, B, then A again within 3 minutes, the user choosing nothing); never waiting for a departure gone 2.5 min ago
+/// without saying it is missed; the end reached when the trace reached it; and on board each ride, never before the
+/// departure GO follows left (a minute's leeway), that departure the one taken.
 void main() {
   final folder = Directory('traces');
   final sessions = _sessions(folder);
@@ -105,6 +108,17 @@ void main() {
               reason: 'ride $step: aimed at ${a.id}, ${b.id} then ${c.id} again by ${_clock(c.at)}');
         }
 
+        // Waiting: never for a departure gone minutes ago without a word (missed, the next one kept); not travelling
+        // (12 km from the stop), nothing to say
+        for (final (:at, :state) in said['onBoard'] == false ? const <GoReplayed>[] : replayed) {
+          final progress = state.progress;
+          final vehicle = state.vehicleStep == step ? state.vehicle : null;
+          if (progress.step == step && progress.phase == GoPhase.waiting && vehicle != null && vehicle.atStop != true &&
+              vehicle.time.isBefore(at.subtract(const Duration(minutes: 2, seconds: 30))) && progress.issue == null) {
+            fail('ride $step: at ${_clock(at)} still waiting for ${_identity(vehicle)}, gone at ${_clock(vehicle.time)}');
+          }
+        }
+
         // On board: the departure followed, the one taken
         final onBoard = replayed.where((replayed) => replayed.state.progress.step == step && replayed.state.progress.phase == GoPhase.onBoard);
         if (said['onBoard'] == false) {
@@ -117,14 +131,50 @@ void main() {
         }
         final last = onBoard.last;
         final section = last.state.tracker.steps[step].section;
-        final followed = _closest(seen[step] ?? const [], section.departure, section.arrival);
-        summary.add('ride $step: on board ${_clock(onBoard.first.at)}–${_clock(last.at)}, follows '
+        final followed = _closest(seen[step] ?? const [], section);
+        // The boarding that held: one by the clock taken back (principle 4) doesn't count
+        var boarded = replayed.indexWhere((replayed) => identical(replayed, last));
+        while (boarded > 0 && replayed[boarded - 1].state.progress.step == step &&
+            replayed[boarded - 1].state.progress.phase == GoPhase.onBoard) {
+          boarded--;
+        }
+        final boardedAt = replayed[boarded].at;
+        summary.add('ride $step: on board ${_clock(boardedAt)}–${_clock(last.at)}, follows '
             '${followed == null ? '?' : _identity(followed.departure)} (${_clock(section.departure)} → ${_clock(section.arrival)})'
             '${taken[step] == null ? '' : ', taken ${_identity(taken[step]!)}'}');
-        if (taken[step] case final truth?) {
+        // Never on board before it left
+        if (followed != null) {
+          expect(boardedAt.isBefore(followed.departure.time.subtract(const Duration(seconds: 60))), isFalse,
+              reason: 'ride $step: on board at ${_clock(boardedAt)}, ${_identity(followed.departure)} leaving at '
+                  '${_clock(followed.departure.time)}');
+        }
+        // `awaits`: the departure taken can't be told from what this trace holds (the real time saying a train left
+        // minutes before it did); checked again once the data says it (a feed of the departures recorded)
+        final awaits = said['awaits'];
+        if (taken[step] case final truth? when awaits == null) {
           expect(followed != null && sameVehicleDeparture(followed.departure, truth), isTrue,
               reason: 'ride $step: follows ${followed == null ? 'none' : _identity(followed.departure)}, took ${_identity(truth)}');
+        } else if (taken[step] != null) {
+          summary.add('ride $step: the departure taken not checked, awaiting $awaits');
         }
+      }
+
+      // Never off the way while the last fix may still be on the line of the ride just left (principle 8)
+      final fixes = [for (final event in events) if (event['kind'] == 'fix') event];
+      for (final (:at, :state) in replayed) {
+        final progress = state.progress;
+        if (progress.issue != GoIssue.offRoute || progress.phase != GoPhase.moving || progress.step == 0) {
+          continue;
+        }
+        final ride = state.tracker.steps[progress.step - 1];
+        final fix = fixes.lastWhere((fix) => !DateTime.parse(fix['t'] as String).isAfter(at), orElse: () => const {});
+        if (!ride.isRide || fix.isEmpty) {
+          continue;
+        }
+        final projection = ride.line.project(LatLng((fix['lat'] as num).toDouble(), (fix['lon'] as num).toDouble()));
+        final accuracy = (fix['accuracy'] as num).toDouble();
+        expect(projection != null && projection.distance - accuracy <= 50 && projection.along < ride.line.length, isFalse,
+            reason: 'step ${progress.step}: off the way at ${_clock(at)}, the fix on the ride\'s line');
       }
 
       if (events.any((event) => event['kind'] == 'progress' && event['phase'] == 'arrived')) {
@@ -195,12 +245,18 @@ Ride? _find(List<Ride> rides, String said) {
 }
 
 /// Of [rides], the one closest to leaving at [departure] and arriving at [arrival]: the one the journey follows
-Ride? _closest(List<Ride> rides, DateTime departure, DateTime arrival) {
+Ride? _closest(List<Ride> rides, JourneySection section) {
+  // The journey on a departure takes its stops (a direct train's few): those first, then the closest times (a train's
+  // real time moves on after it was chosen)
+  final names = [for (final stop in section.stops) stop.name];
+  bool sameStops(Ride ride) => names.length < 2 || ride.stops.length < 2 || _sameNames([for (final stop in ride.stops) stop.name], names);
+  final candidates = rides.where(sameStops).toList();
   Ride? best;
   Duration? bestGap;
-  for (final ride in rides) {
+  for (final ride in candidates.isEmpty ? rides : candidates) {
     final arrives = ride.arrivalAt ?? ride.stops.lastOrNull?.time;
-    final gap = ride.departure.time.difference(departure).abs() + (arrives == null ? Duration.zero : arrives.difference(arrival).abs());
+    final gap = ride.departure.time.difference(section.departure).abs() +
+        (arrives == null ? Duration.zero : arrives.difference(section.arrival).abs());
     if (bestGap == null || gap < bestGap) {
       best = ride;
       bestGap = gap;
@@ -208,6 +264,8 @@ Ride? _closest(List<Ride> rides, DateTime departure, DateTime arrival) {
   }
   return best;
 }
+
+bool _sameNames(List<String> a, List<String> b) => a.length == b.length && [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((same) => same);
 
 String _identity(Departure departure) => [
       ?departure.trainNumber,

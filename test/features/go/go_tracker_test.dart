@@ -226,14 +226,16 @@ void main() {
   test('underground, positions staying at the station never say the vehicle was missed: on board once it left', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
 
-    // The network's positions (Wi-Fi, cell towers) stay at Châtelet while the metro takes the user away
-    var (progress, alerts) = tracker.update(waiting, input(at(8), position: position(chatelet), accuracy: 60, vehicleStep: 1, realtime: true));
+    // The network's positions (Wi-Fi, cell towers) stay at Châtelet while the metro takes the user away: on a line running
+    // underground, a rough one staying put is as old as when first given (`positionSince`), and says nothing
+    var (progress, alerts) = tracker.update(
+        waiting, input(at(8), position: position(chatelet), accuracy: 60, fixAt: at(5, 40), vehicleStep: 1, realtime: true));
     expect(progress.issue, isNull);
     expect(progress.phase, GoPhase.onBoard);
     expect(alerts, isEmpty);
 
     // Gare de Lyon left by its time though they stay there: Nation is next
-    (progress, alerts) = tracker.update(progress, input(at(10, 30), position: position(chatelet), accuracy: 60));
+    (progress, alerts) = tracker.update(progress, input(at(10, 30), position: position(chatelet), accuracy: 60, fixAt: at(5, 40)));
     expect(progress.stopIndex, 1);
     expect(alerts.map((alert) => alert.id), ['prepare-1']);
 
@@ -315,6 +317,55 @@ void main() {
     expect(progress.shift, const Duration(minutes: 2));
     // The arrival shown stays the API's: the delay measured is GO's own
     expect(tracker.eta(progress, null), plan.arrival);
+  });
+
+  test('a rough position\'s speed is no ride: the network\'s jumps on the platform never put the user on board', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    // Saint-Lazare, metro 12: a position of the network 100 m off, "7 m/s", 120 m along the line, three minutes before
+    // the metro comes
+    final (rough, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 100));
+    expect(rough.phase, GoPhase.waiting);
+
+    // The same from the GPS: the metro moving with the user
+    final (precise, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 8));
+    expect(precise.phase, GoPhase.onBoard);
+  });
+
+  test('boarded by the clock, rough fixes still at the stop minutes later take the user back off it, for good', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    // Rough positions only (under a station's roof): on board a minute after the metro of 8:06, by the clock
+    var (progress, _) = tracker.update(waiting, input(at(7, 5), position: ride.line.pointAt(10), accuracy: 80, vehicleStep: 1, realtime: true));
+    expect(progress.phase, GoPhase.onBoard);
+    expect(progress.byClock, isTrue);
+    // Still there, give or take 80 m, at 8:08 and 8:08:30: the metro is surely beyond that by then
+    (progress, _) = tracker.update(progress, input(at(8), position: ride.line.pointAt(15), accuracy: 80));
+    expect(progress.phase, GoPhase.onBoard);
+    (progress, _) = tracker.update(progress, input(at(8, 30), position: ride.line.pointAt(5), accuracy: 80));
+    expect(progress.phase, GoPhase.waiting);
+    // Never put on that one again by the clock
+    (progress, _) = tracker.update(progress, input(at(9, 30), position: ride.line.pointAt(12), accuracy: 80, vehicleStep: 1, realtime: true));
+    expect(progress.phase, GoPhase.waiting);
+  });
+
+  test('a sign of boarding no departure explains is noise: on board only once one left since the user was seen off it', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    // Seen by the GPS on the platform at 8:03
+    final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
+    GoInput moving(DateTime now, List<Departure> departures) => GoInput(
+        now: now, position: ride.line.pointAt(150), accuracy: 8, speed: 10, fixAt: now, vehicleStep: 1, departures: departures,
+        realtimeDepartures: true);
+
+    // At 8:03:20 moving along the line, though the last metro left at 8:01 and the next one leaves at 8:06: still waiting
+    final (noise, _) = tracker.update(seen, moving(at(3, 20), [departure(at(1)), departure(at(6))]));
+    expect(noise.phase, GoPhase.waiting);
+
+    // A metro left at 8:03:05: on it
+    final (onBoard, _) = tracker.update(seen, moving(at(3, 20), [departure(at(1)), departure(at(3, 5)), departure(at(6))]));
+    expect(onBoard.phase, GoPhase.onBoard);
+    expect(onBoard.departedAt, at(3, 5));
   });
 
   test('seen on board only far down the line: never left before the GPS last saw the user on the platform', () {

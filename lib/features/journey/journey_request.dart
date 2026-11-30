@@ -68,6 +68,13 @@ enum WalkingSpeed {
       };
 
   String get apiName => name.toUpperCase();
+
+  /// The pace Navitia plans the walks at (the backend's `WalkingSpeed`; Navitia's default for normal)
+  double get metersPerSecond => switch (this) {
+        slow => 0.9,
+        normal => 1.12,
+        fast => 1.5,
+      };
 }
 
 /// Everything that defines a journey search; it is kept in the URL so that results can be shared or reloaded.

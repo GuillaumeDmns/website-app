@@ -4,7 +4,8 @@ import 'package:website_app/features/go/go_guidance.dart';
 
 import '../../support/samples.dart';
 
-/// The departure GO aims at before the user is on the ride: the one they can catch arriving first
+/// The departure GO aims at before the user is on the ride (principle 7): of those they can catch getting onto the
+/// platform [catchMargin] early, the one arriving first
 void main() {
   final start = DateTime.utc(2026, 11, 25, 8, 0);
   DateTime at(int minutes, [int seconds = 0]) => start.add(Duration(minutes: minutes, seconds: seconds));
@@ -17,34 +18,41 @@ void main() {
   final direct = train('134540', 16, 23);
   final next = train('135064', 25, 35);
   final rides = [stopping, direct, next];
+  final now = at(5);
 
-  test('of those the user can catch, the one arriving first: never a stopping train leaving first', () {
-    // At the stop by 8:10: the direct, though the stopping train leaves before it
-    expect(targetRide(rides, at(10)), direct);
-    // At 8:15:40, the direct is still there to catch (30 s to spare)
-    expect(targetRide(rides, at(15, 30)), direct);
-    // At 8:16, too late for it: the next one
-    expect(targetRide(rides, at(16)), next);
+  test('of those caught with 45 s to spare on the platform, the one arriving first: never a stopping train leaving first',
+      () {
+    // On the platform by 8:10: the direct, though the stopping train leaves before it
+    expect(targetRide(rides, at(10), now), direct);
+    // By 8:15:15: the direct leaves 45 s after, just enough
+    expect(targetRide(rides, at(15, 15), now), direct);
+    // By 8:15:30: only 30 s before it, too tight: better the next one than one missed
+    expect(targetRide(rides, at(15, 30), now), next);
   });
 
-  test('the one aimed at kept while it can still be caught hurrying, and none arrives a minute earlier', () {
-    // Aiming at the stopping train: the direct arrives a minute earlier and can be caught, it is aimed at instead
-    expect(targetRide(rides, at(10), current: stopping), direct);
-    // A pace measured a little slower: 30 s late for the direct, it is kept (the user may hurry)
-    expect(targetRide(rides, at(16, 30), current: direct), direct);
-    // A minute and a half late: gone
-    expect(targetRide(rides, at(17, 30), current: direct), next);
-    // Another one arriving only 30 s earlier: the one aimed at stays
-    final close = train('135062', 15, 22);
-    final almost = close.copyWith(arrivalAt: at(22, 30));
-    expect(targetRide([direct, almost], at(10), current: direct), direct);
-    expect(targetRide([direct, close], at(10), current: direct), close);
+  test('the earlier one aimed at again as soon as it can be caught: nothing kept but the user\'s own choice', () {
+    // Aiming at the next one, the user walking faster: the direct is back
+    expect(targetRide(rides, at(10), now, current: next), direct);
+    // Aiming at the direct, slower: the next one at once
+    expect(targetRide(rides, at(15, 30), now, current: direct), next);
+  });
+
+  test('on the platform the one there is tried, with no margin', () {
+    expect(targetRide(rides, at(15, 50), at(15, 50), onPlatform: true), direct);
+  });
+
+  test('the user\'s own choice is kept until it leaves, whatever arrives first', () {
+    // The stopping train chosen in a card: kept though the direct arrives first, and though it is tight
+    expect(targetRide(rides, at(10), now, current: stopping, held: true), stopping);
+    expect(targetRide(rides, at(14, 30), at(13, 50), current: stopping, held: true), stopping);
+    // Gone: the first one arriving of those caught
+    expect(targetRide(rides, at(14, 30), at(14, 10), current: stopping, held: true), direct);
   });
 
   test('a cancelled departure is never aimed at; without any to catch, the one aimed at stays', () {
     final cancelled = direct.copyWith(departure: direct.departure.copyWith(status: 'cancelled'));
-    expect(targetRide([stopping, cancelled, next], at(10)), stopping);
-    expect(targetRide([direct], at(20), current: direct), direct);
-    expect(targetRide([], at(20)), isNull);
+    expect(targetRide([stopping, cancelled, next], at(10), now), stopping);
+    expect(targetRide([direct], at(20), now, current: direct), direct);
+    expect(targetRide([], at(20), now), isNull);
   });
 }

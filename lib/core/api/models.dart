@@ -30,6 +30,10 @@ enum TransportMode {
   /// Trains, where the platform ("voie") is announced late and may change
   bool get isRail => this == rer || this == transilien || this == ter;
 
+  /// Runs underground in places (the metro, the RER through Paris): there the network's positions stick at the station
+  /// the train left, a rough one staying put is no sign the user is still there (`positionSince`); elsewhere it is
+  bool get runsUnderground => this == metro || this == rer;
+
   /// Stops at platforms ("à quai"); buses stop at the curb ("à l'arrêt")
   bool get hasPlatforms => this != bus && this != noctilien;
 

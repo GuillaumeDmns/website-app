@@ -135,8 +135,15 @@ class GoController extends Notifier<GoState?> {
   /// The departure aimed at is being moved to another one ([_retarget])
   bool _retargeting = false;
 
-  /// Another departure to aim at, and since when it is the one ([_retarget]: a pace still settling never swaps trains)
-  ({Ride ride, DateTime since})? _nextTarget;
+  /// The departure [_retarget] last moved away from, and when: not aimed at again for [_backAfter]
+  ({int step, Departure departure, DateTime at})? _leftTarget;
+
+  /// How long a departure just left is not aimed at again
+  static const _backAfter = Duration(seconds: 30);
+
+  /// On the platform, a departure aimed at that left is kept this long, the time to see the user on board; after, still
+  /// waiting, they let it go and the next one is aimed at
+  static const _letGo = Duration(seconds: 90);
 
   /// The departure the user chose in a card for a ride, kept while it can be caught ([choose], [_retarget])
   ({int step, Departure departure})? _chosenByUser;
@@ -155,9 +162,6 @@ class GoController extends Notifier<GoState?> {
     return [for (final ride in boarding.rides) if (near(ride) && ride.departure.cancelled != true) ride]
       ..sort((a, b) => a.departure.time.compareTo(b.departure.time));
   }
-
-  /// The one to aim at only once it has been for this long
-  static const _targetSettles = Duration(seconds: 20);
 
   /// Departures received for each ride of the journey followed by [_seenFor] (by step), the departed ones kept: those
   /// the user may have boarded
@@ -366,7 +370,8 @@ class GoController extends Notifier<GoState?> {
     }
     final now = _now();
     var match = _match;
-    if (match == null || match.step != progress.step) {
+    // Taken back off a vehicle the clock had put the user on (principle 8): what it worked out from that leaving is void
+    if (match == null || match.step != progress.step || progress.phase == GoPhase.waiting && match.hasDeparted) {
       match = _match = VehicleMatch(progress.step, ride, followed: state.currentVehicle);
       _stillSince = null;
       final seen = _seenFor == state.tracker ? _seen[progress.step] : null;
@@ -534,6 +539,7 @@ class GoController extends Notifier<GoState?> {
     _turnFelt = null;
     // Another journey: its rides are not the ones chosen nor boarded
     _chosenByUser = null;
+    _leftTarget = null;
     _boardings.clear();
     final tracker = GoTracker(journey);
     state = GoState(
@@ -675,7 +681,11 @@ class GoController extends Notifier<GoState?> {
       _lastPreciseAt = position.timestamp;
     }
     final phase = state?.progress.phase;
-    _fixSince = positionSince(position, _lastFix, _fixSince, rough: phase == GoPhase.waiting || phase == GoPhase.onBoard);
+    // A rough position staying put waiting or on board: stuck at the station on a line running underground, the user
+    // staying there elsewhere (Saint-Lazare's platforms, under the roof: principle 8)
+    final mode = state?.tracker.stepOf(state!.progress)?.section.line?.mode;
+    _fixSince = positionSince(position, _lastFix, _fixSince,
+        rough: (phase == GoPhase.waiting || phase == GoPhase.onBoard) && (mode?.runsUnderground ?? true));
     _lastFix = position;
     final now = _now();
     ref.read(goFixStatsProvider.notifier).record(now, position.accuracy);
@@ -788,6 +798,7 @@ class GoController extends Notifier<GoState?> {
     _seenFor = null;
     _match = null;
     _chosenByUser = null;
+    _leftTarget = null;
     _stillSince = null;
     _boarded?.close();
     _boarded = null;
@@ -819,6 +830,11 @@ class GoController extends Notifier<GoState?> {
       fixAt: fix == null ? null : _fixSince,
       vehicle: current.vehicle,
       vehicleStep: current.vehicleStep,
+      // Those that may have taken the user (principle 6): seen at the stop, departed ones kept
+      departures: switch (current.vehicleStep) {
+        final step? when _seenFor == current.tracker && _seen.containsKey(step) => [for (final ride in _seen[step]!) ride.departure],
+        _ => null,
+      },
       realtimeDepartures: current.realtimeDepartures,
       relocate: _relocateNext && fix != null,
     );
@@ -907,9 +923,10 @@ class GoController extends Notifier<GoState?> {
     choose(state.progress.step, ride, retained: true, cancelled: issue == GoIssue.cancelled).whenComplete(() => _retaining = false);
   }
 
-  /// Before the user is on the next ride, the departure aimed at follows when they can be at its stop ([readyAtRide]:
-  /// their pace on the way there, the arrival of the vehicle they are on): the one they can catch arriving first
-  /// ([targetRide]). Nothing is said of it: the cards and the notification simply show that departure's times.
+  /// Before the user is on the next ride, the departure aimed at follows when they can be at its stop and how sure that
+  /// is ([readyAtRide]): kept while possibly caught, another one aimed at only when surely caught ([targetRide], principle
+  /// 7: nothing flickers in between). Nothing is said of it: the cards and the notification simply show that departure's
+  /// times.
   void _retarget(GoState state) {
     final rides = _rides;
     final of = _departuresOf;
@@ -918,40 +935,57 @@ class GoController extends Notifier<GoState?> {
         of.step < progress.step) {
       return;
     }
-    // At the stop, the vehicle taken is worked out by [VehicleMatch] (seated in a late train, another one leaving first
-    // is not the one), a missed or cancelled one replaced on its own ([_replaceMissed])
-    if (of.step == progress.step) {
+    // At the stop until on board (principle 7): the one there is tried; once on board, [VehicleMatch] works out which
+    if (of.step == progress.step && progress.phase != GoPhase.waiting) {
       return;
     }
-    final now = _now();
     final ride = state.tracker.steps[of.step];
     final aimed = state.vehicleStep == of.step ? state.vehicle : null;
     final current = aimed == null
         ? plannedRide(rides, state.tracker.plannedDeparture(ride, progress), arrival: ride.section.arrival)
         : rides.where((ride) => sameVehicleDeparture(ride.departure, aimed)).firstOrNull;
-    final readyAt = readyAtRide(state, of.step, now);
-    // Chosen by the user: theirs while they can catch it, hurrying
+    // On the platform, the one aimed at gone from the departures left, maybe with the user on it: kept while they may be
+    // seen on board ([_letGo]), or it is missed ([_replaceMissed])
+    final now = _now();
+    final waitingHere = of.step == progress.step;
+    // When the one aimed at leaves: its real time, else its planned time (gone from the departures once left)
+    final leaves = state.tracker.expectedDeparture(ride, progress, aimed);
+    if (waitingHere && leaves.isBefore(now) && now.difference(leaves) < _letGo) {
+      return;
+    }
+    // The user's own choice: never swapped for one arriving earlier, only once it can't be caught
     final chosen = _chosenByUser;
-    if (chosen != null && chosen.step == of.step && current != null && sameVehicleDeparture(current.departure, chosen.departure) &&
-        !current.departure.time.isBefore(readyAt.subtract(targetStillCatchable))) {
-      _nextTarget = null;
+    final held = chosen != null && chosen.step == of.step && current != null && sameVehicleDeparture(current.departure, chosen.departure);
+    final platformAt = readyAtRide(state, of.step, now);
+    // A departure aimed at that left without the user: let go when they were on the platform before it (no longer the
+    // one), else missed, which the tracker says and [_replaceMissed] replaces
+    final gone = waitingHere && leaves.isBefore(now);
+    final onPlatform = state.tracker.onPlatformAt(progress);
+    if (gone && (onPlatform == null || onPlatform.isAfter(leaves))) {
       return;
     }
-    final target = targetRide(rides, readyAt, current: current);
-    if (target == null || current != null && sameDeparture(target, current)) {
-      _nextTarget = null;
+    // Let go only once the user is seen still there since it left: a precise fix on the platform after it, or rough
+    // ones it can't explain (`GoProgress.stillSince`); else unsure, nothing changes (principle 8: the real time may say
+    // a train gone a minute before it leaves, or drop it from the list for a while)
+    final seenSince = progress.preciseAt != null && progress.preciseAt!.isAfter(leaves.add(_letGo)) ||
+        progress.stillSince != null && now.difference(progress.stillSince!) >= const Duration(seconds: 30);
+    if (gone && !seenSince) {
       return;
     }
-    // The same one for a while, not a pace measured at a standstill
-    final pending = _nextTarget;
-    if (pending == null || !sameDeparture(pending.ride, target)) {
-      _nextTarget = (ride: target, since: now);
+    final target = targetRide(rides, platformAt, now,
+        current: gone ? null : current, held: held && !gone, onPlatform: !platformAt.isAfter(now));
+    if (target == null || current != null && sameDeparture(target, current) && !gone) {
       return;
     }
-    if (now.difference(pending.since) < _targetSettles) {
+    // Never back to one just left: the GPS wandering at the limit would swap them every few seconds
+    final left = _leftTarget;
+    if (left != null && left.step == of.step && sameVehicleDeparture(left.departure, target.departure) &&
+        now.difference(left.at) < _backAfter) {
       return;
     }
-    _nextTarget = null;
+    if (current != null && !sameDeparture(target, current)) {
+      _leftTarget = (step: of.step, departure: current.departure, at: now);
+    }
     _retargeting = true;
     choose(of.step, target).whenComplete(() => _retargeting = false);
   }
@@ -1068,10 +1102,11 @@ class GoController extends Notifier<GoState?> {
     // departures card picks it (its mission is the card's header)
     final ride = of.tracker.steps[of.step];
     final followed = latest.vehicleStep == of.step ? latest.vehicle : null;
-    // Gone from the list once it left: its last known time is still when it left
+    // Gone from the list once it left: its last known time is still when it left, and it is no longer at the stop (the
+    // 13:30 at Bécon, kept "at the stop" once gone, was never missed)
     final vehicle = (followed == null ? null : rides.where((ride) => sameVehicleDeparture(ride.departure, followed)).firstOrNull)
             ?.departure ??
-        followed ??
+        (followed?.atStop == true ? followed!.copyWith(atStop: false) : followed) ??
         plannedRide(
           rides,
           of.tracker.plannedDeparture(ride, latest.progress),
