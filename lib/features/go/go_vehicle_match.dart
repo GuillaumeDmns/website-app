@@ -203,6 +203,12 @@ class VehicleMatch {
       } else {
         candidate.ride = ride;
       }
+      // Said gone, or there (IDFM's new real time): it left by then, or not before then
+      if (ride.departure.departed) {
+        candidate.departedAt ??= at;
+      } else if (ride.departure.status == DepartureStatus.arrived) {
+        candidate.arrivedAt = at;
+      }
       if (ride.departure.atStop == true) {
         candidate.atStopAt = at;
         if (userGone && !candidate.leftBehind) {
@@ -219,7 +225,9 @@ class VehicleMatch {
     for (final candidate in _all) {
       final time = candidate.ride.departure.time;
       final stillThere = candidate.atStopAt != null && !candidate.atStopAt!.isBefore(time);
-      if (!candidate.gone && !stillThere && time.isBefore(at.subtract(_leftSince))) {
+      // The real time said it had left before then
+      final saidGone = candidate.departedAt != null && !candidate.departedAt!.isAfter(at);
+      if (!candidate.gone && (saidGone || !stillThere && time.isBefore(at.subtract(_leftSince)))) {
         candidate.gone = true;
         candidate.against(_ruledOut, strong: true);
       }
@@ -238,7 +246,7 @@ class VehicleMatch {
     final candidates = <_Candidate>[];
     for (final candidate in _all) {
       final departure = candidate.ride.departure;
-      final time = departure.time;
+      final time = candidate.leftAround;
       if (candidate.ride.stops.length < 2 || departure.cancelled || time.isBefore(at.subtract(window)) ||
           time.isAfter(until.add(window)) || candidates.any((other) => sameDeparture(other.ride, candidate.ride))) {
         continue;
@@ -491,6 +499,26 @@ class _Candidate {
 
   /// Last time the real time said it was at the stop
   DateTime? atStopAt;
+
+  /// First time the real time said it had left (`departed`, IDFM's new real time)
+  DateTime? departedAt;
+
+  /// Last time the real time said it had arrived (`arrived`, IDFM's new real time; unlike [atStopAt], which the API
+  /// keeps saying a minute and more after the train left)
+  DateTime? arrivedAt;
+
+  /// When it left as far as the real time tells: its departure time, but not before it was last said arrived (a
+  /// train late to leave whose time isn't updated), nor after it was first said gone
+  DateTime get leftAround {
+    var time = ride.departure.time;
+    if (arrivedAt case final standing? when time.isBefore(standing)) {
+      time = standing;
+    }
+    if (departedAt case final gone? when time.isAfter(gone)) {
+      time = gone;
+    }
+    return time;
+  }
 
   /// Gone while the user was still at the platform / still at the stop while the user was down the line
   bool gone = false;

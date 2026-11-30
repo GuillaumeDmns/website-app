@@ -220,6 +220,26 @@ void main() {
       expect(match.better, isNull);
     });
 
+    test('a train late to leave, said at the stop until the user left with it: that one, whatever its time', () {
+      // Its time still says 7:10 (never updated), the real time says it has arrived at 7:16 (IDFM's new real time); the
+      // user leaves at 7:16:20, aiming at the 7:11 gone long before
+      final standing = late.copyWith(departure: late.departure.copyWith(time: at(0), status: DepartureStatus.arrived));
+      final match = VehicleMatch(0, step, followed: onTime.departure)..seen([standing, onTime], at(360));
+      match.departed(at(380), measured: true);
+      expect(match.better, standing);
+    });
+
+    test('a train the real time says has left left by then, whatever its time', () {
+      // Its time still says 7:20, but the real time says it has left at 7:16:30 (IDFM's new real time); the user left
+      // at 7:16:20
+      final gone = train('3', at(600), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch(0, step, followed: onTime.departure)
+        ..seen([gone, onTime], at(300))
+        ..seen([gone.copyWith(departure: gone.departure.copyWith(status: DepartureStatus.departed, atStop: false))], at(390));
+      match.departed(at(380), measured: true);
+      expect(match.better?.departure.trainNumber, '3');
+    });
+
     test('one leaving minutes after the user did had not left', () {
       final match = VehicleMatch.start(0, step, [onTime, late.copyWith(departure: late.departure.copyWith(time: at(220), atStop: null))],
           departed: at(60));

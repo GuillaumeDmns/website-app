@@ -128,7 +128,7 @@ void main() {
   test('skips cancelled departures', () {
     final retimed = retimeJourney(
       planned,
-      lookup: lookupOf({'C01371': [ride(at(10), status: 'cancelled'), ride(at(14))]}),
+      lookup: lookupOf({'C01371': [ride(at(10), status: DepartureStatus.cancelled), ride(at(14))]}),
       now: now,
     );
 

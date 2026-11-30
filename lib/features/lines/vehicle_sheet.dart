@@ -7,6 +7,7 @@ import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/punctuality.dart';
+import '../../core/utils/time_format.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../l10n/l10n.dart';
 import 'line_vehicles.dart';
@@ -135,6 +136,9 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
     final subtitle = [
       widget.line.label,
       if (_vehicle.name != null) _vehicle.name!,
+      if (_vehicle.trainLength == TrainLength.short) context.l10n.shortTrain,
+      // When it left its last stop, as measured
+      if (_vehicle.leftAt case final leftAt?) context.l10n.vehicleLeftAt(formatClock(leftAt)),
     ].join(' · ');
 
     return SafeArea(

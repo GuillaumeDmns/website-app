@@ -25,8 +25,8 @@ void main() {
           LineDepartures(line: bus38, destination: 'Gare de Lyon', departures: [departure(at(12), realtime: false)]),
           LineDepartures(line: metro1, destination: 'Nation', departures: [departure(at(3)), departure(at(9))]),
           LineDepartures(line: rerA, destination: 'Boissy', departures: [
-            departure(at(1), status: 'cancelled'),
-            departure(at(6), aimed: at(4), status: 'delayed'),
+            departure(at(1), status: DepartureStatus.cancelled),
+            departure(at(6), aimed: at(4), status: DepartureStatus.delayed),
           ]),
         ],
       );

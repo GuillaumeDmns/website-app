@@ -29,7 +29,7 @@ void main() {
     test('over an hour ahead, a clock time said whole; a cancelled one left out', () {
       final departures = [
         departure(inMinutes(7)),
-        departure(inMinutes(20), status: 'cancelled'),
+        departure(inMinutes(20), status: DepartureStatus.cancelled),
         departure(inMinutes(58)),
         departure(DateTime.utc(2026, 11, 14, 8, 5)),
       ];

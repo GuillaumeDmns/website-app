@@ -19,7 +19,7 @@ class MobilityApi {
   MobilityApi cancelledWith(CancelToken cancelToken) => MobilityApi(_dio, cancelToken: cancelToken);
 
   Future<List<StopDepartures>> nearbyDepartures(double lat, double lon, {int radius = 500, int maxStops = 5, int limit = 3}) =>
-      _getList('/api/v2/nearby/departures', StopDepartures.fromJson,
+      _getList('/api/v2/nearby/departures', (json) => StopDepartures.fromJson(json).withoutDeparted(),
           {'lat': lat, 'lon': lon, 'radius': radius, 'maxStops': maxStops, 'limit': limit});
 
   /// Stop areas inside a box with their lines, the closest to its middle when it has more than [limit]: the map's
@@ -31,7 +31,7 @@ class MobilityApi {
       _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}', StopAreaDetail.fromJson);
 
   Future<StopDepartures> stopDepartures(String stopAreaId, {String? lineId, int limit = 3}) =>
-      _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}/departures', StopDepartures.fromJson,
+      _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}/departures', (json) => StopDepartures.fromJson(json).withoutDeparted(),
           {'lineId': ?lineId, 'limit': limit});
 
   Future<LineDetail> line(String lineId) => _get('/api/v2/lines/${Uri.encodeComponent(lineId)}', LineDetail.fromJson);

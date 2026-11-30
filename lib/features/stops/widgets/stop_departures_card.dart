@@ -143,6 +143,8 @@ class LineDeparturesRow extends StatelessWidget {
       ?following,
       if (first != null && !first.realtime && !first.cancelled && realtimeAvailable) context.l10n.goScheduled,
       ?platformLabel(row.line, first?.platform),
+      if (first != null && first.shortTrain && !first.cancelled) context.l10n.shortTrain,
+      ?first?.note,
     ].join(' · ');
     // `puis 12 et 47 min · voie 2` goes on from the departure on the right; alone, a note starts its own line
     final details = (following != null && approach == null) || notes.isEmpty ? notes : '${notes[0].toUpperCase()}${notes.substring(1)}';
@@ -260,6 +262,15 @@ class TrainDepartureRow extends StatelessWidget {
                     Expanded(child: Text(destination, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
                   ],
                 ),
+                // Where to wait on the platform, what the real time says of this stop
+                if ([if (departure.shortTrain && !departure.cancelled) context.l10n.shortTrain, ?departure.note] case final notes
+                    when notes.isNotEmpty)
+                  Text(
+                    _capitalized(notes.join(' · ')),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+                  ),
               ],
             ),
           ),
@@ -278,3 +289,5 @@ class TrainDepartureRow extends StatelessWidget {
     return onTap == null && onLongPress == null ? content : InkWell(onTap: onTap, onLongPress: onLongPress, child: content);
   }
 }
+
+String _capitalized(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';

@@ -736,6 +736,15 @@
     }
   },
   "goScheduled": "horaire prévu",
+  "shortTrain": "train court",
+  "vehicleLeftAt": "parti à {time}",
+  "@vehicleLeftAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "goPlatform": "voie {platform}",
   "@goPlatform": {
     "placeholders": {

@@ -50,7 +50,7 @@ void main() {
   });
 
   test('a cancelled departure is never aimed at; without any to catch, the one aimed at stays', () {
-    final cancelled = direct.copyWith(departure: direct.departure.copyWith(status: 'cancelled'));
+    final cancelled = direct.copyWith(departure: direct.departure.copyWith(status: DepartureStatus.cancelled));
     expect(targetRide([stopping, cancelled, next], at(10), now), stopping);
     expect(targetRide([direct], at(20), now, current: direct), direct);
     expect(targetRide([], at(20), now), isNull);

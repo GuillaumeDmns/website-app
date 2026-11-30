@@ -11,7 +11,7 @@ void main() {
   // Loaded by the Material localizations in the app
   setUpAll(() => initializeDateFormatting());
 
-  Departure at(Duration fromNow, {bool? atStop, String? status}) =>
+  Departure at(Duration fromNow, {bool? atStop, DepartureStatus? status}) =>
       Departure(time: now.add(fromNow), realtime: true, atStop: atStop, status: status);
 
   group('in French', () {
@@ -26,7 +26,7 @@ void main() {
       expect(departureLabel(at(const Duration(seconds: 45)), now), '< 1 min');
       expect(departureLabel(at(const Duration(minutes: 3, seconds: 50)), now), '3 min');
       expect(departureLabel(at(const Duration(minutes: 75)), now), '09:15');
-      expect(departureLabel(at(const Duration(minutes: 3), status: 'cancelled'), now), 'Supprimé');
+      expect(departureLabel(at(const Duration(minutes: 3), status: DepartureStatus.cancelled), now), 'Supprimé');
     });
 
     test('formats distances, durations and fares', () {
