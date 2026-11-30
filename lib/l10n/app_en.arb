@@ -264,6 +264,8 @@
   "goLeftAt": "Left at {time}",
   "goDeparture": "Leaves {when} ({time})",
   "goScheduled": "scheduled",
+  "shortTrain": "short train",
+  "vehicleLeftAt": "left at {time}",
   "goPlatform": "platform {platform}",
   "goQuay": "stand {platform}",
   "alertPlatform": "{line}: platform {platform}",

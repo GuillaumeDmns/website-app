@@ -98,6 +98,8 @@ GoInstruction goInstruction(GoState state, DateTime now) {
               : currentL10n.goDeparture(_minutes(departure.difference(now)), formatClock(departure)),
           if (vehicle == null) currentL10n.goScheduled,
           ?platform,
+          // Stopping along part of the platform only
+          if (vehicle != null && vehicle.shortTrain) currentL10n.shortTrain,
           if (boarding.isNotEmpty && boarding.length < 3) currentL10n.goBoard(boardingPositionNames(boarding)),
         ].join(' · '),
         urgent: departure.difference(now) <= const Duration(minutes: 1),

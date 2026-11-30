@@ -120,6 +120,31 @@ abstract class StopAreaSummary with _$StopAreaSummary {
   factory StopAreaSummary.fromJson(Map<String, dynamic> json) => _$StopAreaSummaryFromJson(json);
 }
 
+/// What the real time says of a departure (`Departure.status`), the same whatever the operator
+enum DepartureStatus {
+  onTime,
+  early,
+  delayed,
+
+  /// The vehicle won't stop
+  cancelled,
+
+  /// It passed without stopping
+  missed,
+
+  /// At the stop
+  arrived,
+
+  /// Gone: still listed by the backend a minute, for GO
+  departed,
+
+  /// On demand, not booked yet
+  notExpected,
+}
+
+/// Length of a train, when the real time says (`VehicleFeatureRef`)
+enum TrainLength { short, long }
+
 @freezed
 abstract class Departure with _$Departure {
   const factory Departure({
@@ -127,9 +152,7 @@ abstract class Departure with _$Departure {
     required DateTime time,
     DateTime? aimedTime,
     required bool realtime,
-
-    /// `onTime`, `delayed`, `cancelled`…
-    String? status,
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) DepartureStatus? status,
     String? platform,
     bool? atStop,
 
@@ -138,13 +161,24 @@ abstract class Departure with _$Departure {
 
     /// SNCF train number
     String? trainNumber,
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) TrainLength? trainLength,
+
+    /// The real time's note about this stop (stop moved, …), in French
+    String? note,
   }) = _Departure;
 
   const Departure._();
 
-  bool get cancelled => status == 'cancelled';
+  /// It won't take anyone here: cancelled, or passed without stopping
+  bool get cancelled => status == DepartureStatus.cancelled || status == DepartureStatus.missed;
 
-  bool get delayed => status == 'delayed';
+  /// The real time says it left
+  bool get departed => status == DepartureStatus.departed;
+
+  bool get delayed => status == DepartureStatus.delayed;
+
+  /// A short train: it stops along part of the platform only
+  bool get shortTrain => trainLength == TrainLength.short;
 
   /// Shown late (`DepartureTime` in the delay's color, the home screen widget): said [delayed] by the real time, or at
   /// least [shownOffset] after [aimedTime]: SNCF and RATP never say a train is delayed, even 13 min late
@@ -230,6 +264,15 @@ abstract class StopDepartures with _$StopDepartures {
     required bool realtimeAvailable,
     @Default([]) List<LineDepartures> lines,
   }) = _StopDepartures;
+
+  const StopDepartures._();
+
+  /// Without the departures the real time says are gone (listed a minute more by the backend, for GO)
+  StopDepartures withoutDeparted() => lines.any((line) => line.departures.any((departure) => departure.departed))
+      ? copyWith(lines: [
+          for (final line in lines) line.copyWith(departures: line.departures.where((departure) => !departure.departed).toList()),
+        ])
+      : this;
 
   factory StopDepartures.fromJson(Map<String, dynamic> json) => _$StopDeparturesFromJson(json);
 }
@@ -696,6 +739,10 @@ abstract class Vehicle with _$Vehicle {
 
     /// Missing from the latest real time: kept a minute or two by the backend, moved along from where it was last seen
     @Default(false) bool stale,
+
+    /// When it left [fromStopId], as measured by the real time; null when not measured
+    DateTime? leftAt,
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) TrainLength? trainLength,
   }) = _Vehicle;
 
   factory Vehicle.fromJson(Map<String, dynamic> json) => _$VehicleFromJson(json);

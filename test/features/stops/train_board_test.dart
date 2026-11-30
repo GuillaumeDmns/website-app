@@ -31,7 +31,7 @@ void main() {
   });
 
   testWidgets('a train of the board: its time, its delay, its mission and destination, its platform', (tester) async {
-    final delayed = departure(inMinutes(4), aimed: inMinutes(1), mission: 'POPU', status: 'delayed').copyWith(platform: 'A');
+    final delayed = departure(inMinutes(4), aimed: inMinutes(1), mission: 'POPU', status: DepartureStatus.delayed).copyWith(platform: 'A');
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.lightTheme,
       locale: const Locale('fr'),
@@ -51,5 +51,26 @@ void main() {
     expect(find.text('POPU'), findsOneWidget);
     expect(find.text('Paris Saint-Lazare'), findsOneWidget);
     expect(find.text('Voie A'), findsOneWidget);
+  });
+
+  testWidgets('a short train is said so under its destination, with the note of the real time', (tester) async {
+    final short = departure(inMinutes(4), mission: 'POPU')
+        .copyWith(platform: 'A', trainLength: TrainLength.short, note: 'Arrêt reporté voie B');
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      locale: const Locale('fr'),
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Column(children: [
+          TrainDepartureRow(line: rerA, departure: short, destination: 'Paris Saint-Lazare', now: now),
+          TrainDepartureRow(line: rerA, departure: short.copyWith(status: DepartureStatus.missed), destination: 'Cergy', now: now),
+        ]),
+      ),
+    ));
+
+    expect(find.text('Train court · Arrêt reporté voie B'), findsOneWidget);
+    // Passed without stopping: struck through like a cancelled one, no short train to wait for
+    expect(find.text('Arrêt reporté voie B'), findsOneWidget);
   });
 }

@@ -43,10 +43,10 @@ String boardingPositionNames(List<String> positions) => positions
 String boardingLabel(List<String> positions) =>
     positions.length >= 3 ? currentL10n.boardAnywhere : currentL10n.boardAt(boardingPositionNames(positions));
 
-/// `voie 2` for a train, `quai B` otherwise; null when the real time doesn't say
+/// `voie 2` for a train, `quai B` otherwise; null when the real time doesn't say ("unknown" is no platform either)
 String? platformLabel(LineSummary? line, String? platform) {
   final value = platform?.trim();
-  if (value == null || value.isEmpty) {
+  if (value == null || value.isEmpty || value.toLowerCase() == 'unknown') {
     return null;
   }
   return line?.mode.isRail ?? false ? currentL10n.goPlatform(value) : currentL10n.goQuay(value);

@@ -191,7 +191,7 @@ void main() {
 
   test('says when the vehicle is cancelled, once', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
-    final cancelled = departure(at(6), status: 'cancelled');
+    final cancelled = departure(at(6), status: DepartureStatus.cancelled);
 
     final (progress, alerts) = tracker.update(waiting, input(at(3), position: position(chatelet), vehicle: cancelled, vehicleStep: 1));
     expect(progress.issue, GoIssue.cancelled);

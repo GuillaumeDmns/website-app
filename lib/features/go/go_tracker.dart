@@ -940,8 +940,9 @@ class GoTracker {
         // there before: no alert, the next one is simply aimed at (`GoController._retarget`)
         final onPlatform = onPlatformAt(current);
         final tooLate = onPlatform == null || onPlatform.isAfter(departure);
+        // Said gone by the real time: no need to wait for a late one only scheduled
         final missed = tooLate && vehicle?.atStop != true &&
-            untilDeparture <= (realtime ? const Duration(seconds: -90) : -_scheduledLateness);
+            (vehicle?.departed == true || untilDeparture <= (realtime ? const Duration(seconds: -90) : -_scheduledLateness));
         if (missed && current.issue == null && !current.fired.contains('missed-${current.step}')) {
           current = current.copyWith(issue: () => GoIssue.missed);
           alerts.add(GoAlert(id: 'missed-${current.step}', title: currentL10n.alertMissed(lineLabel),

@@ -66,7 +66,7 @@ void main() {
     expect(late.status, contains(currentL10n.goMinutesLate(4)));
     expect(late.tone, LiveJourneyTone.caution);
 
-    final cancelled = departureLive(followedTrain(departure(time, status: 'cancelled')));
+    final cancelled = departureLive(followedTrain(departure(time, status: DepartureStatus.cancelled)));
     expect(cancelled.cancelled, isTrue);
     expect(cancelled.status, startsWith(currentL10n.departureCancelled));
     expect(cancelled.tone, LiveJourneyTone.danger);

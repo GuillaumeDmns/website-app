@@ -146,7 +146,11 @@ walk, the transfer) or waiting at it (kept from one step to the next). A departu
 (`GoInput.departures`: `GoController._seen`, departed ones kept with their last times) can be the one taken only if it
 left after `offAt − 60 s` (the real time is a little off; 3 min for a departure only scheduled, often late) and by now
 (a minute's leeway: the user moving along the line as its time comes). `atStop` says nothing here (the API says it for
-a minute and more after the train left). Without the departures known, nothing rules a boarding out.
+a minute and more after the train left). IDFM's new real time (December 2026) says it more plainly: a departure's
+`status` `arrived` (at the stop) and `departed` (gone, still sent a minute by the backend); a departure left no earlier
+than it was last said `arrived` and no later than it was first said `departed` (`_Candidate.leftAround`), and one said
+`departed` while the user was still on the platform is not theirs. Without the departures known, nothing rules a
+boarding out.
 
 | Sign the user left | When it counts |
 |---|---|
@@ -165,8 +169,8 @@ still stood there). A sign without any departure in the window is noise: the use
 jump at 7 m/s on a metro platform: a rough fix's speed is never a sign). The same holds for a walk ending on board the
 next ride (`_move`).
 
-**Missed or let go.** The departure aimed at left (gone from the departures, or 90 s past with no `atStop`; 3 min if
-only scheduled) while a precise fix sees the user still (< 2 m/s) in the zone or within 150 m of the stop:
+**Missed or let go.** The departure aimed at left (gone from the departures, said `departed`, or 90 s past with no
+`atStop`; 3 min if only scheduled) while a precise fix sees the user still (< 2 m/s) in the zone or within 150 m of the stop:
 - **missed** when the user got onto the platform after it left (`GoTracker.onPlatformAt`: the walk ended at
   `GoProgress.stepSince`, plus Navitia's access; unknown, as after a restart, counts as late): `missed-<step>`, the next
   departure kept (`_replaceMissed`, `replacementRide`), shown as retained in the departures card, which offers another

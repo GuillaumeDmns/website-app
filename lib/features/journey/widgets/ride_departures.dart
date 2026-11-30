@@ -301,7 +301,7 @@ class _RideRow extends StatelessWidget {
                           ),
                         Expanded(
                           child: Text(
-                            ride.destination,
+                            [ride.destination, if (departure.shortTrain && !departure.cancelled) context.l10n.shortTrain].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall,
