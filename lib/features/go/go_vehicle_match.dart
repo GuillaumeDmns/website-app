@@ -94,12 +94,13 @@ class VehicleMatch {
   /// Another candidate is followed once this much more likely than the one followed (and by enough signs: [better])
   static const _margin = 2.0;
 
-  /// Fixes less accurate (m), or further from the way, tell nothing about a station
-  static const _maxAccuracy = 50.0;
+  /// A fix further from the way than this (its accuracy taken off) tells nothing about a station
   static const _nearWay = 100.0;
 
-  /// A fix this precise is the GPS's: where the user is, for [_positionPenalty]
-  static const _preciseAccuracy = 30.0;
+  /// A fix this precise places the user along the way (the next fixes searched from there); a rougher one only says
+  /// what its accuracy can't explain
+  static const _placeAccuracy = 100.0;
+
 
   final int step;
   GoStep _ride;
@@ -295,33 +296,40 @@ class VehicleMatch {
 
   /// A fix on board at [at]: [speed] in m/s when known, [accuracy] in meters
   void observe(DateTime at, LatLng position, {double? speed, double? accuracy}) {
-    if (_departedAt == null || (accuracy ?? 0) > _maxAccuracy) {
+    if (_departedAt == null) {
       return;
     }
-    final projection = _ride.line.project(position, minAlong: math.max(0, _along - 50));
-    if (projection == null || projection.distance > _nearWay) {
+    // Principle 8: a fix says what its accuracy can't explain. Where it is along the way: [along] give or take [sure]
+    final sure = accuracy ?? 0;
+    final projection = _ride.line.project(position, minAlong: math.max(0, _along - 50 - sure));
+    if (projection == null || projection.distance - sure > _nearWay) {
       return;
     }
-    _along = math.max(_along, projection.along);
-    if ((accuracy ?? 0) <= _preciseAccuracy) {
-      _positionPenalty(at, projection.along);
+    final along = projection.along;
+    // Placing the user (where the next fixes are searched from): a fix within [_placeAccuracy] only
+    if (sure <= _placeAccuracy) {
+      _along = math.max(_along, along);
     }
+    _positionPenalty(at, along, sure);
     final previous = _last;
-    _last = (at: at, along: _along);
+    _last = (at: at, along: along);
     if (previous == null || !at.isAfter(previous.at)) {
       return;
     }
     final gap = at.difference(previous.at);
-    final rate = (_along - previous.along) / (gap.inMilliseconds / 1000);
+    final rate = (along - previous.along) / (gap.inMilliseconds / 1000);
     final still = (speed == null || speed < _stillSpeed) && rate < _stillRate;
-    final through = (speed ?? rate) >= _throughSpeed && rate >= _stillRate;
+    // Running: the device's speed, rough fixes' too (the fused position's); else what the fixes moved by, when sure
+    final through = speed != null ? speed >= _throughSpeed : rate >= _throughSpeed && sure <= _placeAccuracy;
 
     for (final station in _stations) {
       if (station.decided) {
         continue;
       }
+      // Surely before the station's zone, surely beyond it, or about it: as far as the fix's accuracy tells
       final start = station.along - _zone;
-      if (_along < start) {
+      final end = station.along + _zone;
+      if (along + sure < start) {
         // On the way to it: the crossing is timed from the last fix before it
         station.approached = true;
         station.maxGap = Duration.zero;
@@ -330,7 +338,7 @@ class VehicleMatch {
       if (gap > station.maxGap) {
         station.maxGap = gap;
       }
-      if (_along <= station.along + _zone) {
+      if (along - sure <= end) {
         if (still && previous.along >= start) {
           station.still += gap;
         }
@@ -354,14 +362,15 @@ class VehicleMatch {
     }
   }
 
-  /// Where each candidate should be at [at] by its real time against [along], where the GPS puts the user
-  void _positionPenalty(DateTime at, double along) {
+  /// Where each candidate should be at [at] by its real time against [along], where a fix puts the user give or take
+  /// [sure] (its accuracy: principle 8, a rough fix weighs what its accuracy leaves of the gap)
+  void _positionPenalty(DateTime at, double along, double sure) {
     final last = _positionAt;
     if (last != null && at.difference(last) < _positionEvery) {
       return;
     }
     _positionAt = at;
-    final spread = _spread + along * 0.1;
+    final spread = _spread + along * 0.1 + sure;
     for (final candidate in _candidates) {
       final expected = _expectedAlong(candidate, at);
       if (expected == null) {

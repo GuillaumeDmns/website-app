@@ -403,70 +403,60 @@ Ride? replacementRide(List<Ride> rides, GoIssue issue, DateTime planned, DateTim
     .where((ride) => issue != GoIssue.cancelled || ride.departure.time.isAfter(planned.add(const Duration(seconds: 30))))
     .firstOrNull;
 
-/// Another departure than the one aimed at is aimed at only when it arrives this much earlier
-const targetBetterBy = Duration(seconds: 60);
-
-/// How sure GO is of when the user gets to a stop: this much…
-const _spreadBase = Duration(seconds: 15);
-
-/// …plus this share of the time left on foot before it (100 m away: ± 30 s; 1 km away: ± 3 min)
-const _spreadShare = 0.25;
+/// How early the user must be on the platform for a departure to count as one they can catch (principle 7): better the
+/// next one than one missed by a few seconds
+const catchMargin = Duration(seconds: 45);
 
 /// Where a ride's vehicle gets to the alighting stop: its arrival as the API gives it, else its last stop's time
 DateTime? rideArrival(Ride ride) => ride.arrivalAt ?? ride.stops.lastOrNull?.time;
 
-/// When the user can be at a ride's stop ([at]) and how sure that is ([spread]): a departure leaving after
-/// `at + spread` can surely be caught, after `at - spread` possibly (see [readyAtRide], [targetRide])
-typedef ReadyAt = ({DateTime at, Duration spread});
-
-/// The departure GO aims at for a ride the user isn't on yet, given when they can be at its stop ([ready]): principle 7
-/// of `docs/go-tracking.md`, sure to act, unsure to keep. [current], the one aimed at so far (planned, chosen, or
-/// aimed at before), is kept while it can possibly be caught, unless another one can surely be caught and arrives
-/// [targetBetterBy] earlier ([held], the user's own choice: never swapped for one arriving earlier). Otherwise, of those
-/// surely caught, the one arriving first (the earlier of two arriving together): never one arriving later than another
-/// one, a direct train never swapped for a stopping one leaving first; without any, of those possibly caught.
-Ride? targetRide(List<Ride> rides, ReadyAt ready, {Ride? current, bool held = false}) {
-  bool leavesAfter(Ride ride, DateTime time) => ride.departure.cancelled != true && !ride.departure.time.isBefore(time);
-  bool surely(Ride ride) => leavesAfter(ride, ready.at.add(ready.spread));
-  bool possibly(Ride ride) => leavesAfter(ride, ready.at.subtract(ready.spread));
-
-  Ride? firstArriving(bool Function(Ride) catchable) {
-    Ride? best;
-    DateTime? bestArrival;
-    for (final ride in rides) {
-      final arrival = rideArrival(ride);
-      if (arrival == null || !catchable(ride)) {
-        continue;
-      }
-      if (best == null || arrival.isBefore(bestArrival!) || arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
-        best = ride;
-        bestArrival = arrival;
-      }
-    }
-    return best;
-  }
-
+/// The departure GO aims at for a ride the user isn't on yet, given when they get onto its platform ([platformAt],
+/// see [readyAtRide]): principle 7 of `docs/go-tracking.md`. Of the departures they can catch, those leaving
+/// [catchMargin] after it (none once on the platform, [onPlatform]: the one there is tried), the one arriving first
+/// (the earlier of two arriving together): the user at their next connection as early as can be, a direct train never
+/// swapped for a stopping one leaving first. [current] when [held] (the user's own choice) until it leaves ([now]: the
+/// "hurry" alert says when it is tight); on the platform, when it just left (the user may be on it); without any to
+/// catch, the one aimed at stays.
+Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? current, bool held = false, bool onPlatform = false}) {
   final kept = current == null ? null : rides.where((ride) => sameDeparture(ride, current)).firstOrNull;
-  final best = firstArriving(surely);
-  if (kept != null && possibly(kept)) {
-    final keptArrival = rideArrival(kept);
-    final bestArrival = best == null ? null : rideArrival(best);
-    final better = !held && keptArrival != null && bestArrival != null && !bestArrival.isAfter(keptArrival.subtract(targetBetterBy));
-    return better ? best : kept;
+  if (held && kept != null && kept.departure.cancelled != true && !kept.departure.time.isBefore(now)) {
+    return kept;
   }
-  return best ?? firstArriving(possibly) ?? kept;
+  // On the platform, the one aimed at that just left may be the one the user is on: kept until they are seen on board
+  // or it is missed (`GoTracker._wait`, `GoController._replaceMissed`)
+  if (onPlatform && kept != null && kept.departure.time.isBefore(platformAt)) {
+    return kept;
+  }
+  final from = onPlatform ? platformAt : platformAt.add(catchMargin);
+  Ride? best;
+  DateTime? bestArrival;
+  for (final ride in rides) {
+    final arrival = rideArrival(ride);
+    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from)) {
+      continue;
+    }
+    if (best == null || arrival.isBefore(bestArrival!) || arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
+      best = ride;
+      bestArrival = arrival;
+    }
+  }
+  return best ?? kept;
 }
 
-/// When the user can be at the boarding stop of the ride [step], from where they are at [now], and how sure that is
-/// (principle 7): the move in progress as Navitia planned what is left of it (its walk ends at the stop point, on the
-/// platform, through the station's access: its duration counts the stairs and corridors) at the user's pace against
-/// the one Navitia walks at; the moves after it at their planned durations; a ride they are on or wait for at its
-/// arrival as the API gives it. Less sure the longer they have to walk.
-ReadyAt readyAtRide(GoState state, int step, DateTime now) {
+/// When the user gets onto the platform of the ride [step], from where they are at [now] (principle 7): the walk left
+/// to the end of its path (a station's entrance) at the walking speed set in the app ([WalkingSpeed.metersPerSecond],
+/// the one Navitia planned it at, never one measured: a user standing at their door walks at no pace), plus Navitia's
+/// access from there to the platform ([accessSeconds]); the moves after it at their planned durations (access
+/// included), a ride on or waited for at its arrival as the API gives it. Waiting at its stop: the access left since
+/// the walk ended there ([GoProgress.stepSince]), else now.
+DateTime readyAtRide(GoState state, int step, DateTime now) {
   final tracker = state.tracker;
   final progress = state.progress;
   var at = now;
-  var onFoot = 0.0;
+  if (progress.step == step && progress.phase == GoPhase.waiting) {
+    final onPlatform = tracker.onPlatformAt(progress);
+    return onPlatform != null && onPlatform.isAfter(now) ? onPlatform : now;
+  }
   for (var i = progress.step; i < step && i < tracker.steps.length; i++) {
     final move = tracker.steps[i];
     if (move.isRide) {
@@ -474,22 +464,13 @@ ReadyAt readyAtRide(GoState state, int step, DateTime now) {
       final arrival = move.section.arrival;
       at = arrival.isAfter(at) ? arrival : at;
     } else if (i == progress.step && progress.phase == GoPhase.moving) {
-      final length = move.line.length;
-      final pace = movePace(state, move);
-      final meters = metersToGo(state);
-      final seconds = length <= 0 || move.section.duration <= 0
-          ? meters / pace
-          : move.section.duration * (meters / length) * _plannedPace(state, move) / pace;
-      onFoot += seconds;
+      final pace = move.section.kind == SectionKind.bike ? movePace(state, move) : state.request.walkingSpeed.metersPerSecond;
+      final seconds = state.tracker.metersLeft(progress) / pace + accessSeconds(move.section);
       at = at.add(Duration(milliseconds: (seconds * 1000).round()));
     } else {
-      onFoot += move.section.duration;
       at = at.add(Duration(seconds: move.section.duration));
     }
   }
-  return (at: at, spread: _spreadBase + Duration(milliseconds: (onFoot * _spreadShare * 1000).round()));
+  return at;
 }
 
-/// The pace Navitia planned the move [step] at: the walking speed asked, a bike's own
-double _plannedPace(GoState state, GoStep step) =>
-    step.section.kind == SectionKind.bike ? step.line.length / math.max(1, step.section.duration) : state.request.walkingSpeed.metersPerSecond;

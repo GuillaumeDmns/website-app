@@ -174,8 +174,8 @@ void main() {
     controller.stop();
   });
 
-  test('the train waited for leaves without the user: gone from the departures, it is no longer "at the stop", and the '
-      'next one is kept', () async {
+  test('the train waited for leaves without the user on the platform: gone from the departures, it is no longer "at the '
+      'stop", and the next one is aimed at without a word', () async {
     final now = DateTime.now().toUtc();
     DateTime at(int minutes, [int seconds = 0]) => now.add(Duration(minutes: minutes, seconds: seconds));
     Ride train(String number, int leaves, {bool atStop = false}) {
@@ -223,10 +223,12 @@ void main() {
       await pumpEventQueue();
     }
 
+    // On the platform before it left: let go, the next one aimed at without a word
     final state = container.read(goControllerProvider)!;
     expect(state.progress.phase, GoPhase.waiting);
     expect(state.journey.rides.single.departure, at(9));
-    expect(state.retained, isNotNull);
+    expect(state.progress.issue, isNull);
+    expect(state.retained, isNull);
 
     controller.stop();
   });
@@ -266,11 +268,13 @@ void main() {
     final step = container.read(goControllerProvider)!.tracker.steps.single;
     Position fix(double along, {double speed = 0}) {
       final point = step.line.pointAt(along);
-      return Position(latitude: point.latitude, longitude: point.longitude, timestamp: time, accuracy: 8, altitude: 0,
-          altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: speed, speedAccuracy: 0.5);
+      // A GPS standing still wanders by a few centimeters: each fix a new one (see positionSince)
+      return Position(latitude: point.latitude + time.second % 7 * 1e-6, longitude: point.longitude, timestamp: time,
+          accuracy: 8, altitude: 0, altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: speed, speedAccuracy: 0.5);
     }
 
-    // Seated 420 m from the stop's point from 8:04 to 8:12
+    // Seated 420 m from the stop's point from 8:04 to 8:12; the train at the next platform leaving on time at 8:07
+    // arrives first, and is aimed at: the user staying, it is let go without a word
     while (time.isBefore(at(12))) {
       fixes.add(fix(420));
       await pumpEventQueue();
@@ -317,7 +321,8 @@ void main() {
 
 /// No notification nor screen kept on in the tests
 void _sameMinuteTests() {
-  test('two trains leaving the same minute: the one chosen is the vehicle followed, its mission the header\'s', () async {
+  test('two trains leaving the same minute: the one arriving first aimed at, the one the user chooses followed, its '
+      'mission the header\'s', () async {
     final now = DateTime.now().toUtc();
     final leaves = now.add(const Duration(minutes: 5));
     Ride train(String mission, int minutes) => ride(leaves, ride: Duration(minutes: minutes))
@@ -336,11 +341,13 @@ void _sameMinuteTests() {
 
     controller.start(plan, const JourneyRequest());
     await pumpEventQueue();
-    expect(container.read(goControllerProvider)!.vehicle?.mission, 'NOPE');
-
-    await controller.choose(0, train('SEBU', 6));
-    await pumpEventQueue();
+    // The direct, arriving first, is aimed at on its own
     expect(container.read(goControllerProvider)!.vehicle?.mission, 'SEBU');
+
+    // The user chooses the stopping one: theirs, whatever arrives first
+    await controller.choose(0, train('NOPE', 10), byUser: true);
+    await pumpEventQueue();
+    expect(container.read(goControllerProvider)!.vehicle?.mission, 'NOPE');
 
     controller.stop();
   });
