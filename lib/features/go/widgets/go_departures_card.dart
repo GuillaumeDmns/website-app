@@ -438,6 +438,7 @@ class _IssueActions extends ConsumerWidget {
             [
               context.l10n.goNextDeparture(formatClock(next.departure.time), math.max(0, next.departure.time.difference(now).inMinutes)),
               if (next.arrivalAt case final arrival?) context.l10n.arrivalAt(formatClock(arrival)),
+              ?platformLabelOf(step?.section.line?.mode, next.arrivalPlatform),
             ].join(' · '),
             style: theme.textTheme.titleSmall,
           ),

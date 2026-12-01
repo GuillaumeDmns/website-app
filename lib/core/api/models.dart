@@ -222,6 +222,9 @@ abstract class Ride with _$Ride {
     /// Where it stops from the boarding stop to the alighting one, both included, from its scheduled trip (a direct
     /// train skips some); empty when its trip isn't known
     @Default([]) List<JourneyStop> stops,
+
+    /// Platform it arrives at at the alighting stop, when its real time there says
+    String? arrivalPlatform,
   }) = _Ride;
 
   factory Ride.fromJson(Map<String, dynamic> json) => _$RideFromJson(json);

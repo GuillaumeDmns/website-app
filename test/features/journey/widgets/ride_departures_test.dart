@@ -45,6 +45,16 @@ void main() {
     expect(chosen, second);
   });
 
+  testWidgets('the platform a train gets in at, beside its arrival, when its real time there says', (tester) async {
+    final train = ride(inMinutes(12)).copyWith(arrivalPlatform: '2');
+    final bus = ride(inMinutes(20)).copyWith(arrivalPlatform: 'unknown');
+    await pump(tester, RideDepartureList(rides: [train, bus], now: now, mode: TransportMode.transilien));
+
+    expect(find.text('voie\u00a02'), findsOneWidget);
+    // "unknown" is no platform
+    expect(find.textContaining('unknown'), findsNothing);
+  });
+
   testWidgets('late and early departures: the planned time struck through, the new one beside it, no sign to add up',
       (tester) async {
     final late = ride(inMinutes(13), aimed: inMinutes(10));
