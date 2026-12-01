@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/utils/geo.dart';
@@ -315,6 +316,17 @@ void main() {
     expect(find.text(currentL10n.goGetOffNext), findsOneWidget);
     final header = tester.widget<AnimatedContainer>(find.ancestor(of: find.text(currentL10n.goGetOffNext), matching: find.byType(AnimatedContainer)).first);
     expect((header.decoration as BoxDecoration?)?.color, isNotNull);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("getting off in a minute, dark mode: the light theme's red, where white text reads", (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await openGo(tester, nearNation(1));
+
+    final header = tester.widget<AnimatedContainer>(find.ancestor(of: find.text(currentL10n.goGetOffNext), matching: find.byType(AnimatedContainer)).first);
+    expect((header.decoration as BoxDecoration?)?.color, AppColors.light.cancelled);
 
     await closeApp(tester);
   });

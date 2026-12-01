@@ -168,7 +168,7 @@ class _TurnRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = next ? AppTheme.brand : theme.colorScheme.onSurface;
+    final color = next ? theme.colorScheme.primary : theme.colorScheme.onSurface;
     final meters = this.meters;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -97,10 +97,12 @@ class GoCardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    // The same fills in both themes, like a road sign: white text reads on the light theme's orange and red (5.2:1
+    // and 4.8:1), not on the dark theme's brighter ones (2.3:1 and 2.8:1)
     final background = switch (tone) {
       GoTone.ok => null,
-      GoTone.warn => colors.warning,
-      GoTone.urgent => colors.cancelled,
+      GoTone.warn => AppColors.light.warning,
+      GoTone.urgent => AppColors.light.cancelled,
     };
     final foreground = background == null ? null : Colors.white;
     final soft = foreground?.withValues(alpha: 0.85) ?? colors.muted;
@@ -329,7 +331,7 @@ class GoStationAccess extends StatelessWidget {
       decoration: BoxDecoration(color: context.colors.subtle, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          Icon(exit ? Icons.exit_to_app : Icons.login, size: 26, color: AppTheme.brand),
+          Icon(exit ? Icons.exit_to_app : Icons.login, size: 26, color: theme.colorScheme.primary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -338,7 +340,7 @@ class GoStationAccess extends StatelessWidget {
                 Text(exit ? context.l10n.goBestExit : context.l10n.goBestEntrance, style: theme.textTheme.bodyMedium),
                 Text(
                   stationAccessName(entrance, exit: exit),
-                  style: theme.textTheme.titleMedium?.copyWith(color: AppTheme.brand, fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
                 ),
               ],
             ),
