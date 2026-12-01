@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
@@ -13,6 +15,7 @@ import 'package:website_app/core/widgets/ui.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/favorites/favorite_widgets.dart';
+import 'package:website_app/features/home/home_screen.dart';
 import 'package:website_app/features/home/map_stops.dart';
 import 'package:website_app/features/home/nearby_departures.dart';
 import 'package:website_app/features/journey/journey_request.dart';
@@ -156,6 +159,31 @@ void main() {
     expect(find.descendant(of: card, matching: find.widgetWithText(FilledButton, currentL10n.go)), findsOneWidget);
     expect(find.byType(DailyTripCard), findsOneWidget);
     expect(find.text(currentL10n.dailyTripsTitle), findsNothing);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("the clock's ticks rebuild the suggestion, not the page and its map pins", (tester) async {
+    final clock = StreamController<DateTime>.broadcast();
+    addTearDown(clock.close);
+    await pumpApp(tester, standardBackend(),
+        store: MemoryStore({'favorites': [work.toJson()]}), overrides: [nowProvider.overrideWith((ref) => clock.stream)]);
+    clock.add(DateTime.now().copyWith(hour: 8, minute: 0));
+    await settle(tester);
+
+    var pageBuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (element.widget is HomeScreen) {
+        pageBuilds++;
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (var tick = 1; tick <= 3; tick++) {
+      clock.add(DateTime.now().copyWith(hour: 8, minute: tick));
+      await tester.pump();
+    }
+    expect(pageBuilds, 0);
 
     await closeApp(tester);
   });

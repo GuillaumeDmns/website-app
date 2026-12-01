@@ -33,15 +33,13 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final origin = ref.watch(nearbyOriginProvider);
-    final key = nearbyKey(origin.position);
+    // Only what the page shows of the origin: the map's center moves it at every pan when the position is unknown
+    final (key, isUser) = ref.watch(nearbyOriginProvider.select((origin) => (nearbyKey(origin.position), origin.isUser)));
     final stops = ref.watch(nearbyDeparturesProvider(key)).value ?? const <StopDepartures>[];
     final bikeKey = (lat: key.lat, lon: key.lon, radius: 500, limit: 10);
     final bikes = ref.watch(nearbyBikesProvider(bikeKey)).value ?? const <BikeStation>[];
     final filter = ref.watch(nearbyFilterProvider);
     final theme = Theme.of(context);
-    final place = suggestedPlace(ref, ref.watch(nowProvider).value ?? DateTime.now());
-    final commute = place == null ? null : tripTo(ref.watch(dailyTripsProvider).value ?? const [], place);
 
     return MapOverlayScope(
       // Stops above the stations; only what the filter shows. Close enough, every stop of the part of the map shown
@@ -75,12 +73,17 @@ class HomeScreen extends ConsumerWidget {
               padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
               sliver: SliverToBoxAdapter(child: RemoteNotice()),
             ),
-            // Only with a daily trip there: a chip searching the way there was what the place's pill does already
-            if (place != null && commute != null)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                sliver: SliverToBoxAdapter(child: _Suggestion(place: place, trip: commute)),
+            // Only with a daily trip there: a chip searching the way there was what the place's pill does already. Its own
+            // consumer: the clock it follows (every 15 s) rebuilds it alone, not the page and its map pins
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              sliver: SliverToBoxAdapter(
+                child: Consumer(builder: (context, ref, _) {
+                  final commute = ref.watch(commuteProvider);
+                  return commute == null ? const SizedBox.shrink() : _Suggestion(place: commute.place, trip: commute.trip);
+                }),
               ),
+            ),
             // The pills' 48 dp touch band gives 4 dp of the space under them
             const SliverPadding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -90,7 +93,9 @@ class HomeScreen extends ConsumerWidget {
             // stops are on the map already)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              sliver: SliverToBoxAdapter(child: DailyTripsSection(except: commute?.id)),
+              sliver: SliverToBoxAdapter(
+                child: Consumer(builder: (context, ref, _) => DailyTripsSection(except: ref.watch(commuteProvider)?.trip.id)),
+              ),
             ),
             const SliverPadding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
@@ -117,13 +122,13 @@ class HomeScreen extends ConsumerWidget {
                     ),
                     // Which kind of departures, and of stops on the map
                     const NearbyFilterChips(),
-                    if (!origin.isUser)
+                    if (!isUser)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
                         child: Text(context.l10n.homeNoPosition, style: theme.textTheme.bodySmall),
                       ),
                     // Settings can only be opened on phones
-                    if (!origin.isUser && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
+                    if (!isUser && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
                       if (ref.watch(locationIssueProvider) case final issue?)
                         TextButton.icon(
                           icon: const Icon(Icons.my_location, size: 18),
@@ -155,8 +160,16 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+/// The place the user likely heads to now and the daily trip there, both or none (see [_Suggestion]): computed with
+/// the clock (every 15 s) and the position, its readers told only when it changes
+final commuteProvider = Provider.autoDispose<({Favorite place, DailyTrip trip})?>((ref) {
+  final place = suggestedPlace(ref, ref.watch(nowProvider).value ?? DateTime.now());
+  final trip = place == null ? null : tripTo(ref.watch(dailyTripsProvider).value ?? const [], place);
+  return place == null || trip == null ? null : (place: place, trip: trip);
+});
+
 /// The place the user likely heads to now: home in the evening, work in the morning (when saved, and away from it)
-Favorite? suggestedPlace(WidgetRef ref, DateTime now) {
+Favorite? suggestedPlace(Ref ref, DateTime now) {
   final hour = now.toLocal().hour;
   final kind = hour >= 16 || hour < 3
       ? FavoriteKind.home
