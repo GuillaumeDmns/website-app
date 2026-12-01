@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/api/models.dart';
+import '../journey_labels.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
 import '../../../l10n/l10n.dart';
@@ -276,6 +277,15 @@ class _RideRow extends StatelessWidget {
                               '${ride.arrivalSource == ArrivalSource.typical ? '~' : ''}${formatClock(arrival)}',
                               style: TextStyle(color: muted, fontSize: 15, fontFeatures: figures),
                             ),
+                            // Where it gets in, as the real time there says
+                            if (platformLabelOf(mode, ride.arrivalPlatform) case final platform? when !largeText)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: Text(
+                                  platform.replaceAll(' ', '\u00a0'),
+                                  style: TextStyle(color: muted, fontSize: 12, fontFeatures: figures),
+                                ),
+                              ),
                             if (minutes != null && minutes > 0 && !largeText && width >= _rideTimeWidth)
                               Padding(
                                 padding: const EdgeInsets.only(left: 6),
