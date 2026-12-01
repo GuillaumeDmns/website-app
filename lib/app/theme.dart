@@ -12,6 +12,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.card,
     required this.muted,
     required this.subtle,
+    required this.controlOutline,
   });
 
   /// Real-time departures, the time to leave
@@ -35,14 +36,20 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Fills of tags, chips and fields
   final Color subtle;
 
+  /// The edge of a control drawn by its outline alone (an unselected chip, a pill): 3:1 on the page and on a card,
+  /// where the scheme's outline is a hairline (1.2:1) for dividers and cards
+  final Color controlOutline;
+
   static const light = AppColors(
-    live: Color(0xFF0A8F4E),
+    // The brand's green, dark enough for small text (see [AppTheme.brand])
+    live: Color(0xFF077A42),
     delayed: Color(0xFFB45309),
     warning: Color(0xFFC2410C),
     cancelled: Color(0xFFD92D20),
     card: Colors.white,
     muted: Color(0xFF5F6673),
     subtle: Color(0xFFEDEFF2),
+    controlOutline: Color(0xFF878D96),
   );
 
   static const dark = AppColors(
@@ -53,10 +60,11 @@ class AppColors extends ThemeExtension<AppColors> {
     card: Color(0xFF1B1E23),
     muted: Color(0xFF9AA1AC),
     subtle: Color(0xFF262A30),
+    controlOutline: Color(0xFF666C75),
   );
 
   @override
-  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle}) =>
+  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle, Color? controlOutline}) =>
       AppColors(
         live: live ?? this.live,
         delayed: delayed ?? this.delayed,
@@ -65,6 +73,7 @@ class AppColors extends ThemeExtension<AppColors> {
         card: card ?? this.card,
         muted: muted ?? this.muted,
         subtle: subtle ?? this.subtle,
+        controlOutline: controlOutline ?? this.controlOutline,
       );
 
   @override
@@ -78,6 +87,7 @@ class AppColors extends ThemeExtension<AppColors> {
           card: Color.lerp(card, other.card, t)!,
           muted: Color.lerp(muted, other.muted, t)!,
           subtle: Color.lerp(subtle, other.subtle, t)!,
+          controlOutline: Color.lerp(controlOutline, other.controlOutline, t)!,
         );
 }
 
@@ -88,8 +98,10 @@ extension AppColorsOf on BuildContext {
 /// Citymapper-like: a light grey page with white cards, near-black text, one green for what moves (real time,
 /// GO, actions), line colors as the only other colors. Inter is bundled in 400, 500 and 600 only: nothing bolder.
 abstract final class AppTheme {
-  /// The app's green: actions, GO, the user's choices
-  static const Color brand = Color(0xFF0A8F4E);
+  /// The app's green: actions, GO, the user's choices. Dark enough for small text on the light surfaces (4.9:1 on the
+  /// page, 5.4:1 on a card) and under white text (5.4:1); the logo's green (`tool/make_icons.py`, #0A8F4E) was 3.8:1
+  /// and 4.2:1 as text
+  static const Color brand = Color(0xFF077A42);
   static const Color brandDark = Color(0xFF3DD68C);
 
   // Light surfaces: the page (behind the cards), the cards, lines between rows

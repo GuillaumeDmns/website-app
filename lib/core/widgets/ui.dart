@@ -53,6 +53,35 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// Material's minimum touch target, dp
+const minTapTarget = 48.0;
+
+/// A small tappable pill (a filter, a saved place) touched on a band [minTapTarget] high, as Material asks, while it
+/// keeps its own look: the band above and below it does what the pill does, and the screen reader gets one button the
+/// band's size. The pill keeps its ink.
+class TapTarget extends StatelessWidget {
+  const TapTarget({super.key, required this.child, required this.onTap, this.onLongPress});
+
+  final Widget child;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onSecondaryTap: onLongPress,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: minTapTarget),
+            child: Align(widthFactor: 1, heightFactor: 1, child: child),
+          ),
+        ),
+      );
+}
+
 /// Round action with its label below, like the actions of Citymapper's stop pages; [primary] is filled
 class RoundAction extends StatelessWidget {
   const RoundAction({super.key, required this.icon, required this.label, required this.onPressed, this.primary = false, this.color});

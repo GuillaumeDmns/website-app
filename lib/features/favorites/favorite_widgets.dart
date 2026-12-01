@@ -125,23 +125,27 @@ class FavoriteShortcuts extends ConsumerWidget {
           const SizedBox(width: 8),
           Tooltip(
             message: context.l10n.favoritePlaceAdd,
-            child: Material(
-              color: Colors.transparent,
-              shape: StadiumBorder(side: BorderSide(color: theme.colorScheme.outline)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
-                child: SizedBox(
-                  height: MediaQuery.textScalerOf(context).scale(14) + 26,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add, size: 18, color: context.colors.muted),
-                        const SizedBox(width: 6),
-                        Text(context.l10n.place, style: theme.textTheme.labelLarge?.copyWith(fontSize: 14, fontWeight: FontWeight.w500, color: context.colors.muted)),
-                      ],
+            // Touched on a 48 dp band, the pill keeping its size
+            child: TapTarget(
+              onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
+              child: Material(
+                color: Colors.transparent,
+                shape: StadiumBorder(side: BorderSide(color: context.colors.controlOutline)),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
+                  child: SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(14) + 26,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add, size: 18, color: context.colors.muted),
+                          const SizedBox(width: 6),
+                          Text(context.l10n.place, style: theme.textTheme.labelLarge?.copyWith(fontSize: 14, fontWeight: FontWeight.w500, color: context.colors.muted)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -173,7 +177,7 @@ class _ShortcutPill extends StatelessWidget {
     final theme = Theme.of(context);
     final pill = Material(
       color: context.colors.card,
-      shape: StadiumBorder(side: BorderSide(color: theme.colorScheme.outline, width: 0.5)),
+      shape: StadiumBorder(side: BorderSide(color: context.colors.controlOutline)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -207,7 +211,9 @@ class _ShortcutPill extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? pill : Tooltip(message: tooltip, child: pill);
+    // Touched on a 48 dp band, the pill keeping its size
+    final target = TapTarget(onTap: onTap, onLongPress: onLongPress, child: pill);
+    return tooltip == null ? target : Tooltip(message: tooltip, child: target);
   }
 }
 

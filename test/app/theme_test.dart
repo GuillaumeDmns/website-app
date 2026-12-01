@@ -29,6 +29,36 @@ void main() {
     }
   });
 
+  test('the green reads as small text on the page and on a card, and under white text, in both themes', () {
+    double contrast(Color a, Color b) {
+      final (light, dark) = a.computeLuminance() > b.computeLuminance() ? (a, b) : (b, a);
+      return (light.computeLuminance() + 0.05) / (dark.computeLuminance() + 0.05);
+    }
+
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      final colors = theme.extension<AppColors>()!;
+      for (final green in [theme.colorScheme.primary, colors.live]) {
+        expect(contrast(green, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(4.5), reason: '${theme.brightness} page');
+        expect(contrast(green, colors.card), greaterThanOrEqualTo(4.5), reason: '${theme.brightness} card');
+      }
+    }
+    // A filled green button (the light theme's white text on it)
+    expect(contrast(Colors.white, AppTheme.lightTheme.colorScheme.primary), greaterThanOrEqualTo(4.5));
+  });
+
+  test("a control drawn by its outline alone shows its edge (3:1) on the page and on a card, in both themes", () {
+    double contrast(Color a, Color b) {
+      final (light, dark) = a.computeLuminance() > b.computeLuminance() ? (a, b) : (b, a);
+      return (light.computeLuminance() + 0.05) / (dark.computeLuminance() + 0.05);
+    }
+
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      final colors = theme.extension<AppColors>()!;
+      expect(contrast(colors.controlOutline, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(3), reason: '${theme.brightness} page');
+      expect(contrast(colors.controlOutline, colors.card), greaterThanOrEqualTo(3), reason: '${theme.brightness} card');
+    }
+  });
+
   test('the sizes Material gives the styles the theme does not set are kept', () {
     final material = ThemeData(useMaterial3: true).textTheme;
     final theme = AppTheme.lightTheme.textTheme;

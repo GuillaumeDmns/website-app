@@ -62,13 +62,25 @@ void main() {
         departure(inMinutes(15), realtime: false).copyWith(platform: '2'),
         departure(inMinutes(51), realtime: false),
       ]));
-      expect(find.text('puis 51 min · horaire prévu · voie 2'), findsOneWidget);
+      expect(find.text('puis 51 min · horaire prévu · voie\u00a02'), findsOneWidget);
 
       // The whole stop without real time is said above its rows, not on each
       await pump(tester, LineDepartures(line: rerA, destination: 'Saint-Germain-en-Laye', departures: [
         departure(inMinutes(15), realtime: false),
       ]), realtimeAvailable: false);
       expect(find.textContaining('oraire prévu'), findsNothing);
+    });
+
+    testWidgets('large text (×1.8): the details wrap on two lines rather than being cut', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, LineDepartures(line: rerA, destination: 'Saint-Germain-en-Laye', departures: [
+        departure(inMinutes(15), realtime: false).copyWith(platform: '2'),
+        departure(inMinutes(51), realtime: false),
+      ]));
+
+      final details = tester.widget<Text>(find.text('puis 51 min · horaire prévu · voie\u00a02'));
+      expect(details.maxLines, 2);
     });
 
     testWidgets('a note alone starts its line', (tester) async {

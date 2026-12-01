@@ -292,6 +292,7 @@
   "goKeepScreenOn": "Keep the screen on",
   "goUnmute": "Turn alert sounds on",
   "goMute": "Mute alerts",
+  "mapLabel": "Map",
   "goStop": "End the journey",
   "goStopQuestion": "End the journey?",
   "goStopText": "Guidance and alerts stop.",

@@ -142,7 +142,8 @@ class LineDeparturesRow extends StatelessWidget {
       ?approach,
       ?following,
       if (first != null && !first.realtime && !first.cancelled && realtimeAvailable) context.l10n.goScheduled,
-      ?platformLabel(row.line, first?.platform),
+      // Kept whole when the line wraps: never "voie" at the end of one line and "B" on the next
+      ?platformLabel(row.line, first?.platform)?.replaceAll(' ', '\u00a0'),
       if (first != null && first.shortTrain && !first.cancelled) context.l10n.shortTrain,
       ?first?.note,
     ].join(' · ');
@@ -168,7 +169,8 @@ class LineDeparturesRow extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       details,
-                      maxLines: 1,
+                      // Large text: on two lines rather than cut to "puis 1 min · Mé…"
+                      maxLines: textScale >= 1.3 ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: context.colors.muted,

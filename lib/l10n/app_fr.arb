@@ -867,6 +867,10 @@
   "goKeepScreenOn": "Garder l'écran allumé",
   "goUnmute": "Activer le son des alertes",
   "goMute": "Couper le son des alertes",
+  "mapLabel": "Carte",
+  "@mapLabel": {
+    "description": "The map's name for screen readers"
+  },
   "goStop": "Terminer le trajet",
   "goStopQuestion": "Terminer le trajet ?",
   "goStopText": "Le guidage et les alertes s'arrêtent.",
