@@ -509,6 +509,7 @@
   "goTransferWalk": "Transfer · {duration} on foot",
   "goCancelledStatus": "Cancelled",
   "goUnderAMinute": "< 1 min",
+  "goCardNow": "in progress",
   "goCardOf": "Step {index} of {count}",
   "goTimeLeftAndArrival": "{minutes} min, arriving at {time}",
   "rideAlerts": "Ride alerts",

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
@@ -356,7 +357,8 @@ class _Dots extends StatelessWidget {
             Semantics(
               button: true,
               selected: index == shown,
-              label: context.l10n.goCardOf(index + 1, count),
+              // The one going on said too: its green dot is seen, not heard
+              label: index == live ? '${context.l10n.goCardOf(index + 1, count)}, ${context.l10n.goCardNow}' : context.l10n.goCardOf(index + 1, count),
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () => onTap(index),
@@ -368,7 +370,8 @@ class _Dots extends StatelessWidget {
                     height: index == shown ? 10 : 7,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: index == live ? AppTheme.brand : (index == shown ? theme.colorScheme.onSurface : theme.colorScheme.outline),
+                      // The others at 3:1 (controlOutline): the scheme's outline is a hairline, 1.2:1 on the sheet
+                      color: index == live ? theme.colorScheme.primary : (index == shown ? theme.colorScheme.onSurface : context.colors.controlOutline),
                     ),
                   ),
                 ),
@@ -532,7 +535,7 @@ class GoGpsStats extends ConsumerWidget {
         ? context.l10n.goGpsWaiting
         : context.l10n.goGpsStats(
             stats.accuracy.round(),
-            interval == null ? '?' : (interval.inMilliseconds / 1000).toStringAsFixed(1),
+            interval == null ? '?' : NumberFormat('0.0', context.l10n.localeName).format(interval.inMilliseconds / 1000),
             DateTime.now().difference(stats.at).inSeconds,
           );
     return Padding(

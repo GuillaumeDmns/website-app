@@ -225,7 +225,8 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: colors.card,
         selectedColor: primary.withValues(alpha: light ? 0.14 : 0.24),
-        side: BorderSide(color: outline),
+        // Controls drawn by their outline: 3:1, where the scheme's outline is a hairline
+        side: BorderSide(color: colors.controlOutline),
         shape: pill,
         labelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: text),
         iconTheme: IconThemeData(color: text, size: 18),
@@ -235,7 +236,7 @@ abstract final class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           shape: WidgetStatePropertyAll(pill),
-          side: WidgetStatePropertyAll(BorderSide(color: outline)),
+          side: WidgetStatePropertyAll(BorderSide(color: colors.controlOutline)),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? text : colors.card,
           ),
@@ -265,7 +266,7 @@ abstract final class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: text,
           backgroundColor: colors.card,
-          side: BorderSide(color: outline),
+          side: BorderSide(color: colors.controlOutline),
           shape: pill,
           textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14),
         ),

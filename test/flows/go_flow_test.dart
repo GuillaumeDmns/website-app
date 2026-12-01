@@ -200,6 +200,17 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the dots over the cards: the one going on said to screen readers, the others visible (3:1)', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)));
+
+    expect(find.bySemanticsLabel(RegExp('${currentL10n.goCardOf(1, 6)}, ${currentL10n.goCardNow}')), findsOneWidget);
+    expect(find.bySemanticsLabel(currentL10n.goCardOf(2, 6)), findsOneWidget);
+    final other = tester.widget<AnimatedContainer>(find.descendant(of: find.bySemanticsLabel(currentL10n.goCardOf(3, 6)), matching: find.byType(AnimatedContainer)));
+    expect((other.decoration as BoxDecoration?)?.color, AppColors.light.controlOutline);
+
+    await closeApp(tester);
+  });
+
   testWidgets('no fix for minutes: the card says GO follows the schedule, in the warning color, under its header', (tester) async {
     final walking = followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon));
     await openGo(tester, walking.copyWith(progress: walking.progress.copyWith(lastFixAt: DateTime.now().subtract(const Duration(minutes: 3)))));
