@@ -172,6 +172,20 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('walking to a stop named with its town: the title without it, the town under it', (tester) async {
+    final toStation = GoTracker(journey([
+      walk(inMinutes(0), 240, to: JourneyPoint(name: 'Bécon les Bruyères (Courbevoie)', lat: chatelet.lat, lon: chatelet.lon)).copyWith(length: 500),
+      transit(inMinutes(20), 480, via: [gareDeLyon]),
+    ]));
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40)).copyWith(tracker: toStation));
+
+    expect(find.text(currentL10n.goVerbTo(currentL10n.goVerbWalk, 'Bécon les Bruyères')), findsOneWidget);
+    expect(find.textContaining('Courbevoie'), findsWidgets);
+    expect(find.textContaining('(Courbevoie)'), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the controls: keeping the screen on is a phone, ending GO is the red action of its dialog', (tester) async {
     await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)));
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/size_reporter.dart';
 import '../../../l10n/l10n.dart';
+import '../../journey/journey_labels.dart';
 import '../go_cards.dart';
 import '../go_guidance.dart';
 import '../go_state.dart';
@@ -42,7 +43,7 @@ class GoExitCard extends ConsumerWidget {
               GoCardHeader(
                 leading: GoMoveIcon(icon: Icons.exit_to_app, live: live),
                 title: context.l10n.goExitStation,
-                subtitle: tracker.steps[card.step - 1].section.to?.name,
+                subtitle: stopName(tracker.steps[card.step - 1].section.to?.name ?? ''),
                 figure: done || minutes == null ? null : '$minutes',
                 unit: done || minutes == null ? null : context.l10n.minutesUnit,
                 live: live,

@@ -59,7 +59,8 @@ class GoWalkCard extends ConsumerWidget {
     // Navitia's length sometimes leaves out the way through a station that its path draws: the longer of the two
     final meters = moving ? metersToGo(state) : math.max((section.length ?? 0).toDouble(), step.line.length);
     final minutes = moving ? math.max(1, (meters / pace / 60).ceil()) : math.max(1, (section.duration / 60).round());
-    final to = section.to?.name ?? '';
+    // Where to, without its town: the title stays a line or two at a glance, the town goes under it
+    final (name: to, :town) = placeParts(section.to?.name ?? '');
 
     final glance = live && moving ? goGlance(state, now, turns: false) : null;
     final header = glance != null && glance.tone != GoTone.ok
@@ -67,7 +68,7 @@ class GoWalkCard extends ConsumerWidget {
         : GoCardHeader(
             leading: GoMoveIcon(icon: moveIcon(section.kind), live: live),
             title: section.kind == SectionKind.transfer ? context.l10n.goTransferTo(to) : context.l10n.goVerbTo(moveVerb(section.kind), to),
-            subtitle: meters >= 1 ? formatDistance(meters.round()) : null,
+            subtitle: [if (meters >= 1) formatDistance(meters.round()), ?town].join(' · '),
             figure: '$minutes',
             unit: context.l10n.minutesUnit,
             live: live,

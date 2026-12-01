@@ -138,7 +138,7 @@ GoInstruction goInstruction(GoState state, DateTime now) {
           ?platform,
         ].join(' · ');
       }
-      final goTo = currentL10n.goVerbTo(moveVerb(section.kind), section.to?.name ?? '');
+      final goTo = currentL10n.goVerbTo(moveVerb(section.kind), stopName(section.to?.name ?? ''));
       final toGo = meters >= 1 ? '${formatDistance(meters.round())} · ${currentL10n.minutesShort(walkMinutes)}' : null;
       // A turn coming: what to do there first, like a navigation app
       final maneuver = nextManeuver(step, progress.along);
