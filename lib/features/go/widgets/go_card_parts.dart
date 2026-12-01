@@ -111,6 +111,19 @@ class GoCardHeader extends StatelessWidget {
       height: 1.2,
       color: foreground ?? (done ? colors.muted : null),
     );
+    final figureStyle = figure == null
+        ? null
+        // A word ("maintenant") smaller than a figure: the title keeps its room
+        : (int.tryParse(figure!.replaceFirst('+', '')) == null ? theme.textTheme.titleMedium : theme.textTheme.headlineSmall)?.copyWith(
+            fontWeight: FontWeight.w600,
+            height: 1.05,
+            color: foreground,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
+    final unitStyle = theme.textTheme.labelMedium?.copyWith(color: soft);
+    // Large text (from ×1.3): the figure under the title, on its own line, rather than a column beside it that leaves
+    // the title a word per line
+    final stacked = figure != null && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     final content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -123,6 +136,18 @@ class GoCardHeader extends StatelessWidget {
                 Text.rich(span, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis)
               else
                 Text(title, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+              if (stacked) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    Text(figure!, style: figureStyle),
+                    if (unit case final unit?) Text(unit, style: unitStyle),
+                    if (note case final note?) Text(note, style: unitStyle),
+                  ],
+                ),
+              ],
               if (subtitle case final subtitle? when subtitle.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: soft, height: 1.3)),
@@ -131,25 +156,15 @@ class GoCardHeader extends StatelessWidget {
           ),
         ),
         if (live) Padding(padding: const EdgeInsets.fromLTRB(8, 8, 0, 0), child: _LiveDot(onColor: background != null)),
-        if (figure case final figure?)
+        if (!stacked && figure != null)
           Padding(
             padding: const EdgeInsets.only(left: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  figure,
-                  // A word ("maintenant") smaller than a figure: the title keeps its room
-                  style: (int.tryParse(figure.replaceFirst('+', '')) == null ? theme.textTheme.titleMedium : theme.textTheme.headlineSmall)
-                      ?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.05,
-                    color: foreground,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                if (unit case final unit?) Text(unit, style: theme.textTheme.labelMedium?.copyWith(color: soft)),
-                if (note case final note?) Text(note, style: theme.textTheme.labelMedium?.copyWith(color: soft)),
+                Text(figure!, style: figureStyle),
+                if (unit case final unit?) Text(unit, style: unitStyle),
+                if (note case final note?) Text(note, style: unitStyle),
               ],
             ),
           ),

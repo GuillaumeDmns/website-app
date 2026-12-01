@@ -984,6 +984,18 @@
     }
   },
   "alertHurry": "Pressez le pas",
+  "goHurryPlace": "{line} dans {minutes} min",
+  "@goHurryPlace": {
+    "description": "Under \"Pressez le pas\" in GO: the ride to catch; the meters left are the figure beside it",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "alertHurryBody": "{line} dans {minutes} min, encore {meters} m",
   "@alertHurryBody": {
     "placeholders": {

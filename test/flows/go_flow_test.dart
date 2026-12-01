@@ -14,6 +14,7 @@ import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_tracker.dart';
+import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/go/widgets/go_departures_card.dart';
 import 'package:website_app/features/go/widgets/go_exit_card.dart';
 import 'package:website_app/features/go/widgets/go_ride_card.dart';
@@ -167,6 +168,24 @@ void main() {
     await swipe(tester, cards: 5);
     expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 5);
     expect(find.byTooltip(currentL10n.goStop), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('large text (×1.3): the alert header puts its figure under the title, not in a column beside it', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final along = tracker.steps.first.line.length * 280 / 500;
+    await openGo(tester,
+        followed(GoProgress(step: 0, phase: GoPhase.moving, along: along, shift: const Duration(minutes: -2)), position: LatLng(chatelet.lat, chatelet.lon)));
+
+    final title = tester.getRect(find.text(currentL10n.goMarginHurry));
+    // The meters left, the header's only figure
+    final figure = tester.getRect(find
+        .descendant(of: find.byType(GoCardHeader), matching: find.byWidgetPredicate((widget) => widget is Text && RegExp(r'^\d+$').hasMatch(widget.data ?? '')))
+        .first);
+    expect(figure.top, greaterThan(title.top));
+    expect(figure.left, lessThan(title.right));
 
     await closeApp(tester);
   });
