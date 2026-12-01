@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:maplibre/maplibre.dart';
 
+import '../../l10n/l10n.dart';
 import '../location/location_providers.dart';
 import 'base_map_style.dart';
 import 'map_overlay.dart';
@@ -474,7 +475,8 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
           }
         });
       }
-      return _map(context, user, overlay);
+      // Named for screen readers: the map engine's node otherwise took the credits under it as its label
+      return Semantics(label: context.l10n.mapLabel, container: true, child: _map(context, user, overlay));
     });
   }
 
@@ -556,7 +558,11 @@ class _Attribution extends StatelessWidget {
         margin: const EdgeInsets.all(4),
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
         color: theme.colorScheme.surface.withValues(alpha: 0.7),
-        child: Text('© OpenFreeMap © OpenMapTiles © OpenStreetMap · IDFM', style: theme.textTheme.labelSmall?.copyWith(fontSize: 9)),
+        // Its own node: read as text, not as the map's name
+        child: Semantics(
+          container: true,
+          child: Text('© OpenFreeMap © OpenMapTiles © OpenStreetMap · IDFM', style: theme.textTheme.labelSmall?.copyWith(fontSize: 9)),
+        ),
       ),
     );
   }
