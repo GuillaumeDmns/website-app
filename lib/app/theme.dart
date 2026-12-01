@@ -12,6 +12,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.card,
     required this.muted,
     required this.subtle,
+    required this.controlOutline,
   });
 
   /// Real-time departures, the time to leave
@@ -35,6 +36,10 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Fills of tags, chips and fields
   final Color subtle;
 
+  /// The edge of a control drawn by its outline alone (an unselected chip, a pill): 3:1 on the page and on a card,
+  /// where the scheme's outline is a hairline (1.2:1) for dividers and cards
+  final Color controlOutline;
+
   static const light = AppColors(
     // The brand's green, dark enough for small text (see [AppTheme.brand])
     live: Color(0xFF077A42),
@@ -44,6 +49,7 @@ class AppColors extends ThemeExtension<AppColors> {
     card: Colors.white,
     muted: Color(0xFF5F6673),
     subtle: Color(0xFFEDEFF2),
+    controlOutline: Color(0xFF878D96),
   );
 
   static const dark = AppColors(
@@ -54,10 +60,11 @@ class AppColors extends ThemeExtension<AppColors> {
     card: Color(0xFF1B1E23),
     muted: Color(0xFF9AA1AC),
     subtle: Color(0xFF262A30),
+    controlOutline: Color(0xFF666C75),
   );
 
   @override
-  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle}) =>
+  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle, Color? controlOutline}) =>
       AppColors(
         live: live ?? this.live,
         delayed: delayed ?? this.delayed,
@@ -66,6 +73,7 @@ class AppColors extends ThemeExtension<AppColors> {
         card: card ?? this.card,
         muted: muted ?? this.muted,
         subtle: subtle ?? this.subtle,
+        controlOutline: controlOutline ?? this.controlOutline,
       );
 
   @override
@@ -79,6 +87,7 @@ class AppColors extends ThemeExtension<AppColors> {
           card: Color.lerp(card, other.card, t)!,
           muted: Color.lerp(muted, other.muted, t)!,
           subtle: Color.lerp(subtle, other.subtle, t)!,
+          controlOutline: Color.lerp(controlOutline, other.controlOutline, t)!,
         );
 }
 

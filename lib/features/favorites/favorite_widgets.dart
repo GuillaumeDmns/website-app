@@ -130,7 +130,7 @@ class FavoriteShortcuts extends ConsumerWidget {
               onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
               child: Material(
                 color: Colors.transparent,
-                shape: StadiumBorder(side: BorderSide(color: theme.colorScheme.outline)),
+                shape: StadiumBorder(side: BorderSide(color: context.colors.controlOutline)),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
@@ -177,7 +177,7 @@ class _ShortcutPill extends StatelessWidget {
     final theme = Theme.of(context);
     final pill = Material(
       color: context.colors.card,
-      shape: StadiumBorder(side: BorderSide(color: theme.colorScheme.outline, width: 0.5)),
+      shape: StadiumBorder(side: BorderSide(color: context.colors.controlOutline)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

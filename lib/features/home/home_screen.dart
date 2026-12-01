@@ -203,7 +203,7 @@ class _SearchBox extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: context.colors.card,
-      shape: StadiumBorder(side: BorderSide(color: scheme.outline)),
+      shape: StadiumBorder(side: BorderSide(color: context.colors.controlOutline)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

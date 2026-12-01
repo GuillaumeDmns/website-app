@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
@@ -88,7 +89,7 @@ class NearbyFilterChips extends ConsumerWidget {
                   selected: filter == selected,
                   child: Material(
                     color: filter == selected ? scheme.onSurface : Colors.transparent,
-                    shape: StadiumBorder(side: filter == selected ? BorderSide.none : BorderSide(color: scheme.outline)),
+                    shape: StadiumBorder(side: filter == selected ? BorderSide.none : BorderSide(color: context.colors.controlOutline)),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => _select(ref, filter, selected),
