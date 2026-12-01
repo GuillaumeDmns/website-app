@@ -202,9 +202,8 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
           hero: figure,
           heroUnit: unit,
           place: [
-            // The same meters as the figure
-            currentL10n.alertHurryBody(
-                nextLine.label, math.max(0, margin.departure.difference(now).inMinutes), unit == 'm' ? int.parse(figure) : meters.round()),
+            // The meters left are the figure beside it: not said twice
+            currentL10n.goHurryPlace(nextLine.label, math.max(0, margin.departure.difference(now).inMinutes)),
             ?platformLabel(nextLine, vehicle?.platform),
           ].join(' · '),
           tone: GoTone.warn,

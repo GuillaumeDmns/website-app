@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/utils/geo.dart';
@@ -13,6 +14,7 @@ import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_tracker.dart';
+import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/go/widgets/go_departures_card.dart';
 import 'package:website_app/features/go/widgets/go_exit_card.dart';
 import 'package:website_app/features/go/widgets/go_ride_card.dart';
@@ -170,6 +172,65 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('walking to a stop named with its town: the title without it, the town under it', (tester) async {
+    final toStation = GoTracker(journey([
+      walk(inMinutes(0), 240, to: JourneyPoint(name: 'Bécon les Bruyères (Courbevoie)', lat: chatelet.lat, lon: chatelet.lon)).copyWith(length: 500),
+      transit(inMinutes(20), 480, via: [gareDeLyon]),
+    ]));
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40)).copyWith(tracker: toStation));
+
+    expect(find.text(currentL10n.goVerbTo(currentL10n.goVerbWalk, 'Bécon les Bruyères')), findsOneWidget);
+    expect(find.textContaining('Courbevoie'), findsWidgets);
+    expect(find.textContaining('(Courbevoie)'), findsNothing);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the controls: keeping the screen on is a phone, ending GO is the red action of its dialog', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)));
+
+    expect(find.descendant(of: find.byTooltip(currentL10n.goKeepScreenOn), matching: find.byIcon(Icons.stay_current_portrait_outlined)), findsOneWidget);
+
+    await tapOn(tester, find.byTooltip(currentL10n.goStop));
+    final finish = tester.widget<TextButton>(find.widgetWithText(TextButton, currentL10n.finish));
+    final context = tester.element(find.text(currentL10n.finish));
+    expect(finish.style?.foregroundColor?.resolve({}), Theme.of(context).colorScheme.error);
+    await tapOn(tester, find.text(currentL10n.continueAction));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('no fix for minutes: the card says GO follows the schedule, in the warning color, under its header', (tester) async {
+    final walking = followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon));
+    await openGo(tester, walking.copyWith(progress: walking.progress.copyWith(lastFixAt: DateTime.now().subtract(const Duration(minutes: 3)))));
+
+    final line = tester.widget<Text>(find.text(currentL10n.goNoGps));
+    expect(line.style?.color, AppColors.light.warning);
+    expect(line.maxLines, isNull);
+    // Under the header, above the turns: what the sheet shows at rest
+    expect(tester.getTopLeft(find.text(currentL10n.goNoGps)).dy, lessThan(tester.getTopLeft(find.text('Tournez à gauche sur Rue des Halles')).dy));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('large text (×1.3): the alert header puts its figure under the title, not in a column beside it', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final along = tracker.steps.first.line.length * 280 / 500;
+    await openGo(tester,
+        followed(GoProgress(step: 0, phase: GoPhase.moving, along: along, shift: const Duration(minutes: -2)), position: LatLng(chatelet.lat, chatelet.lon)));
+
+    final title = tester.getRect(find.text(currentL10n.goMarginHurry));
+    // The meters left, the header's only figure
+    final figure = tester.getRect(find
+        .descendant(of: find.byType(GoCardHeader), matching: find.byWidgetPredicate((widget) => widget is Text && RegExp(r'^\d+$').hasMatch(widget.data ?? '')))
+        .first);
+    expect(figure.top, greaterThan(title.top));
+    expect(figure.left, lessThan(title.right));
+
+    await closeApp(tester);
+  });
+
   testWidgets("wide screen (web, desktop): the controls in the side panel's header, nothing over the map", (tester) async {
     final container = await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)),
         size: const Size(1280, 800));
@@ -315,6 +376,17 @@ void main() {
     expect(find.text(currentL10n.goGetOffNext), findsOneWidget);
     final header = tester.widget<AnimatedContainer>(find.ancestor(of: find.text(currentL10n.goGetOffNext), matching: find.byType(AnimatedContainer)).first);
     expect((header.decoration as BoxDecoration?)?.color, isNotNull);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("getting off in a minute, dark mode: the light theme's red, where white text reads", (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await openGo(tester, nearNation(1));
+
+    final header = tester.widget<AnimatedContainer>(find.ancestor(of: find.text(currentL10n.goGetOffNext), matching: find.byType(AnimatedContainer)).first);
+    expect((header.decoration as BoxDecoration?)?.color, AppColors.light.cancelled);
 
     await closeApp(tester);
   });

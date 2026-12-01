@@ -319,6 +319,7 @@
   "goLocationUnavailable": "Location unavailable",
   "goRecalculateFailed": "Recalculation failed: {error}",
   "alertHurry": "Hurry up",
+  "goHurryPlace": "{line} in {minutes} min",
   "alertHurryBody": "{line} in {minutes} min, {meters} m to go",
   "alertOffRouteBody": "Recalculate the journey from your location",
   "alertCancelled": "{line} cancelled",

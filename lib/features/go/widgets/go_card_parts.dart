@@ -97,10 +97,12 @@ class GoCardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    // The same fills in both themes, like a road sign: white text reads on the light theme's orange and red (5.2:1
+    // and 4.8:1), not on the dark theme's brighter ones (2.3:1 and 2.8:1)
     final background = switch (tone) {
       GoTone.ok => null,
-      GoTone.warn => colors.warning,
-      GoTone.urgent => colors.cancelled,
+      GoTone.warn => AppColors.light.warning,
+      GoTone.urgent => AppColors.light.cancelled,
     };
     final foreground = background == null ? null : Colors.white;
     final soft = foreground?.withValues(alpha: 0.85) ?? colors.muted;
@@ -109,6 +111,19 @@ class GoCardHeader extends StatelessWidget {
       height: 1.2,
       color: foreground ?? (done ? colors.muted : null),
     );
+    final figureStyle = figure == null
+        ? null
+        // A word ("maintenant") smaller than a figure: the title keeps its room
+        : (int.tryParse(figure!.replaceFirst('+', '')) == null ? theme.textTheme.titleMedium : theme.textTheme.headlineSmall)?.copyWith(
+            fontWeight: FontWeight.w600,
+            height: 1.05,
+            color: foreground,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
+    final unitStyle = theme.textTheme.labelMedium?.copyWith(color: soft);
+    // Large text (from ×1.3): the figure under the title, on its own line, rather than a column beside it that leaves
+    // the title a word per line
+    final stacked = figure != null && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     final content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -121,6 +136,18 @@ class GoCardHeader extends StatelessWidget {
                 Text.rich(span, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis)
               else
                 Text(title, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+              if (stacked) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    Text(figure!, style: figureStyle),
+                    if (unit case final unit?) Text(unit, style: unitStyle),
+                    if (note case final note?) Text(note, style: unitStyle),
+                  ],
+                ),
+              ],
               if (subtitle case final subtitle? when subtitle.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: soft, height: 1.3)),
@@ -129,25 +156,15 @@ class GoCardHeader extends StatelessWidget {
           ),
         ),
         if (live) Padding(padding: const EdgeInsets.fromLTRB(8, 8, 0, 0), child: _LiveDot(onColor: background != null)),
-        if (figure case final figure?)
+        if (!stacked && figure != null)
           Padding(
             padding: const EdgeInsets.only(left: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  figure,
-                  // A word ("maintenant") smaller than a figure: the title keeps its room
-                  style: (int.tryParse(figure.replaceFirst('+', '')) == null ? theme.textTheme.titleMedium : theme.textTheme.headlineSmall)
-                      ?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.05,
-                    color: foreground,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                if (unit case final unit?) Text(unit, style: theme.textTheme.labelMedium?.copyWith(color: soft)),
-                if (note case final note?) Text(note, style: theme.textTheme.labelMedium?.copyWith(color: soft)),
+                Text(figure!, style: figureStyle),
+                if (unit case final unit?) Text(unit, style: unitStyle),
+                if (note case final note?) Text(note, style: unitStyle),
               ],
             ),
           ),
@@ -230,28 +247,33 @@ class GoContextLine extends StatelessWidget {
   }
 }
 
-/// GO follows the schedule for want of GPS: said once, small; the location turned off, with the way to turn it on
+/// GO follows the schedule for want of GPS, or the location is turned off (with the way to turn it on): said in the
+/// warning color, like every time shown without real time behind it, since the card looks as sure as with a fix
 class GoNoGpsLine extends ConsumerWidget {
   const GoNoGpsLine({super.key, this.locationOff = false});
 
   final bool locationOff;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Row(
-        children: [
-          Icon(Icons.gps_off, size: 16, color: context.colors.muted),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(locationOff ? context.l10n.goLocationOff : context.l10n.goNoGps,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final color = context.colors.warning;
+    return Row(
+      children: [
+        Expanded(
+          child: GoContextLine(
+            icon: locationOff ? Icons.location_disabled : Icons.gps_off,
+            text: locationOff ? context.l10n.goLocationOff : context.l10n.goNoGps,
+            color: color,
           ),
-          if (locationOff)
-            TextButton(
-              onPressed: () => fixLocationIssue(ref, LocationIssue.serviceDisabled),
-              child: Text(context.l10n.goTurnLocationOn),
-            ),
-        ],
-      );
+        ),
+        if (locationOff)
+          TextButton(
+            onPressed: () => fixLocationIssue(ref, LocationIssue.serviceDisabled),
+            child: Text(context.l10n.goTurnLocationOn),
+          ),
+      ],
+    );
+  }
 }
 
 /// Off the way: recalculate (only ever on the user's tap: GO never replaces the journey on its own), or ignore it
@@ -329,7 +351,7 @@ class GoStationAccess extends StatelessWidget {
       decoration: BoxDecoration(color: context.colors.subtle, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          Icon(exit ? Icons.exit_to_app : Icons.login, size: 26, color: AppTheme.brand),
+          Icon(exit ? Icons.exit_to_app : Icons.login, size: 26, color: theme.colorScheme.primary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -338,7 +360,7 @@ class GoStationAccess extends StatelessWidget {
                 Text(exit ? context.l10n.goBestExit : context.l10n.goBestEntrance, style: theme.textTheme.bodyMedium),
                 Text(
                   stationAccessName(entrance, exit: exit),
-                  style: theme.textTheme.titleMedium?.copyWith(color: AppTheme.brand, fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
                 ),
               ],
             ),

@@ -124,6 +124,8 @@ void main() {
     expect(glance.icon, Icons.directions_run);
     expect(glance.heroUnit, anyOf('m', 'km'));
     expect(glance.place, startsWith('RER A'));
+    // The meters are the figure, not repeated under the action
+    expect(glance.place, isNot(matches(RegExp(r'\d m\b'))));
     expect(glance.tone, GoTone.warn);
   });
 

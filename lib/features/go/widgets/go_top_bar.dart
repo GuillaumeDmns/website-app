@@ -31,7 +31,8 @@ typedef _Control = ({IconData icon, String tooltip, Color? color, VoidCallback o
       onPressed: controller.toggleMute,
     ),
     keepAwake: (
-      icon: state.keepAwake ? Icons.light_mode : Icons.light_mode_outlined,
+      // A phone, not a sun: the sun read as brightness or the theme
+      icon: state.keepAwake ? Icons.stay_current_portrait : Icons.stay_current_portrait_outlined,
       tooltip: state.keepAwake ? l10n.goLetScreenSleep : l10n.goKeepScreenOn,
       color: state.keepAwake ? AppTheme.brand : null,
       onPressed: controller.toggleKeepAwake,
@@ -200,7 +201,12 @@ Future<void> confirmGoStop(BuildContext context, WidgetRef ref) async {
       content: Text(context.l10n.goStopText),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.continueAction)),
-        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.finish)),
+        // Ending GO stops its guidance and alerts: the action that costs something, in the error color
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(context.l10n.finish),
+        ),
       ],
     ),
   );
