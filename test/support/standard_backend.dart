@@ -117,6 +117,8 @@ FakeBackend standardBackend() {
       (request) => FakeResponse(Uri.decodeFull(request.uri.path).contains('C02000') ? ['IDFM:70001'] : <String>[]));
   backend.on('GET', '/api/v2/stops/*/closed-lines',
       (request) => FakeResponse(Uri.decodeFull(request.uri.path).contains('IDFM:70001') ? ['C02000'] : <String>[]));
+  // No departure measured leaving a stop (the backend's network snapshot)
+  backend.get('/api/v2/lines/*/departed', const []);
   backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
         for (final minutes in [7, 12, 17]) ride(inMinutes(minutes)).toJson(),
       ]));

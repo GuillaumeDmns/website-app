@@ -149,7 +149,13 @@ left after `offAt − 60 s` (the real time is a little off; 3 min for a departur
 a minute and more after the train left). IDFM's new real time (December 2026) says it more plainly: a departure's
 `status` `arrived` (at the stop) and `departed` (gone, still sent a minute by the backend); a departure left no earlier
 than it was last said `arrived` and no later than it was first said `departed` (`_Candidate.leftAround`), and one said
-`departed` while the user was still on the platform is not theirs. Without the departures known, nothing rules a
+`departed` while the user was still on the platform is not theirs. The backend also gives when each one really left
+(`/lines/{id}/departed`, `ActualDepartureTime` of the calls already made, from its network snapshot, a minute or two
+after it left): asked with the departures and on GO's beat, every 30 s at most, while they are weighed
+(`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). A measured time is
+when it left, full stop: once the user left, the departures are weighed again by it, one now known to have left with the
+user becomes a candidate, where each should be on the way is shifted by it (`_expectedAlong`), and one measured leaving
+over a minute before a fix still sees the user on the platform is not theirs. Traced as `departed` events, replayed. Without the departures known, nothing rules a
 boarding out.
 
 | Sign the user left | When it counts |

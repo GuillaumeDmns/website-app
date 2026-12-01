@@ -45,11 +45,19 @@ Future<List<GoReplayed>> replayGoTrace(Map<String, Object?> session,
     return index >= 0 && index < transit.length ? transit[index].line?.id : null;
   }
 
+  // The departures last measured leaving a stop, for each line
+  final departed = <String, List<Object?>>{};
+
   final backend = standardBackend();
   backend.on('GET', '/api/v2/lines/*/rides', (request) {
     final segments = request.uri.pathSegments;
     final line = segments[segments.indexOf('lines') + 1];
     return FakeResponse(rides[line] ?? const []);
+  });
+  backend.on('GET', '/api/v2/lines/*/departed', (request) {
+    final segments = request.uri.pathSegments;
+    final line = segments[segments.indexOf('lines') + 1];
+    return FakeResponse(departed[line] ?? const []);
   });
   final fixes = StreamController<Position>.broadcast();
   final service = StreamController<bool>.broadcast();
@@ -131,6 +139,11 @@ Future<List<GoReplayed>> replayGoTrace(Map<String, Object?> session,
         if (line != null) {
           rides[line] = event['rides'] as List<Object?>;
           container.invalidate(rideOptionsProvider);
+        }
+      case 'departed':
+        final line = lineOf(event['step']);
+        if (line != null) {
+          departed[line] = event['departed'] as List<Object?>;
         }
       case 'service':
         service.add(event['enabled'] == true);

@@ -230,6 +230,24 @@ abstract class Ride with _$Ride {
   factory Ride.fromJson(Map<String, dynamic> json) => _$RideFromJson(json);
 }
 
+/// A vehicle of a line the real time measured leaving a stop (`/lines/{id}/departed`, IDFM's new real time)
+@freezed
+abstract class DepartedRide with _$DepartedRide {
+  const factory DepartedRide({
+    /// SNCF train number, when given
+    String? trainNumber,
+
+    /// Its scheduled departure there: tells it apart without a number
+    DateTime? aimedTime,
+
+    /// When it left, as measured
+    required DateTime leftAt,
+    String? destination,
+  }) = _DepartedRide;
+
+  factory DepartedRide.fromJson(Map<String, dynamic> json) => _$DepartedRideFromJson(json);
+}
+
 /// A scheduled trip of a line from a stop to a further one (GTFS)
 @freezed
 abstract class ScheduledRide with _$ScheduledRide {

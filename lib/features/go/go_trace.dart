@@ -53,6 +53,10 @@ class GoTrace {
   /// The departures received for the ride [step]
   void rides(int step, List<Ride> rides, DateTime at) => _add(at, 'rides', {'step': step, 'rides': _json(rides)});
 
+  /// The departures measured leaving the boarding stop of the ride [step] (`/lines/{id}/departed`)
+  void departed(int step, List<DepartedRide> departed, DateTime at) =>
+      _add(at, 'departed', {'step': step, 'departed': _json(departed)});
+
   void service(bool enabled, DateTime at) => _add(at, 'service', {'enabled': enabled});
 
   /// The progress, when its step, phase, stop or delay changed

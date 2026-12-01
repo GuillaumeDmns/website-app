@@ -240,6 +240,47 @@ void main() {
       expect(match.better?.departure.trainNumber, '3');
     });
 
+    test('measured leaving with the user, a minute or two later: the train its time had said gone long before', () {
+      // The trace of 30 November at Saint-Lazare: the 7:10 said gone at 7:10 (its time never updated), the user leaving
+      // at 7:16:20 with it; GO follows the 7:11 it aimed at, until the real time measures the 7:10 leaving at 7:16:18
+      final stale = late.copyWith(departure: late.departure.copyWith(time: at(0), atStop: null));
+      final match = VehicleMatch(0, step, followed: onTime.departure)..seen([stale, onTime], at(-60));
+      match.departed(at(380), measured: true);
+      expect(match.candidates, isNot(contains(stale)));
+      expect(match.better, isNull);
+
+      match.measured([DepartedRide(trainNumber: '1', aimedTime: at(0), leftAt: at(378))]);
+
+      expect(match.candidates, contains(stale));
+      expect(match.better, stale);
+    });
+
+    test('measured leaving before the user, still on the platform: not theirs', () {
+      // Its time still says 7:16, the real time measured it leaving at 7:13 while the user waits on the platform; the
+      // user leaves at 7:16 with the next one, leaving at 7:15:50
+      final measuredEarly = late.copyWith(departure: late.departure.copyWith(atStop: null));
+      final next = train('3', at(350), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch(0, step)..seen([measuredEarly, next], at(0));
+      match.measured([DepartedRide(trainNumber: '1', aimedTime: at(0), leftAt: at(180))]);
+      for (var second = 240; second <= 330; second += 30) {
+        match.stillAtPlatform(at(second));
+      }
+      match.departed(at(360));
+      match.follow(measuredEarly);
+      expect(match.better, next);
+    });
+
+    test('measured by its scheduled time when it has no number', () {
+      final bus = ride(at(60), aimed: at(0)).copyWith(stops: onTime.stops);
+      final match = VehicleMatch(0, step)..seen([bus], at(0));
+      match.departed(at(400), measured: true);
+      expect(match.candidates, isEmpty);
+
+      match.measured([DepartedRide(aimedTime: at(0), leftAt: at(395))]);
+
+      expect(match.candidates, [bus]);
+    });
+
     test('one leaving minutes after the user did had not left', () {
       final match = VehicleMatch.start(0, step, [onTime, late.copyWith(departure: late.departure.copyWith(time: at(220), atStop: null))],
           departed: at(60));
