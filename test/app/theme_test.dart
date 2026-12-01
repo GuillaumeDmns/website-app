@@ -66,4 +66,13 @@ void main() {
     expect(theme.labelSmall?.fontSize, material.labelSmall?.fontSize);
     expect(theme.titleLarge?.fontSize, 21);
   });
+
+  test('chips, outlined buttons and segments are edged with the control outline, not the hairline', () {
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      final edge = theme.extension<AppColors>()!.controlOutline;
+      expect(theme.chipTheme.side?.color, edge);
+      expect(theme.outlinedButtonTheme.style?.side?.resolve({})?.color, edge);
+      expect(theme.segmentedButtonTheme.style?.side?.resolve({})?.color, edge);
+    }
+  });
 }
