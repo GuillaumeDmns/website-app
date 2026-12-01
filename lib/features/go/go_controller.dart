@@ -176,6 +176,9 @@ class GoController extends Notifier<GoState?> {
   /// Since when the GPS sees the user still at the platform (or in the vehicle standing there)
   DateTime? _stillSince;
 
+  /// When the departures measured leaving the boarding stop were last asked ([_askMeasured])
+  DateTime? _measuredAskedAt;
+
   /// The device's location turned on and off
   StreamSubscription<bool>? _service;
 
@@ -411,6 +414,11 @@ class GoController extends Notifier<GoState?> {
     if (fix != null && fix.timestamp != _matchedFixAt && fix.timestamp == since) {
       _matchedFixAt = fix.timestamp;
       match.observe(fix.timestamp, LatLng(fix.latitude, fix.longitude), speed: sureSpeed(fix), accuracy: fix.accuracy);
+    }
+    // When the departures really left, asked as long as they are weighed (not only when departures come)
+    final board = _boardKey;
+    if (board != null && board.step == match.step && board.tracker == state.tracker) {
+      _askMeasured(board);
     }
     final better = match.better;
     if (better != null && !_following) {
@@ -1149,7 +1157,28 @@ class GoController extends Notifier<GoState?> {
       // Down the line already: a vehicle still at the stop is not the user's
       final gone = progress.step == of.step && progress.phase == GoPhase.onBoard && progress.along > ride.platformZone.to;
       match.seen(rides, _now(), userGone: gone);
+      _askMeasured(of);
     }
+  }
+
+  /// When the departures really left the boarding stop (IDFM's new real time, a minute or two after they did, from
+  /// the backend's network snapshot: `/lines/{id}/departed`), asked with the departures while they are weighed,
+  /// every 30 s at most: [VehicleMatch.measured] weighs them again by these times
+  void _askMeasured(({RideKey key, GoTracker tracker, int step}) of) {
+    final now = _now();
+    final asked = _measuredAskedAt;
+    if (asked != null && now.difference(asked) < const Duration(seconds: 30)) {
+      return;
+    }
+    _measuredAskedAt = now;
+    ref.read(mobilityApiProvider).lineDeparted(of.key.lineId, from: of.key.from).then((departed) {
+      final match = _match;
+      if (!ref.mounted || match == null || match.step != of.step || state?.tracker != of.tracker) {
+        return;
+      }
+      _trace?.departed(of.step, departed, _now());
+      match.measured(departed);
+    }, onError: (Object error) => debugPrint('GO measured departures unavailable: $error'));
   }
 
   /// After boarding, the departures of the ride taken a few minutes more (no request of their own: the ones waited for):

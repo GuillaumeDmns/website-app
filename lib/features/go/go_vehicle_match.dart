@@ -225,8 +225,9 @@ class VehicleMatch {
     for (final candidate in _all) {
       final time = candidate.ride.departure.time;
       final stillThere = candidate.atStopAt != null && !candidate.atStopAt!.isBefore(time);
-      // The real time said it had left before then
-      final saidGone = candidate.departedAt != null && !candidate.departedAt!.isAfter(at);
+      // The real time said it had left before then, or measured it leaving before then
+      final saidGone = candidate.departedAt != null && !candidate.departedAt!.isAfter(at) ||
+          candidate.measuredAt != null && !candidate.measuredAt!.isAfter(at.subtract(_leftSince));
       if (!candidate.gone && (saidGone || !stillThere && time.isBefore(at.subtract(_leftSince)))) {
         candidate.gone = true;
         candidate.against(_ruledOut, strong: true);
@@ -242,25 +243,14 @@ class VehicleMatch {
       return;
     }
     _departedAt = at;
-    final until = seenAway != null && seenAway.isAfter(at) ? seenAway : at;
+    _measuredLeaving = measured;
+    _seenAway = seenAway;
     final candidates = <_Candidate>[];
     for (final candidate in _all) {
-      final departure = candidate.ride.departure;
-      final time = candidate.leftAround;
-      if (candidate.ride.stops.length < 2 || departure.cancelled || time.isBefore(at.subtract(window)) ||
-          time.isAfter(until.add(window)) || candidates.any((other) => sameDeparture(other.ride, candidate.ride))) {
+      if (!_leftWithUser(candidate) || candidates.any((other) => sameDeparture(other.ride, candidate.ride))) {
         continue;
       }
-      // When the user left: the further from it a candidate left, the less likely it is the one (30 s off is little,
-      // two minutes much; a station may still say otherwise)
-      final gap = time.isBefore(at) ? time.difference(at) : time.isAfter(until) ? time.difference(until) : Duration.zero;
-      // Seen leaving at a time, one leaving a minute and a half off it is another one; seen away from the stop before
-      // it left, not that one either. An assumed time says no more than how likely.
-      if (measured && gap.abs() > _measuredOff || seenAway != null && time.isAfter(seenAway.add(_notYet))) {
-        candidate.against(_ruledOut, strong: true);
-      } else {
-        candidate.against(math.min(_maxTimingPenalty, _timingPenalty(gap)));
-      }
+      _time(candidate);
       candidates.add(candidate);
     }
     _candidates = candidates;
@@ -271,6 +261,80 @@ class VehicleMatch {
     }
     for (final candidate in candidates) {
       candidate.alongs = _alongs(_ride, candidate.ride);
+    }
+  }
+
+  /// Whether the user was seen leaving ([departed]) measured, not assumed; seen away from the stop then
+  bool _measuredLeaving = false;
+  DateTime? _seenAway;
+
+  /// Until when the user may have left: when seen away from the stop, else when seen leaving
+  DateTime get _leftUntil {
+    final at = _departedAt!;
+    final away = _seenAway;
+    return away != null && away.isAfter(at) ? away : at;
+  }
+
+  /// [candidate] may be the one: its stops known, not cancelled, leaving within [window] of when the user did
+  bool _leftWithUser(_Candidate candidate) {
+    final time = candidate.leftAround;
+    return candidate.ride.stops.length >= 2 && !candidate.ride.departure.cancelled &&
+        !time.isBefore(_departedAt!.subtract(window)) && !time.isAfter(_leftUntil.add(window));
+  }
+
+  /// Weighs [candidate] by when it left against when the user did, in place of what it was weighed by before
+  void _time(_Candidate candidate) {
+    candidate.untime();
+    final at = _departedAt!;
+    final until = _leftUntil;
+    final time = candidate.leftAround;
+    // When the user left: the further from it a candidate left, the less likely it is the one (30 s off is little,
+    // two minutes much; a station may still say otherwise)
+    final gap = time.isBefore(at) ? time.difference(at) : time.isAfter(until) ? time.difference(until) : Duration.zero;
+    // Seen leaving at a time, one leaving a minute and a half off it is another one; seen away from the stop before
+    // it left, not that one either. An assumed time says no more than how likely.
+    final seenAway = _seenAway;
+    if (_measuredLeaving && gap.abs() > _measuredOff || seenAway != null && time.isAfter(seenAway.add(_notYet))) {
+      candidate.timed(_ruledOut, strong: true);
+    } else {
+      candidate.timed(math.min(_maxTimingPenalty, _timingPenalty(gap)));
+    }
+  }
+
+  /// When each departure was measured leaving the stop ([DepartedRide], IDFM's new real time, a minute or two after
+  /// it did), found by its train number, else its scheduled time: once the user left, the departures are weighed again
+  /// by these times, and one now known to have left with the user becomes a candidate. Nothing changes once one is
+  /// surely taken.
+  void measured(List<DepartedRide> departed) {
+    var changed = false;
+    for (final candidate in _all) {
+      final departure = candidate.ride.departure;
+      final found = departed.where((measured) => departure.trainNumber != null
+          ? measured.trainNumber == departure.trainNumber
+          : measured.aimedTime != null && measured.aimedTime == departure.aimedTime).firstOrNull;
+      if (found != null && candidate.measuredAt != found.leftAt) {
+        candidate.measuredAt = found.leftAt;
+        changed = true;
+      }
+    }
+    if (!changed || _departedAt == null || _locked != null) {
+      return;
+    }
+    for (final candidate in _candidates) {
+      _time(candidate);
+    }
+    final added = <_Candidate>[];
+    for (final candidate in _all) {
+      if (!_candidates.contains(candidate) && _leftWithUser(candidate) &&
+          ![..._candidates, ...added].any((other) => sameDeparture(other.ride, candidate.ride))) {
+        _time(candidate);
+        candidate.alongs = _alongs(_ride, candidate.ride);
+        added.add(candidate);
+      }
+    }
+    if (added.isNotEmpty) {
+      _candidates = [..._candidates, ...added];
+      _stations = _stationsApart(_ride, _candidates);
     }
   }
 
@@ -391,7 +455,8 @@ class VehicleMatch {
     }
   }
 
-  /// Where [candidate] should be along the way at [at]: its stop times shifted by how late it left
+  /// Where [candidate] should be along the way at [at]: its stop times shifted by how late it left, as measured when
+  /// the real time did ([_Candidate.leftAround])
   static double? _expectedAlong(_Candidate candidate, DateTime at) {
     final stops = candidate.ride.stops;
     final alongs = candidate.alongs;
@@ -400,7 +465,7 @@ class VehicleMatch {
       return null;
     }
     final departure = candidate.ride.departure;
-    final delay = departure.time.difference(departure.aimedTime ?? first);
+    final delay = candidate.leftAround.difference(departure.aimedTime ?? first);
     final time = at.subtract(delay);
     if (!time.isAfter(first)) {
       return alongs.first;
@@ -507,9 +572,39 @@ class _Candidate {
   /// keeps saying a minute and more after the train left)
   DateTime? arrivedAt;
 
-  /// When it left as far as the real time tells: its departure time, but not before it was last said arrived (a
-  /// train late to leave whose time isn't updated), nor after it was first said gone
+  /// When the real time measured it leaving ([VehicleMatch.measured])
+  DateTime? measuredAt;
+
+  /// What its timing against the user's leaving took off ([VehicleMatch._time]), to weigh it again
+  double _timing = 0;
+  bool _timingStrong = false;
+  bool _timingWeak = false;
+
+  void timed(double points, {bool strong = false}) {
+    _timing = points;
+    _timingStrong = strong;
+    _timingWeak = !strong && points >= VehicleMatch._weakSign;
+    against(points, strong: strong);
+  }
+
+  void untime() {
+    score += _timing;
+    if (_timingStrong) {
+      strong--;
+    } else if (_timingWeak) {
+      weak--;
+    }
+    _timing = 0;
+    _timingStrong = false;
+    _timingWeak = false;
+  }
+
+  /// When it left as far as the real time tells: as measured; else its departure time, but not before it was last
+  /// said arrived (a train late to leave whose time isn't updated), nor after it was first said gone
   DateTime get leftAround {
+    if (measuredAt case final measured?) {
+      return measured;
+    }
     var time = ride.departure.time;
     if (arrivedAt case final standing? when time.isBefore(standing)) {
       time = standing;

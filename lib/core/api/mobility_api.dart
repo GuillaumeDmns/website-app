@@ -42,6 +42,11 @@ class MobilityApi {
       _getList('/api/v2/lines/${Uri.encodeComponent(lineId)}/rides', Ride.fromJson,
           {'from': from, 'to': to, 'after': ?after?.toUtc().toIso8601String(), 'limit': limit});
 
+  /// Vehicles of a line measured leaving [from] in the last half hour, the last one first (empty without the
+  /// backend's network snapshot)
+  Future<List<DepartedRide>> lineDeparted(String lineId, {required String from}) =>
+      _getList('/api/v2/lines/${Uri.encodeComponent(lineId)}/departed', DepartedRide.fromJson, {'from': from});
+
   /// First and last scheduled rides of a line from [from] to [to] tonight, and the first of the next service day
   Future<RideSpan> lineRideSpan(String lineId, {required String from, required String to}) =>
       _get('/api/v2/lines/${Uri.encodeComponent(lineId)}/rides/span', RideSpan.fromJson, {'from': from, 'to': to});
