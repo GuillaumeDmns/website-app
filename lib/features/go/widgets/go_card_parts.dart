@@ -247,28 +247,33 @@ class GoContextLine extends StatelessWidget {
   }
 }
 
-/// GO follows the schedule for want of GPS: said once, small; the location turned off, with the way to turn it on
+/// GO follows the schedule for want of GPS, or the location is turned off (with the way to turn it on): said in the
+/// warning color, like every time shown without real time behind it, since the card looks as sure as with a fix
 class GoNoGpsLine extends ConsumerWidget {
   const GoNoGpsLine({super.key, this.locationOff = false});
 
   final bool locationOff;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Row(
-        children: [
-          Icon(Icons.gps_off, size: 16, color: context.colors.muted),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(locationOff ? context.l10n.goLocationOff : context.l10n.goNoGps,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final color = context.colors.warning;
+    return Row(
+      children: [
+        Expanded(
+          child: GoContextLine(
+            icon: locationOff ? Icons.location_disabled : Icons.gps_off,
+            text: locationOff ? context.l10n.goLocationOff : context.l10n.goNoGps,
+            color: color,
           ),
-          if (locationOff)
-            TextButton(
-              onPressed: () => fixLocationIssue(ref, LocationIssue.serviceDisabled),
-              child: Text(context.l10n.goTurnLocationOn),
-            ),
-        ],
-      );
+        ),
+        if (locationOff)
+          TextButton(
+            onPressed: () => fixLocationIssue(ref, LocationIssue.serviceDisabled),
+            child: Text(context.l10n.goTurnLocationOn),
+          ),
+      ],
+    );
+  }
 }
 
 /// Off the way: recalculate (only ever on the user's tap: GO never replaces the journey on its own), or ignore it

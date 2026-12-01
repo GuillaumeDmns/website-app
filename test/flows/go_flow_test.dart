@@ -172,6 +172,19 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('no fix for minutes: the card says GO follows the schedule, in the warning color, under its header', (tester) async {
+    final walking = followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon));
+    await openGo(tester, walking.copyWith(progress: walking.progress.copyWith(lastFixAt: DateTime.now().subtract(const Duration(minutes: 3)))));
+
+    final line = tester.widget<Text>(find.text(currentL10n.goNoGps));
+    expect(line.style?.color, AppColors.light.warning);
+    expect(line.maxLines, isNull);
+    // Under the header, above the turns: what the sheet shows at rest
+    expect(tester.getTopLeft(find.text(currentL10n.goNoGps)).dy, lessThan(tester.getTopLeft(find.text('Tournez à gauche sur Rue des Halles')).dy));
+
+    await closeApp(tester);
+  });
+
   testWidgets('large text (×1.3): the alert header puts its figure under the title, not in a column beside it', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

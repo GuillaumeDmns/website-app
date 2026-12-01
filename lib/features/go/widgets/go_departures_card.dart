@@ -126,6 +126,8 @@ class GoDeparturesCard extends ConsumerWidget {
     final positions = section.boardingPositions;
     final head = [
       header,
+      // Right under the header, in what the sheet shows at rest: at the end of the card it sat below the departures
+      if (live && (state.locationOff || tracker.followsSchedule(progress, now))) GoNoGpsLine(locationOff: state.locationOff),
       if (!live && !done) GoHereButton(card: card),
       if (transfer != null && !done && (walkingTransfer || progress.step < card.step))
         GoContextLine(
@@ -178,7 +180,6 @@ class GoDeparturesCard extends ConsumerWidget {
           ),
         ),
         if (!done) RideDisruptions(lineId: line?.id, max: 1, top: 0),
-        if (live && (state.locationOff || tracker.followsSchedule(progress, now))) GoNoGpsLine(locationOff: state.locationOff),
       ],
     );
   }

@@ -79,6 +79,8 @@ class GoWalkCard extends ConsumerWidget {
       header,
       if (!live && !done) GoHereButton(card: card, along: outAlong),
       if (live && progress.issue == GoIssue.offRoute) GoOffRouteActions(state: state),
+      // Right under the header, in what the sheet shows at rest: at the end of the card it sat below every turn
+      if (live && (state.locationOff || tracker.followsSchedule(progress, now))) GoNoGpsLine(locationOff: state.locationOff),
       if (live && moving) ?_marginLine(context, ref, now),
       ?turns.firstOrNull,
     ];
@@ -95,7 +97,6 @@ class GoWalkCard extends ConsumerWidget {
         ),
         ...turns.skip(1),
         if (entrance case final entrance?) GoStationAccess(entrance: entrance, exit: false),
-        if (live && (state.locationOff || tracker.followsSchedule(progress, now))) GoNoGpsLine(locationOff: state.locationOff),
       ],
     );
   }
