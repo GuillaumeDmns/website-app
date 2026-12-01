@@ -8,6 +8,7 @@ import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_widgets.dart';
 import '../favorites/favorites_controller.dart';
@@ -79,25 +80,27 @@ class NearbyFilterChips extends ConsumerWidget {
           for (final filter in NearbyFilter.values)
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: Semantics(
-                button: true,
-                selected: filter == selected,
-                child: Material(
-                  color: filter == selected ? scheme.onSurface : Colors.transparent,
-                  shape: StadiumBorder(side: filter == selected ? BorderSide.none : BorderSide(color: scheme.outline)),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => ref
-                        .read(nearbyFilterProvider.notifier)
-                        .select(filter == selected && filter != NearbyFilter.all ? NearbyFilter.all : filter),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                      child: Text(
-                        filter.label,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontSize: 14,
-                          fontWeight: filter == selected ? FontWeight.w600 : FontWeight.w500,
-                          color: filter == selected ? scheme.surface : scheme.onSurface,
+              // The chip keeps its size; it is touched on a 48 dp band
+              child: TapTarget(
+                onTap: () => _select(ref, filter, selected),
+                child: Semantics(
+                  button: true,
+                  selected: filter == selected,
+                  child: Material(
+                    color: filter == selected ? scheme.onSurface : Colors.transparent,
+                    shape: StadiumBorder(side: filter == selected ? BorderSide.none : BorderSide(color: scheme.outline)),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _select(ref, filter, selected),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        child: Text(
+                          filter.label,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontSize: 14,
+                            fontWeight: filter == selected ? FontWeight.w600 : FontWeight.w500,
+                            color: filter == selected ? scheme.surface : scheme.onSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -110,6 +113,10 @@ class NearbyFilterChips extends ConsumerWidget {
     );
   }
 }
+
+/// The kind chosen; the one chosen tapped again goes back to everything
+void _select(WidgetRef ref, NearbyFilter filter, NearbyFilter selected) =>
+    ref.read(nearbyFilterProvider.notifier).select(filter == selected && filter != NearbyFilter.all ? NearbyFilter.all : filter);
 
 /// Cards of the departures around [position], of the kind chosen with [NearbyFilterChips]
 class NearbyDeparturesList extends ConsumerWidget {

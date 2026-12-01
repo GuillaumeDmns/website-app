@@ -81,8 +81,9 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                 sliver: SliverToBoxAdapter(child: _Suggestion(place: place, trip: commute)),
               ),
+            // The pills' 48 dp touch band gives 4 dp of the space under them
             const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               sliver: SliverToBoxAdapter(child: FavoriteShortcuts()),
             ),
             // What the user saved first: their trips, stops and lines; then the traffic, and what is around last (its
@@ -133,8 +134,9 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            // The chips' 48 dp touch band gives 7 dp of the space under them
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
               sliver: SliverToBoxAdapter(
                 child: filter == NearbyFilter.bikes ? const SizedBox.shrink() : NearbyDeparturesList(position: key),
               ),

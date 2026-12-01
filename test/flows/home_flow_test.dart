@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/map/map_view.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
+import 'package:website_app/core/widgets/ui.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/favorites/favorite_widgets.dart';
@@ -35,6 +36,28 @@ void main() {
     expect(find.text('Nation'), findsWidgets);
     expect(backend.requestsTo('/api/auth/guest'), hasLength(1));
     expect(backend.requestsTo('/api/v2/nearby/departures').first.headers['Authorization'], 'Bearer guest-token');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the filters and the place pills are touched on a 48 dp band, around their own size', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+
+    for (final pill in [
+      find.ancestor(of: find.text(currentL10n.filterBus), matching: find.byType(TapTarget)),
+      find.ancestor(of: find.text(currentL10n.home), matching: find.byType(TapTarget)),
+      find.ancestor(of: find.text(currentL10n.place), matching: find.byType(TapTarget)),
+    ]) {
+      expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(minTapTarget));
+    }
+    // The chip itself stays smaller, and a tap just above it still chooses it
+    final chip = tester.getRect(find.ancestor(of: find.text(currentL10n.filterBus), matching: find.byType(Material)).first);
+    expect(chip.height, lessThan(minTapTarget));
+    await tester.tapAt(Offset(chip.center.dx, chip.top - 3));
+    await settle(tester);
+    expect(container.read(nearbyFilterProvider), NearbyFilter.bus);
 
     await closeApp(tester);
   });
