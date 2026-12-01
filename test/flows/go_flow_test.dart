@@ -172,6 +172,20 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the controls: keeping the screen on is a phone, ending GO is the red action of its dialog', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)));
+
+    expect(find.descendant(of: find.byTooltip(currentL10n.goKeepScreenOn), matching: find.byIcon(Icons.stay_current_portrait_outlined)), findsOneWidget);
+
+    await tapOn(tester, find.byTooltip(currentL10n.goStop));
+    final finish = tester.widget<TextButton>(find.widgetWithText(TextButton, currentL10n.finish));
+    final context = tester.element(find.text(currentL10n.finish));
+    expect(finish.style?.foregroundColor?.resolve({}), Theme.of(context).colorScheme.error);
+    await tapOn(tester, find.text(currentL10n.continueAction));
+
+    await closeApp(tester);
+  });
+
   testWidgets('no fix for minutes: the card says GO follows the schedule, in the warning color, under its header', (tester) async {
     final walking = followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon));
     await openGo(tester, walking.copyWith(progress: walking.progress.copyWith(lastFixAt: DateTime.now().subtract(const Duration(minutes: 3)))));
