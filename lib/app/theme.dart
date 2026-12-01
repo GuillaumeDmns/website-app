@@ -36,7 +36,8 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color subtle;
 
   static const light = AppColors(
-    live: Color(0xFF0A8F4E),
+    // The brand's green, dark enough for small text (see [AppTheme.brand])
+    live: Color(0xFF077A42),
     delayed: Color(0xFFB45309),
     warning: Color(0xFFC2410C),
     cancelled: Color(0xFFD92D20),
@@ -88,8 +89,10 @@ extension AppColorsOf on BuildContext {
 /// Citymapper-like: a light grey page with white cards, near-black text, one green for what moves (real time,
 /// GO, actions), line colors as the only other colors. Inter is bundled in 400, 500 and 600 only: nothing bolder.
 abstract final class AppTheme {
-  /// The app's green: actions, GO, the user's choices
-  static const Color brand = Color(0xFF0A8F4E);
+  /// The app's green: actions, GO, the user's choices. Dark enough for small text on the light surfaces (4.9:1 on the
+  /// page, 5.4:1 on a card) and under white text (5.4:1); the logo's green (`tool/make_icons.py`, #0A8F4E) was 3.8:1
+  /// and 4.2:1 as text
+  static const Color brand = Color(0xFF077A42);
   static const Color brandDark = Color(0xFF3DD68C);
 
   // Light surfaces: the page (behind the cards), the cards, lines between rows

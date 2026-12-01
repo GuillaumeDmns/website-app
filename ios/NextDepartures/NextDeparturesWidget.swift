@@ -210,7 +210,7 @@ struct NextDeparturesView: View {
     }
   }
 
-  private var live: Color { colorScheme == .dark ? Color(hex: "3DD68C")! : Color(hex: "0A8F4E")! }
+  private var live: Color { colorScheme == .dark ? Color(hex: "3DD68C")! : Color(hex: "077A42")! }
   private var late: Color { colorScheme == .dark ? Color(hex: "FB923C")! : Color(hex: "C2410C")! }
 
   private func timeColor(_ row: DepartureRow) -> Color {
