@@ -136,8 +136,11 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
     final subtitle = [
       widget.line.label,
       if (_vehicle.name != null) _vehicle.name!,
+    ].join(' · ');
+    // On a line of its own, the subtitle having no room left on a phone: a short train, when it left its last stop as
+    // measured
+    final details = [
       if (_vehicle.trainLength == TrainLength.short) context.l10n.shortTrain,
-      // When it left its last stop, as measured
       if (_vehicle.leftAt case final leftAt?) context.l10n.vehicleLeftAt(formatClock(leftAt)),
     ].join(' · ');
 
@@ -173,6 +176,13 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                             ],
                           ],
                         ),
+                        if (details.isNotEmpty)
+                          Text(
+                            '${details[0].toUpperCase()}${details.substring(1)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted),
+                          ),
                       ],
                     ),
                   ),

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/app/panel_scope.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
@@ -35,6 +36,8 @@ void main() {
         progress: 0.5,
         expectedAt: now.add(const Duration(seconds: 60)),
         delaySeconds: 120,
+        trainLength: TrainLength.short,
+        leftAt: now.subtract(const Duration(seconds: 50)),
       ).toJson(),
       // Missing from the latest real time
       Vehicle(
@@ -106,6 +109,9 @@ void main() {
     // Its delay in its sheet, opened from the list (and over it on the map)
     await tapOn(tester, mark('moving'));
     expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining(currentL10n.goMinutesLate(2))), findsOneWidget);
+    // A short train, when it left Châtelet: on a line of their own, under the line and its delay
+    final details = 'Train court · ${currentL10n.vehicleLeftAt(formatClock(now.subtract(const Duration(seconds: 50))))}';
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(details)), findsOneWidget);
     await tapOn(tester, find.byTooltip(currentL10n.close));
 
     // Both ways, a metro's directions run side by side: one path, the other direction's only where it serves other
