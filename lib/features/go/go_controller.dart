@@ -179,6 +179,10 @@ class GoController extends Notifier<GoState?> {
   /// When the departures measured leaving the boarding stop were last asked ([_askMeasured])
   DateTime? _measuredAskedAt;
 
+  /// The departures last measured leaving the boarding stop of a ride, for the tracker they were asked for: given at
+  /// once to a match started again for that ride (the user taken back off a vehicle), not 30 s later
+  ({GoTracker tracker, int step, List<DepartedRide> departed})? _measured;
+
   /// The device's location turned on and off
   StreamSubscription<bool>? _service;
 
@@ -366,6 +370,13 @@ class GoController extends Notifier<GoState?> {
   void _matchVehicle(GoState state) {
     final progress = state.progress;
     final ride = state.tracker.stepOf(progress);
+    // Got off a ride by the clock only: the match of that ride is kept, the GPS may put the user back on board
+    // (`GoTracker._backOnBoard`: a direct train running late, the clock had them get off 3 min early on 30 November);
+    // started again from nothing, it would only weigh the departures by the time they were taken back on
+    if (progress.phase == GoPhase.moving && progress.byClock && _match?.step == progress.step - 1) {
+      _stillSince = null;
+      return;
+    }
     if (ride == null || !ride.isRide || (progress.phase != GoPhase.waiting && progress.phase != GoPhase.onBoard)) {
       _match = null;
       _stillSince = null;
@@ -380,6 +391,10 @@ class GoController extends Notifier<GoState?> {
       final seen = _seenFor == state.tracker ? _seen[progress.step] : null;
       if (seen != null) {
         match.seen(seen, now);
+      }
+      final measured = _measured;
+      if (measured != null && measured.tracker == state.tracker && measured.step == progress.step) {
+        match.measured(measured.departed);
       }
     }
     final fix = _lastFix;
@@ -461,6 +476,9 @@ class GoController extends Notifier<GoState?> {
     }
     if (_boardKey?.tracker == latest.tracker) {
       _boardKey = (key: _boardKey!.key, tracker: tracker, step: _boardKey!.step);
+    }
+    if (_measured case final measured? when measured.tracker == latest.tracker) {
+      _measured = (tracker: tracker, step: measured.step, departed: measured.departed);
     }
     _save();
     _watchDepartures();
@@ -1177,6 +1195,7 @@ class GoController extends Notifier<GoState?> {
         return;
       }
       _trace?.departed(of.step, departed, _now());
+      _measured = (tracker: of.tracker, step: of.step, departed: departed);
       match.measured(departed);
     }, onError: (Object error) => debugPrint('GO measured departures unavailable: $error'));
   }

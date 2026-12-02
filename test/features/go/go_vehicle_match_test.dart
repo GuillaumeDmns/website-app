@@ -252,7 +252,11 @@ void main() {
       match.measured([DepartedRide(trainNumber: '1', aimedTime: at(0), leftAt: at(378))]);
 
       expect(match.candidates, contains(stale));
-      expect(match.better, stale);
+      // Followed on when it really left, its stops shifted as much: on its stale time the user would seem behind it
+      final better = match.better;
+      expect(better?.departure.trainNumber, '1');
+      expect(better?.departure.time, at(378));
+      expect(better?.stops.first.time, stale.stops.first.time!.add(const Duration(seconds: 378)));
     });
 
     test('measured leaving before the user, still on the platform: not theirs', () {
@@ -268,6 +272,23 @@ void main() {
       match.departed(at(360));
       match.follow(measuredEarly);
       expect(match.better, next);
+    });
+
+    test('measured leaving after a fix already saw the user away from the stop: not theirs', () {
+      // The user, assumed to leave at 7:16 (rough fixes), seen down the line at 7:16:30; the train followed is measured
+      // leaving at 7:16:40, the other one at 7:15:50
+      final first = train('1', at(350), [chatelet, gareDeLyon, nation]);
+      final second = train('2', at(400), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch(0, step, followed: second.departure)..seen([first, second], at(300));
+      match.departed(at(360), seenAway: at(390));
+      expect(match.better, isNull);
+
+      match.measured([
+        DepartedRide(trainNumber: '1', aimedTime: at(350), leftAt: at(350)),
+        DepartedRide(trainNumber: '2', aimedTime: at(400), leftAt: at(400)),
+      ]);
+
+      expect(match.better?.departure.trainNumber, '1');
     });
 
     test('measured by its scheduled time when it has no number', () {
@@ -328,6 +349,38 @@ void main() {
       expect(match.better, later);
       match.follow(later);
       expect(match.better, isNull);
+    });
+
+    test('a late train is expected where its delay puts it, once: its stops already have it', () {
+      // The 7:10 three minutes late (its stops' times shifted by it, as the backend gives them), the 7:15 on time; at 7:16
+      // the user is at Gare de Lyon, where the late one is (3 min a stop), just leaving for the other
+      final lateStops = [
+        for (final (index, stop) in [chatelet, gareDeLyon, nation].indexed)
+          JourneyStop(name: stop.name, lat: stop.lat, lon: stop.lon, time: at(180).add(Duration(minutes: 3 * index))),
+      ];
+      final late = ride(at(180), aimed: at(0), trainNumber: '7').copyWith(stops: lateStops);
+      final other = train('8', at(300), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch.start(0, step, [late, other], departed: at(185));
+      match.follow(other);
+      final lyonAt = step.line.project(LatLng(gareDeLyon.lat, gareDeLyon.lon))!.along;
+      match.observe(at(360), step.line.pointAt(lyonAt), speed: 0, accuracy: 10);
+      match.observe(at(420), step.line.pointAt(lyonAt + (step.line.length - lyonAt) / 3), speed: 10, accuracy: 10);
+      expect(match.better?.departure.trainNumber, '7');
+      // Where it should be all along: no point taken off for its position (expected twice its delay behind, the user
+      // would seem ahead of it)
+      expect(match.scoreOf(late), greaterThan(-1));
+    });
+
+    test('behind where it should be takes at most one position penalty off in all: a train held up stays likely', () {
+      // The one of 7:11 held up: the user far behind where it should be minute after minute
+      final held = train('1', at(60), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch.start(0, step, [held], departed: at(60), followed: held.departure);
+      final before = match.scoreOf(held)!;
+      final lyonAt = step.line.project(LatLng(gareDeLyon.lat, gareDeLyon.lon))!.along;
+      for (var minute = 0; minute < 8; minute++) {
+        match.observe(at(420 + 60 * minute), step.line.pointAt(lyonAt * minute / 16), speed: 2, accuracy: 10);
+      }
+      expect(match.scoreOf(held), closeTo(before - 4, 0.01));
     });
 
     test('where each one should be by its times, against where the GPS puts the user', () {

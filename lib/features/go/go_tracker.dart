@@ -900,7 +900,13 @@ class GoTracker {
         final left = _leftAt(ride, input.now, riding.along, speed, seat: current.preciseAlong);
         final taken = _departureTaken(ride, current.step, current, input, departure, riding.along, left);
         if (taken != null) {
-          return _board(current, input.now, taken, byClock: !precise);
+          // Seen leaving by a rough fix only: the user left about [left], whatever departure that is taken to be (its
+          // listed time may be stale, a late train's): the departures are weighed against when the user left, not
+          // against the one picked here ([VehicleMatch])
+          // (never before the GPS last saw the user off it, as the departure taken)
+          final off = current.offAt;
+          final leftAt = precise ? null : off != null && left.isBefore(off) ? off : left;
+          return _board(current, input.now, taken, byClock: !precise, leftAt: leftAt);
         }
       }
     }
@@ -996,13 +1002,17 @@ class GoTracker {
   }
 
   /// How far the vehicle has surely gone [elapsed] after its real time said it left: its time may be [_realtimeLate]
-  /// early, then a slow start (0.3 m/s²), never further than the schedule puts it
+  /// early, then a slow start (0.3 m/s²), never further than the schedule puts it, nor than out of the stop: beyond
+  /// that a train held at a signal, running late, may be anywhere (the 30 November trace: a direct train 1 min 15 behind
+  /// its schedule 2 km out, the user taken off it as if still at the stop), and someone there is not waiting at the stop
+  /// ([_riding]'s far along)
   static double _leastRun(GoStep ride, Duration elapsed) {
     final seconds = (elapsed - _realtimeLate).inMilliseconds / 1000;
     if (seconds <= 0) {
       return 0;
     }
-    return math.min(ride.scheduledAlong(elapsed), 0.5 * _slowStart * seconds * seconds);
+    final outOfStop = math.max(_farAlong, ride.platformZone.to + _beyondZoneMeters);
+    return [ride.scheduledAlong(elapsed), 0.5 * _slowStart * seconds * seconds, outOfStop].reduce(math.min);
   }
 
   /// The slowest a train, a metro or a bus gets going (m/s²)
@@ -1135,7 +1145,8 @@ class GoTracker {
   /// Seen this close to the stop on board, when the vehicle left is well measured
   static const _seenLeavingMeters = 500.0;
 
-  GoProgress _board(GoProgress progress, DateTime? now, DateTime? departure, {bool byClock = false}) {
+  /// [leftAt]: when the user left, when known apart from [departure] (seen leaving by a rough fix only)
+  GoProgress _board(GoProgress progress, DateTime? now, DateTime? departure, {bool byClock = false, DateTime? leftAt}) {
     final ride = stepOf(progress);
     if (ride == null) {
       return progress;
@@ -1157,7 +1168,7 @@ class GoTracker {
       preciseAt: () => null,
       stillSince: () => null,
       stopFloor: 0,
-      departedAt: () => departure ?? now,
+      departedAt: () => leftAt ?? departure ?? now,
       byClock: byClock,
       seenStep: () => byClock ? _seenBefore(progress) : null,
       hintStop: 0,
@@ -1362,13 +1373,15 @@ class GoTracker {
     return along + ride.topSpeed * math.max(0, now.difference(at).inMilliseconds) / 1000;
   }
 
-  /// A rough position on [ride]'s line well before where the user gets off: not there yet, whatever the clock says
+  /// A rough position on [ride]'s line, give or take its accuracy, well before where the user gets off: not there yet,
+  /// whatever the clock says (30 November: 273 m off the line at 200 m accuracy, 2.2 km before Bécon, the clock had the
+  /// user get off a direct train running late)
   static bool _roughlyBehind(GoStep ride, LatLng fix, double accuracy) {
     if (ride.stopAlongs.length < 2) {
       return false;
     }
     final projection = ride.line.project(fix);
-    return projection != null && projection.distance < 200 && ride.stopAlongs.last - projection.along > accuracy + 500;
+    return projection != null && projection.distance - accuracy < 200 && ride.stopAlongs.last - projection.along > accuracy + 500;
   }
 
   /// The last stop of [ride] the clock says the vehicle has reached at [at]
