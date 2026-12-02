@@ -155,7 +155,12 @@ after it left): asked with the departures and on GO's beat, every 30 s at most, 
 (`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). A measured time is
 when it left, full stop: once the user left, the departures are weighed again by it, one now known to have left with the
 user becomes a candidate, where each should be on the way is shifted by it (`_expectedAlong`), and one measured leaving
-over a minute before a fix still sees the user on the platform is not theirs. Traced as `departed` events, replayed. Without the departures known, nothing rules a
+over a minute before a fix still sees the user on the platform is not theirs. Traced as `departed` events, replayed. One measured
+leaving after a fix already saw the user away from the stop is not theirs either (no leeway: a measure). A departure
+followed because of its measured time is followed on it, its stops shifted as much (`_Candidate.asLeft`): on a late
+train's stale time the user would seem behind it and be taken back off it. Seen on board by a rough fix only, the user
+left when that fix says (`_leftAt`, never before last seen off it), not at the time of the departure then taken to be
+the one (its time may be a late train's stale one): `departedAt` stays independent of that pick, `shift` follows it. Without the departures known, nothing rules a
 boarding out.
 
 | Sign the user left | When it counts |

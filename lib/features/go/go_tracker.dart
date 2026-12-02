@@ -900,7 +900,13 @@ class GoTracker {
         final left = _leftAt(ride, input.now, riding.along, speed, seat: current.preciseAlong);
         final taken = _departureTaken(ride, current.step, current, input, departure, riding.along, left);
         if (taken != null) {
-          return _board(current, input.now, taken, byClock: !precise);
+          // Seen leaving by a rough fix only: the user left about [left], whatever departure that is taken to be (its
+          // listed time may be stale, a late train's): the departures are weighed against when the user left, not
+          // against the one picked here ([VehicleMatch])
+          // (never before the GPS last saw the user off it, as the departure taken)
+          final off = current.offAt;
+          final leftAt = precise ? null : off != null && left.isBefore(off) ? off : left;
+          return _board(current, input.now, taken, byClock: !precise, leftAt: leftAt);
         }
       }
     }
@@ -1135,7 +1141,8 @@ class GoTracker {
   /// Seen this close to the stop on board, when the vehicle left is well measured
   static const _seenLeavingMeters = 500.0;
 
-  GoProgress _board(GoProgress progress, DateTime? now, DateTime? departure, {bool byClock = false}) {
+  /// [leftAt]: when the user left, when known apart from [departure] (seen leaving by a rough fix only)
+  GoProgress _board(GoProgress progress, DateTime? now, DateTime? departure, {bool byClock = false, DateTime? leftAt}) {
     final ride = stepOf(progress);
     if (ride == null) {
       return progress;
@@ -1157,7 +1164,7 @@ class GoTracker {
       preciseAt: () => null,
       stillSince: () => null,
       stopFloor: 0,
-      departedAt: () => departure ?? now,
+      departedAt: () => leftAt ?? departure ?? now,
       byClock: byClock,
       seenStep: () => byClock ? _seenBefore(progress) : null,
       hintStop: 0,

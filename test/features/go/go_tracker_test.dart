@@ -349,6 +349,26 @@ void main() {
     expect(progress.phase, GoPhase.waiting);
   });
 
+  test('seen on board by a rough fix only: left when the fix says, not at the time of the departure taken to be the one', () {
+    // Like the line L at Saint-Lazare on 30 November: on the platform at 8:03, then a rough fix 900 m down the line at
+    // 8:09:30; the departures listed are an 8:05 (a late train's stale time) and an 8:08
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
+    final (onBoard, _) = tracker.update(seen, GoInput(
+        now: at(9, 30), position: ride.line.pointAt(900), accuracy: 100, fixAt: at(9, 30), vehicleStep: 1,
+        departures: [departure(at(5)), departure(at(8))], realtimeDepartures: true));
+
+    expect(onBoard.phase, GoPhase.onBoard);
+    expect(onBoard.byClock, isTrue);
+    // The times follow the departure taken (shift), the leaving stays when the fix says it was: the departures are
+    // weighed against that, not against the one picked
+    final taken = ride.section.departure.add(onBoard.shift);
+    expect([at(5), at(8)], contains(taken));
+    expect(onBoard.departedAt, isNot(taken));
+    expect(onBoard.departedAt!.isAfter(at(3)) && onBoard.departedAt!.isBefore(at(9, 30)), isTrue);
+  });
+
   test('a sign of boarding no departure explains is noise: on board only once one left since the user was seen off it', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final ride = tracker.steps[1];

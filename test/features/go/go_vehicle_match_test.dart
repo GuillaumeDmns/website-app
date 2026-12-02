@@ -252,7 +252,11 @@ void main() {
       match.measured([DepartedRide(trainNumber: '1', aimedTime: at(0), leftAt: at(378))]);
 
       expect(match.candidates, contains(stale));
-      expect(match.better, stale);
+      // Followed on when it really left, its stops shifted as much: on its stale time the user would seem behind it
+      final better = match.better;
+      expect(better?.departure.trainNumber, '1');
+      expect(better?.departure.time, at(378));
+      expect(better?.stops.first.time, stale.stops.first.time!.add(const Duration(seconds: 378)));
     });
 
     test('measured leaving before the user, still on the platform: not theirs', () {
@@ -268,6 +272,23 @@ void main() {
       match.departed(at(360));
       match.follow(measuredEarly);
       expect(match.better, next);
+    });
+
+    test('measured leaving after a fix already saw the user away from the stop: not theirs', () {
+      // The user, assumed to leave at 7:16 (rough fixes), seen down the line at 7:16:30; the train followed is measured
+      // leaving at 7:16:40, the other one at 7:15:50
+      final first = train('1', at(350), [chatelet, gareDeLyon, nation]);
+      final second = train('2', at(400), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch(0, step, followed: second.departure)..seen([first, second], at(300));
+      match.departed(at(360), seenAway: at(390));
+      expect(match.better, isNull);
+
+      match.measured([
+        DepartedRide(trainNumber: '1', aimedTime: at(350), leftAt: at(350)),
+        DepartedRide(trainNumber: '2', aimedTime: at(400), leftAt: at(400)),
+      ]);
+
+      expect(match.better?.departure.trainNumber, '1');
     });
 
     test('measured by its scheduled time when it has no number', () {

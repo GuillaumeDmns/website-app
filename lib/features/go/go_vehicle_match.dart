@@ -140,7 +140,7 @@ class VehicleMatch {
     }
     final locked = _locked ?? _lock();
     if (locked != null) {
-      return locked == _current ? null : _candidates[locked].ride;
+      return locked == _current ? null : _candidates[locked].asLeft;
     }
     var best = _current < 0 ? 0 : _current;
     for (var i = 0; i < _candidates.length; i++) {
@@ -154,12 +154,12 @@ class VehicleMatch {
     final candidate = _candidates[best];
     // Following none of them (the departure aimed at left at another time): only one about as likely as can be
     if (_current < 0) {
-      return candidate.score >= -_margin ? candidate.ride : null;
+      return candidate.score >= -_margin ? candidate.asLeft : null;
     }
     // More likely by enough, and by a strong sign or two weak ones: never by a slowdown or a rough fix alone
     final followed = _candidates[_current];
     final signs = followed.strong > candidate.strong || followed.weak >= candidate.weak + 2;
-    return candidate.score - followed.score >= _margin && signs ? candidate.ride : null;
+    return candidate.score - followed.score >= _margin && signs ? candidate.asLeft : null;
   }
 
   /// The candidate surely taken: ahead of every other one by a strong sign's worth, each of them with a strong sign
@@ -294,7 +294,9 @@ class VehicleMatch {
     // Seen leaving at a time, one leaving a minute and a half off it is another one; seen away from the stop before
     // it left, not that one either. An assumed time says no more than how likely.
     final seenAway = _seenAway;
-    if (_measuredLeaving && gap.abs() > _measuredOff || seenAway != null && time.isAfter(seenAway.add(_notYet))) {
+    // Measured leaving after a fix already saw the user away from the stop: not theirs, the measure leaving no leeway
+    final measuredAfter = candidate.measuredAt != null && seenAway != null && candidate.measuredAt!.isAfter(seenAway);
+    if (_measuredLeaving && gap.abs() > _measuredOff || seenAway != null && time.isAfter(seenAway.add(_notYet)) || measuredAfter) {
       candidate.timed(_ruledOut, strong: true);
     } else {
       candidate.timed(math.min(_maxTimingPenalty, _timingPenalty(gap)));
@@ -574,6 +576,20 @@ class _Candidate {
 
   /// When the real time measured it leaving ([VehicleMatch.measured])
   DateTime? measuredAt;
+
+  /// Its ride as it really left: on its measured time, its stops' times shifted as much, when measured (a late train
+  /// whose listed time was never updated: followed on that time, the user would seem behind it, not on it)
+  Ride get asLeft {
+    final measured = measuredAt;
+    if (measured == null) {
+      return ride;
+    }
+    final shift = measured.difference(ride.departure.time);
+    return ride.copyWith(
+      departure: ride.departure.copyWith(time: measured),
+      stops: [for (final stop in ride.stops) stop.copyWith(time: stop.time?.add(shift))],
+    );
+  }
 
   /// What its timing against the user's leaving took off ([VehicleMatch._time]), to weigh it again
   double _timing = 0;
