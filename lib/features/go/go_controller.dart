@@ -370,6 +370,13 @@ class GoController extends Notifier<GoState?> {
   void _matchVehicle(GoState state) {
     final progress = state.progress;
     final ride = state.tracker.stepOf(progress);
+    // Got off a ride by the clock only: the match of that ride is kept, the GPS may put the user back on board
+    // (`GoTracker._backOnBoard`: a direct train running late, the clock had them get off 3 min early on 30 November);
+    // started again from nothing, it would only weigh the departures by the time they were taken back on
+    if (progress.phase == GoPhase.moving && progress.byClock && _match?.step == progress.step - 1) {
+      _stillSince = null;
+      return;
+    }
     if (ride == null || !ride.isRide || (progress.phase != GoPhase.waiting && progress.phase != GoPhase.onBoard)) {
       _match = null;
       _stillSince = null;

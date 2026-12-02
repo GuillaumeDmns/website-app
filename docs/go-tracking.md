@@ -152,7 +152,7 @@ than it was last said `arrived` and no later than it was first said `departed` (
 `departed` while the user was still on the platform is not theirs. The backend also gives when each one really left
 (`/lines/{id}/departed`, `ActualDepartureTime` of the calls already made, from its network snapshot, a minute or two
 after it left): asked with the departures and on GO's beat, every 30 s at most, while they are weighed
-(`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). The last ones measured are kept and given at once to a match started again for the ride (the user taken back off a vehicle), not 30 s later. A measured time is
+(`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). The last ones measured are kept and given at once to a match started again for the ride (the user taken back off a vehicle), not 30 s later. Got off a ride by the clock only, its match is kept while the GPS may put the user back on board (`_backOnBoard`), never started again from nothing. A measured time is
 when it left, full stop: once the user left, the departures are weighed again by it, one now known to have left with the
 user becomes a candidate, where each should be on the way is shifted by it (`_expectedAlong`), and one measured leaving
 over a minute before a fix still sees the user on the platform is not theirs. Traced as `departed` events, replayed. One measured
@@ -191,6 +191,8 @@ next ride (`_move`).
   board), once seen still there since (a precise fix on the platform after it, or rough ones it can't explain:
   `GoProgress.stillSince`; unsure, nothing changes: the real time may drop a train from its list for a minute), the
   next one is simply aimed at.
+
+**Not there yet by the clock**: a fresh fix, however rough, on the ride's line give or take its accuracy (off it by less than its accuracy + 200 m) and more than its accuracy + 500 m before where the user gets off keeps the clock from having them get off (`_roughlyBehind`; 30 November: 273 m off the line at 200 m accuracy, 2.2 km before Bécon).
 
 **Rough fixes at the stop** (principle 8; `GoTracker._stillThere`): a fresh fix, however rough, the vehicle aimed at
 can't be at give or take its accuracy (by its real time a minute early and a slow start, 0.3 m/s², `_leastRun`, never

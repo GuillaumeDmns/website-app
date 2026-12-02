@@ -394,6 +394,26 @@ void main() {
     }
   });
 
+  test('on board by the clock: a rough fix off the line by less than its accuracy, well before the end, is not there yet', () {
+    // 30 November: 273 m off the line at 200 m accuracy, 2.2 km before Bécon; the clock had the user get off the train
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
+    var (progress, _) = tracker.update(seen, GoInput(
+        now: at(9, 30), position: ride.line.pointAt(900), accuracy: 100, fixAt: at(9, 30), vehicleStep: 1,
+        departures: [departure(at(5)), departure(at(8))], realtimeDepartures: true));
+    expect(progress.phase, GoPhase.onBoard);
+
+    // Long after the arrival the clock gives, a rough fix 250 m off the line, well before where the user gets off
+    final onLine = ride.line.pointAt(ride.stopAlongs.last - 1500);
+    final off = LatLng(onLine.latitude + 0.00225, onLine.longitude);
+    final distance = ride.line.project(off)!.distance;
+    expect(distance, inInclusiveRange(200, 260));
+    (progress, _) = tracker.update(progress, input(at(40), position: off, accuracy: 200));
+
+    expect(progress.phase, GoPhase.onBoard);
+  });
+
   test('a sign of boarding no departure explains is noise: on board only once one left since the user was seen off it', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final ride = tracker.steps[1];

@@ -1373,13 +1373,15 @@ class GoTracker {
     return along + ride.topSpeed * math.max(0, now.difference(at).inMilliseconds) / 1000;
   }
 
-  /// A rough position on [ride]'s line well before where the user gets off: not there yet, whatever the clock says
+  /// A rough position on [ride]'s line, give or take its accuracy, well before where the user gets off: not there yet,
+  /// whatever the clock says (30 November: 273 m off the line at 200 m accuracy, 2.2 km before Bécon, the clock had the
+  /// user get off a direct train running late)
   static bool _roughlyBehind(GoStep ride, LatLng fix, double accuracy) {
     if (ride.stopAlongs.length < 2) {
       return false;
     }
     final projection = ride.line.project(fix);
-    return projection != null && projection.distance < 200 && ride.stopAlongs.last - projection.along > accuracy + 500;
+    return projection != null && projection.distance - accuracy < 200 && ride.stopAlongs.last - projection.along > accuracy + 500;
   }
 
   /// The last stop of [ride] the clock says the vehicle has reached at [at]
