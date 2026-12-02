@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api/models.dart';
@@ -21,7 +22,8 @@ import 'go_tracker.dart';
 /// - how far a departure left from when the user did ([departed]);
 /// - on board, where each departure should be by its real time and its stop times, against where a precise fix puts the
 ///   user ([observe], once a minute): the user ahead of where one should be is a sign against it, behind it only takes
-///   points off (a slowing train is behind its times, never ahead of them);
+///   points off, at most one penalty's worth in all (a slowing train is behind its times, never ahead of them; a train
+///   held up falls behind minute after minute);
 /// - a vehicle standing at a station 15 s that only other candidates serve (a signal, maybe).
 /// Another candidate is followed once 2 points more likely and by a strong sign, or two weak ones more than the one
 /// followed ([better]): a rough GPS gives few signs and leaves the departure aimed at; a slowing train never makes it
@@ -71,6 +73,11 @@ class VehicleMatch {
   static const _positionEvery = Duration(minutes: 1);
   static const _spread = 500.0;
   static const _maxPositionPenalty = 4.0;
+
+  /// Behind where it should be, all the fixes together take at most this off a candidate: a train held up keeps
+  /// falling behind its schedule minute after minute (30 November, a late direct train, the user on it, lost 15 points
+  /// to a slower one)
+  static const _maxBehindPenalty = 4.0;
 
   /// A vehicle at a station is at most this far before or after it along the way (where the user is in a 200 m train,
   /// where the stop's position is on its platform)
@@ -132,6 +139,10 @@ class VehicleMatch {
 
   /// The journey's ride now follows another vehicle, [ride] its step (same line, its stops)
   set ride(GoStep ride) => _ride = ride;
+
+  /// The score of [ride] among the departures seen, null when it is none of them
+  @visibleForTesting
+  double? scoreOf(Ride ride) => _all.where((candidate) => sameDeparture(candidate.ride, ride)).firstOrNull?.score;
 
   /// The candidate the journey should follow now, when it is not the one followed
   Ride? get better {
@@ -451,9 +462,17 @@ class VehicleMatch {
         continue;
       }
       final x = (expected - along) / spread;
-      // Behind where it should be: a slowdown of the very vehicle followed may say as much, its score only; ahead of
-      // it, no slowdown explains that: a sign
-      candidate.against(math.min(_maxPositionPenalty, x * x / 2), sign: along > expected);
+      final penalty = math.min(_maxPositionPenalty, x * x / 2);
+      if (along > expected) {
+        // Ahead of where it should be: no slowdown explains that, a sign
+        candidate.against(penalty);
+      } else {
+        // Behind it: a slowdown of the very vehicle followed may say as much, its score only, and at most
+        // [_maxBehindPenalty] in all
+        final taken = math.min(penalty, math.max(0.0, _maxBehindPenalty - candidate.behind));
+        candidate.behind += taken;
+        candidate.against(taken, sign: false);
+      }
     }
   }
 
@@ -466,8 +485,9 @@ class VehicleMatch {
     if (alongs == null || first == null || stops.any((stop) => stop.time == null)) {
       return null;
     }
-    final departure = candidate.ride.departure;
-    final delay = candidate.leftAround.difference(departure.aimedTime ?? first);
+    // Its stops' times already have its delay (the backend shifts them by it, `Ride.stops`): how much later than their
+    // first one it left, not than its scheduled time, or a late train is expected twice its delay behind
+    final delay = candidate.leftAround.difference(first);
     final time = at.subtract(delay);
     if (!time.isAfter(first)) {
       return alongs.first;
@@ -576,6 +596,9 @@ class _Candidate {
 
   /// When the real time measured it leaving ([VehicleMatch.measured])
   DateTime? measuredAt;
+
+  /// What being behind where it should be took off it so far ([VehicleMatch._maxBehindPenalty] at most)
+  double behind = 0;
 
   /// Its ride as it really left: on its measured time, its stops' times shifted as much, when measured (a late train
   /// whose listed time was never updated: followed on that time, the user would seem behind it, not on it)

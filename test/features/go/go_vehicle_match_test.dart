@@ -351,6 +351,38 @@ void main() {
       expect(match.better, isNull);
     });
 
+    test('a late train is expected where its delay puts it, once: its stops already have it', () {
+      // The 7:10 three minutes late (its stops' times shifted by it, as the backend gives them), the 7:15 on time; at 7:16
+      // the user is at Gare de Lyon, where the late one is (3 min a stop), just leaving for the other
+      final lateStops = [
+        for (final (index, stop) in [chatelet, gareDeLyon, nation].indexed)
+          JourneyStop(name: stop.name, lat: stop.lat, lon: stop.lon, time: at(180).add(Duration(minutes: 3 * index))),
+      ];
+      final late = ride(at(180), aimed: at(0), trainNumber: '7').copyWith(stops: lateStops);
+      final other = train('8', at(300), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch.start(0, step, [late, other], departed: at(185));
+      match.follow(other);
+      final lyonAt = step.line.project(LatLng(gareDeLyon.lat, gareDeLyon.lon))!.along;
+      match.observe(at(360), step.line.pointAt(lyonAt), speed: 0, accuracy: 10);
+      match.observe(at(420), step.line.pointAt(lyonAt + (step.line.length - lyonAt) / 3), speed: 10, accuracy: 10);
+      expect(match.better?.departure.trainNumber, '7');
+      // Where it should be all along: no point taken off for its position (expected twice its delay behind, the user
+      // would seem ahead of it)
+      expect(match.scoreOf(late), greaterThan(-1));
+    });
+
+    test('behind where it should be takes at most one position penalty off in all: a train held up stays likely', () {
+      // The one of 7:11 held up: the user far behind where it should be minute after minute
+      final held = train('1', at(60), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch.start(0, step, [held], departed: at(60), followed: held.departure);
+      final before = match.scoreOf(held)!;
+      final lyonAt = step.line.project(LatLng(gareDeLyon.lat, gareDeLyon.lon))!.along;
+      for (var minute = 0; minute < 8; minute++) {
+        match.observe(at(420 + 60 * minute), step.line.pointAt(lyonAt * minute / 16), speed: 2, accuracy: 10);
+      }
+      expect(match.scoreOf(held), closeTo(before - 4, 0.01));
+    });
+
     test('where each one should be by its times, against where the GPS puts the user', () {
       // Same stops, 2 min 30 apart: at 7:14, the user where the one of 7:11 is
       final next = train('3', at(210), [chatelet, gareDeLyon, nation]);
