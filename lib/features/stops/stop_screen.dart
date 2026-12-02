@@ -21,6 +21,7 @@ import '../favorites/favorite_widgets.dart';
 import '../follow/follow_widgets.dart';
 import '../home/map_stops.dart';
 import '../lines/line_vehicles.dart';
+import '../lines/vehicle_sheet.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_request.dart';
 import '../service_hours/service_hours.dart';
@@ -377,7 +378,14 @@ class _DepartureList extends ConsumerWidget {
                 departure: train.departure,
                 destination: train.destination,
                 now: now,
-                onTap: () => context.push(Routes.line(group.first.line.id)),
+                // That very train: where it is, the stations it served, its next ones
+                onTap: () => showDepartureVehicleSheet(
+                  context,
+                  line: group.first.line,
+                  stopId: stop.id,
+                  departure: train.departure,
+                  destination: train.destination,
+                ),
                 onLongPress: follow(group.first, train.destination, train.departure),
               ),
             ]

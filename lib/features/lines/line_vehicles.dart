@@ -27,6 +27,21 @@ final lineVehiclesProvider = FutureProvider.autoDispose.family<({List<Vehicle> v
   return (vehicles: vehicles, fetchedAt: DateTime.now());
 });
 
+/// What finds a journey of a line (`MobilityApi.lineRun`): a vehicle's id, else a departure from [stop] by its train
+/// number, else by its scheduled time there
+typedef RunQuery = ({String lineId, String? vehicle, String? stop, String? trainNumber, DateTime? aimed});
+
+/// A journey of a line, whole (the stops it served with their measured times, its next ones), refreshed every minute
+/// like the line's vehicles, which the backend reads it from; null when the real time doesn't have it
+final vehicleRunProvider = FutureProvider.autoDispose.family<VehicleRun?, RunQuery>((ref, query) async {
+  if (ref.watch(featureDisabledProvider('vehicles'))) {
+    return null;
+  }
+  ref.refreshEvery(const Duration(seconds: 60));
+  return ref.mobilityApi.lineRun(query.lineId,
+      vehicle: query.vehicle, stop: query.stop, trainNumber: query.trainNumber, aimed: query.aimed);
+});
+
 /// Ticks every second while a line's vehicles are shown and the app is on screen, so that they glide along their path
 final vehicleClockProvider = StreamProvider.autoDispose<DateTime>(
   (ref) => clockEvery(const Duration(seconds: 1), shown: ref.watch(appShownProvider)),

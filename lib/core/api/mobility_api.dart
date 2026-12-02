@@ -55,6 +55,24 @@ class MobilityApi {
   Future<List<Vehicle>> lineVehicles(String lineId) =>
       _getList('/api/v2/lines/${Uri.encodeComponent(lineId)}/vehicles', Vehicle.fromJson);
 
+  /// A journey of a line, whole: by [vehicle] (an id of [lineVehicles]), else a departure from [stop] by its
+  /// [trainNumber], else by its scheduled time there ([aimed]); null when the real time doesn't have it
+  Future<VehicleRun?> lineRun(String lineId, {String? vehicle, String? stop, String? trainNumber, DateTime? aimed}) async {
+    try {
+      return await _get('/api/v2/lines/${Uri.encodeComponent(lineId)}/run', VehicleRun.fromJson, {
+        'vehicle': ?vehicle,
+        'stop': ?stop,
+        'trainNumber': ?trainNumber,
+        'aimed': ?aimed?.toUtc().toIso8601String(),
+      });
+    } on ApiException catch (e) {
+      if (e.isNotFound) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
   Future<List<Disruption>> lineDisruptions(String lineId) =>
       _getList('/api/v2/lines/${Uri.encodeComponent(lineId)}/disruptions', Disruption.fromJson);
 
