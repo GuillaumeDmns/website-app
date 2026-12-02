@@ -1002,13 +1002,17 @@ class GoTracker {
   }
 
   /// How far the vehicle has surely gone [elapsed] after its real time said it left: its time may be [_realtimeLate]
-  /// early, then a slow start (0.3 m/s²), never further than the schedule puts it
+  /// early, then a slow start (0.3 m/s²), never further than the schedule puts it, nor than out of the stop: beyond
+  /// that a train held at a signal, running late, may be anywhere (the 30 November trace: a direct train 1 min 15 behind
+  /// its schedule 2 km out, the user taken off it as if still at the stop), and someone there is not waiting at the stop
+  /// ([_riding]'s far along)
   static double _leastRun(GoStep ride, Duration elapsed) {
     final seconds = (elapsed - _realtimeLate).inMilliseconds / 1000;
     if (seconds <= 0) {
       return 0;
     }
-    return math.min(ride.scheduledAlong(elapsed), 0.5 * _slowStart * seconds * seconds);
+    final outOfStop = math.max(_farAlong, ride.platformZone.to + _beyondZoneMeters);
+    return [ride.scheduledAlong(elapsed), 0.5 * _slowStart * seconds * seconds, outOfStop].reduce(math.min);
   }
 
   /// The slowest a train, a metro or a bus gets going (m/s²)

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -367,6 +369,29 @@ void main() {
     expect([at(5), at(8)], contains(taken));
     expect(onBoard.departedAt, isNot(taken));
     expect(onBoard.departedAt!.isAfter(at(3)) && onBoard.departedAt!.isBefore(at(9, 30)), isTrue);
+  });
+
+  test('on board by the clock, behind the schedule but out of the stop: still on board, a train held up somewhere', () {
+    // The 30 November trace: put on board by a rough fix, then rough fixes on the way, minutes behind where the schedule
+    // puts the train (held at signals): not "still about the stop" (principle 8 is about the stop, not about the times)
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final ride = tracker.steps[1];
+    final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
+    var (progress, _) = tracker.update(seen, GoInput(
+        now: at(9, 30), position: ride.line.pointAt(900), accuracy: 100, fixAt: at(9, 30), vehicleStep: 1,
+        departures: [departure(at(5)), departure(at(8))], realtimeDepartures: true));
+    expect(progress.phase, GoPhase.onBoard);
+    expect(progress.byClock, isTrue);
+
+    // Out of the stop but well behind the schedule, twice 30 s apart
+    final along = math.max(400.0, ride.platformZone.to + 200) + 100;
+    final departedAt = progress.departedAt;
+    for (final second in [0, 30, 60]) {
+      (progress, _) = tracker.update(progress, input(at(17, second), position: ride.line.pointAt(along), accuracy: 50));
+      // Never taken back off it (back to waiting, then on board again on another departure)
+      expect(progress.phase, GoPhase.onBoard);
+      expect(progress.departedAt, departedAt);
+    }
   });
 
   test('a sign of boarding no departure explains is noise: on board only once one left since the user was seen off it', () {

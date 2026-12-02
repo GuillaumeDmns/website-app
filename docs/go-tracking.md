@@ -152,7 +152,7 @@ than it was last said `arrived` and no later than it was first said `departed` (
 `departed` while the user was still on the platform is not theirs. The backend also gives when each one really left
 (`/lines/{id}/departed`, `ActualDepartureTime` of the calls already made, from its network snapshot, a minute or two
 after it left): asked with the departures and on GO's beat, every 30 s at most, while they are weighed
-(`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). A measured time is
+(`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). The last ones measured are kept and given at once to a match started again for the ride (the user taken back off a vehicle), not 30 s later. A measured time is
 when it left, full stop: once the user left, the departures are weighed again by it, one now known to have left with the
 user becomes a candidate, where each should be on the way is shifted by it (`_expectedAlong`), and one measured leaving
 over a minute before a fix still sees the user on the platform is not theirs. Traced as `departed` events, replayed. One measured
@@ -193,8 +193,10 @@ next ride (`_move`).
   next one is simply aimed at.
 
 **Rough fixes at the stop** (principle 8; `GoTracker._stillThere`): a fresh fix, however rough, the vehicle aimed at
-can't be at give or take its accuracy (by its real time a minute early and a slow start, 0.3 m/s², `_leastRun`; or the
-fix off the line) says the user is still there (`GoProgress.stillSince`). Boarded by the clock, two such fixes 30 s
+can't be at give or take its accuracy (by its real time a minute early and a slow start, 0.3 m/s², `_leastRun`, never
+further than its schedule nor than out of the stop, `max(400 m, platform zone + 200 m)`: beyond it a train held at
+signals may be anywhere, and someone there isn't waiting at the stop; or the fix off the line) says the user is still
+there (`GoProgress.stillSince`). Boarded by the clock, two such fixes 30 s
 apart take them back off it (`_ride`: principle 4, a guess undone), and the clock never puts them on that vehicle again
 (`GoProgress.refused`, `refusedVehicle`, whatever its real time says since): only a sign of leaving does (Saint-Lazare,
 Nov 30: the 18:20 said gone at 18:20, then 18:23, leaving at 18:26 with the user). Waiting, two such fixes count as a
