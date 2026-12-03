@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../../app/routes.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
+import '../../core/telemetry/telemetry.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_preferences.dart';
@@ -20,6 +21,7 @@ final mapPlaceProvider = FutureProvider.autoDispose.family<PlaceResult?, LatLng>
 void showMapPlaceSheet(BuildContext context, LatLng position) {
   // About 1 m: the same point gives the same address
   final point = LatLng(double.parse(position.latitude.toStringAsFixed(5)), double.parse(position.longitude.toStringAsFixed(5)));
+  Telemetry.current?.feature('map');
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,

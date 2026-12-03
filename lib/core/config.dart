@@ -86,11 +86,20 @@ abstract final class AppConfig {
   /// The platform, as the backend counts it (`android`, `ios`, `linux`, `web`…)
   static String get platform => kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase();
 
-  /// Sent with every request: the backend counts the devices per platform and version, anonymously (administration)
+  /// Sent with every request: the backend counts the devices per platform, version, system and kind, anonymously
+  /// (administration)
   static Map<String, String> get clientHeaders => {
         'X-App-Platform': platform,
         'X-App-Version': version.isEmpty ? 'dev' : version,
+        'X-App-OS': ?os,
+        'X-App-Device': ?device,
       };
+
+  /// The system and its major version (`android-16`), read at start-up (`main.dart`, `loadOsTag`); null until then
+  static String? os;
+
+  /// The kind of device (`phone`, `tablet`, `desktop`) from the screen at start-up (`deviceKind`), never its model
+  static String? device;
 
   /// Prefix of the keys stored on the device: a dev and a prod build on the same desktop keep their own tokens and
   /// data (on Android and iOS they are two apps, on the web two sites)

@@ -136,6 +136,15 @@ class MobilityApi {
   Future<List<Favorite>> favorites() => _getList('/api/v2/me/favorites', Favorite.fromJson);
 
   /// [body]: `kind` plus `label`/`lat`/`lon`/`stopAreaId` for places, `stopAreaId` for stops, `lineId` for lines
+  /// The app's own counts (features, errors, timings: `Telemetry`), without any identifier
+  Future<void> sendTelemetry(Map<String, dynamic> batch) async {
+    try {
+      await _dio.post<void>('/api/v2/telemetry', data: batch);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<Favorite> addFavorite(Map<String, dynamic> body) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>('/api/v2/me/favorites', data: body);

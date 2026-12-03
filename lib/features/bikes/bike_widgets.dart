@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/telemetry/telemetry.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
@@ -161,6 +162,7 @@ class NearbyBikesSection extends ConsumerWidget {
 
 Future<void> showBikeStationSheet(BuildContext context, BikeStation station) {
   final router = GoRouter.of(context);
+  Telemetry.current?.feature('bikes');
   return showModalBottomSheet<void>(
     context: context,
     // Above the whole app, not inside the panel or the bottom sheet

@@ -49,6 +49,7 @@ class PrivacyScreen extends StatelessWidget {
               paragraph(l10n.privacyGuest),
               paragraph(l10n.privacyAccount),
               paragraph(l10n.privacyLocation),
+              paragraph(l10n.privacyStatistics),
               paragraph(l10n.privacyNoTracking),
               paragraph(l10n.privacyServices),
               heading(l10n.privacyRightsTitle),
