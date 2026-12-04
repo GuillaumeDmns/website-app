@@ -13,6 +13,7 @@ import 'core/config.dart';
 import 'core/platform/desktop_entry.dart';
 import 'core/platform/platforms.dart';
 import 'core/telemetry/device.dart';
+import 'core/telemetry/statistics.dart';
 import 'core/telemetry/telemetry.dart';
 import 'features/home_widget/home_widget_sync.dart';
 import 'features/onboarding/onboarding.dart';
@@ -38,14 +39,16 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/google_fonts/OFL.txt'));
   });
   GoogleFonts.inter();
-  final (_, onboardingDone, language, _, widgetLocation, os) = await (
+  final (_, onboardingDone, language, _, widgetLocation, os, sendStatistics) = await (
     GoogleFonts.pendingFonts().timeout(const Duration(seconds: 3), onTimeout: () => const []),
     loadOnboardingDone(),
     loadLocale(),
     initHomeWidget(),
     initialWidgetLocation(),
     loadOsTag().timeout(const Duration(seconds: 2), onTimeout: () => null),
+    loadSendStatistics(),
   ).wait;
+  AppConfig.sendStatistics = sendStatistics;
   // Sent with every request, for the administration's counts (no identifier: see Telemetry)
   AppConfig.os = os;
   final view = PlatformDispatcher.instance.implicitView;
@@ -60,6 +63,7 @@ Future<void> main() async {
   runApp(ProviderScope(
     overrides: [
       onboardingDoneProvider.overrideWith(() => OnboardingController(onboardingDone)),
+      sendStatisticsProvider.overrideWith(() => SendStatisticsController(sendStatistics)),
       localeProvider.overrideWith(() => LocaleController(language.chosen, language.keptBySystem)),
       // Opened by a home screen widget: its stop, or the choice of its stop
       if (widgetLocation != null) initialLocationProvider.overrideWithValue(widgetLocation),

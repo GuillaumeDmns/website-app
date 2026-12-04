@@ -2,7 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/config.dart';
 import 'package:website_app/core/telemetry/device.dart';
+import 'package:website_app/core/telemetry/statistics.dart';
 import 'package:website_app/core/telemetry/telemetry.dart';
+
+import '../../support/memory_store.dart';
 
 void main() {
   group('Telemetry', () {
@@ -59,6 +62,23 @@ void main() {
       expect(telemetry.batch['timings'], {
         'journey': [2000],
       });
+    });
+
+    test('turned off by the user, counts nothing, sends nothing and forgets what it had', () async {
+      var on = true;
+      var calls = 0;
+      final telemetry = Telemetry((_) async => calls++, enabled: () => on);
+      telemetry.feature('stop');
+      on = false;
+      telemetry
+        ..feature('line')
+        ..error(StateError('x'), null)
+        ..timing('journey', const Duration(seconds: 1));
+
+      await telemetry.flush();
+
+      expect(calls, 0);
+      expect(telemetry.isEmpty, isTrue);
     });
 
     test('capped like the backend', () {
@@ -124,5 +144,22 @@ void main() {
 
     expect(AppConfig.clientHeaders, containsPair('X-App-OS', 'android-16'));
     expect(AppConfig.clientHeaders, containsPair('X-App-Device', 'phone'));
+  });
+
+  test('the statistics are sent until the user turns them off, the system and kind of device with them', () async {
+    final store = MemoryStore();
+    expect(await loadSendStatistics(store), isTrue);
+    await store.writeJson('send_statistics', false);
+    expect(await loadSendStatistics(store), isFalse);
+
+    AppConfig.os = 'android-16';
+    AppConfig.device = 'phone';
+    addTearDown(() {
+      AppConfig.os = AppConfig.device = null;
+      AppConfig.sendStatistics = true;
+    });
+    expect(AppConfig.clientHeaders.keys, containsAll(['X-App-Platform', 'X-App-Version', 'X-App-OS', 'X-App-Device']));
+    AppConfig.sendStatistics = false;
+    expect(AppConfig.clientHeaders.keys, unorderedEquals(['X-App-Platform', 'X-App-Version']));
   });
 }

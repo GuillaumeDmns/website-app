@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_providers.dart';
+import '../../core/api/client_headers.dart';
 import '../../core/api/models.dart';
 import '../../core/config.dart';
 import '../../core/storage/local_store.dart';
@@ -19,7 +20,7 @@ final remoteConfigProvider = FutureProvider<RemoteConfig>((ref) async {
   ref.refreshEvery(const Duration(hours: 1));
   final store = ref.watch(localStoreProvider);
   try {
-    final dio = ref.watch(dioFactoryProvider)()..options.headers.addAll(AppConfig.clientHeaders);
+    final dio = ref.watch(dioFactoryProvider)()..interceptors.add(const ClientHeaders());
     final response = await dio.get<Map<String, dynamic>>('/api/v2/app-config');
     final config = RemoteConfig.fromJson(response.data!);
     unawaited(store.writeJson(_storageKey, config.toJson()));

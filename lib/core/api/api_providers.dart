@@ -7,6 +7,7 @@ import '../config.dart';
 import '../offline/offline_cache.dart';
 import 'auth_api.dart';
 import 'auth_interceptor.dart';
+import 'client_headers.dart';
 import 'mobility_api.dart';
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
@@ -18,11 +19,11 @@ final dioFactoryProvider = Provider<Dio Function()>((ref) => () => Dio(BaseOptio
       receiveTimeout: const Duration(seconds: 20),
     )));
 
-final authApiProvider = Provider<AuthApi>((ref) => AuthApi(ref.watch(dioFactoryProvider)()..options.headers.addAll(AppConfig.clientHeaders)));
+final authApiProvider = Provider<AuthApi>((ref) => AuthApi(ref.watch(dioFactoryProvider)()..interceptors.add(const ClientHeaders())));
 
 /// Authenticated client
 final apiDioProvider = Provider<Dio>((ref) {
-  final dio = ref.watch(dioFactoryProvider)()..options.headers.addAll(AppConfig.clientHeaders);
+  final dio = ref.watch(dioFactoryProvider)()..interceptors.add(const ClientHeaders());
   dio.interceptors.add(AuthInterceptor(
     tokenStore: ref.watch(tokenStoreProvider),
     authApi: ref.watch(authApiProvider),

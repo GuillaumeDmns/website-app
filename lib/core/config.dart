@@ -86,14 +86,18 @@ abstract final class AppConfig {
   /// The platform, as the backend counts it (`android`, `ios`, `linux`, `web`…)
   static String get platform => kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase();
 
-  /// Sent with every request: the backend counts the devices per platform, version, system and kind, anonymously
-  /// (administration)
+  /// Sent with every request (`ClientHeaders`, read at each one): the backend counts the devices per platform,
+  /// version, system and kind, anonymously (administration); the platform and version always (the minimum versions are
+  /// per platform), the system and kind only while the user lets the app send its statistics ([sendStatistics])
   static Map<String, String> get clientHeaders => {
         'X-App-Platform': platform,
         'X-App-Version': version.isEmpty ? 'dev' : version,
-        'X-App-OS': ?os,
-        'X-App-Device': ?device,
+        if (sendStatistics) 'X-App-OS': ?os,
+        if (sendStatistics) 'X-App-Device': ?device,
       };
+
+  /// The user's choice of the privacy page (`sendStatisticsProvider`, which sets it)
+  static bool sendStatistics = true;
 
   /// The system and its major version (`android-16`), read at start-up (`main.dart`, `loadOsTag`); null until then
   static String? os;
