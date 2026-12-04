@@ -364,6 +364,7 @@
   "privacyLocation": "Your location is sent to the server to find the stops nearby, rank search results and plan your journeys (with Île-de-France Mobilités' journey planner). It is not kept.",
   "privacyStatistics": "To improve the app, it sends technical counts added up over every device: system and kind of device (phone, tablet, computer, never the model), app version, features opened, errors (their type and place in the code, without their message) and loading times. No identifier, stop, line or position: we know how many, never who. You can turn them off below.",
   "privacyStatisticsSwitch": "Send these anonymous statistics",
+  "privacyWebVisits": "On the web, as for the guillaumedamiens.com site, the server also counts every day, from the log of the pages loaded (kept 3 days), the pages opened (their address, without parameters), the visitors and the sites they come from (their name only). A visitor is only recognised for a day, by a fingerprint of their IP address and browser whose key is deleted every night: only totals remain. No cookie.",
   "privacyNoTracking": "No ads, no trackers, no personal tracking, and nothing is sold. The server keeps technical logs (IP address, time, requested page, without location) for 14 days, for its security.",
   "privacyServices": "Services used: Google for sign-in, Île-de-France Mobilités for timetables, real time and journeys, OpenFreeMap for the base map (loaded directly by the device), IGN for the address search (with a location rounded to about 1 km).",
   "privacyRightsTitle": "Your rights",

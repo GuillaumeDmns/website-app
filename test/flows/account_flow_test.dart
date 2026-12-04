@@ -250,6 +250,8 @@ void main() {
     expect(find.text(currentL10n.aboutVersionCopied), findsOneWidget);
     await tapOn(tester, find.text(currentL10n.privacy));
     expect(find.text(currentL10n.privacyHost), findsOneWidget);
+    // The web's visit counts too, which the statistics' switch doesn't stop
+    expect(find.text(currentL10n.privacyWebVisits), findsOneWidget);
     expect(find.text(currentL10n.privacyRights), findsOneWidget);
     await tapOn(tester, find.byTooltip(currentL10n.back));
     expect(find.text(currentL10n.aboutData), findsOneWidget);

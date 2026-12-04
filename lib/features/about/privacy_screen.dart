@@ -61,6 +61,7 @@ class PrivacyScreen extends ConsumerWidget {
                   onChanged: (on) => ref.read(sendStatisticsProvider.notifier).set(on),
                 ),
               ),
+              paragraph(l10n.privacyWebVisits),
               paragraph(l10n.privacyNoTracking),
               paragraph(l10n.privacyServices),
               heading(l10n.privacyRightsTitle),
