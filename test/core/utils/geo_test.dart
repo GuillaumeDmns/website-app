@@ -60,4 +60,14 @@ void main() {
     expect(bearingBetween(here, const LatLng(48.8484, 2.3470)), closeTo(180, 0.1));
     expect(bearingBetween(here, const LatLng(48.8584, 2.3370)), closeTo(270, 0.1));
   });
+
+  test('a circle drawn around a point: every point that far from it, the line closed', () {
+    const here = LatLng(48.8584, 2.3470);
+    final circle = circlePoints(here, 500);
+    expect(circle, hasLength(65));
+    expect(circle.first, circle.last);
+    for (final point in circle) {
+      expect(metersBetween(here, point), closeTo(500, 1));
+    }
+  });
 }

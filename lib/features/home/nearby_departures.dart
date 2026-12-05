@@ -11,6 +11,8 @@ import '../../core/api/models.dart';
 import '../../app/routes.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/map/map_view.dart';
+import 'map_stops.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
@@ -27,10 +29,20 @@ NearbyKey nearbyKey(LatLng position) {
   return (lat: round(position.latitude), lon: round(position.longitude));
 }
 
+/// Meters around where the departures around are looked for (the backend's search)
+const nearbyRadius = 500;
+
+/// [view] zoomed out too far for the departures around: no stop is shown on it either ([mapStopsMetersPerPixel])
+bool nearbyTooFar(MapView view) => view.metersPerPixel > mapStopsMetersPerPixel;
+
+/// The map shown zoomed out too far for the departures around ([nearbyTooFar])
+final nearbyTooFarProvider =
+    Provider<bool>((ref) => ref.watch(mapViewProvider.select((view) => view != null && nearbyTooFar(view))));
+
 /// Departures around a position, refreshed every 30 s while shown
 final nearbyDeparturesProvider = FutureProvider.autoDispose.family<List<StopDepartures>, NearbyKey>((ref, key) async {
   ref.refreshEvery(const Duration(seconds: 30));
-  return ref.mobilityApi.nearbyDepartures(key.lat, key.lon);
+  return ref.mobilityApi.nearbyDepartures(key.lat, key.lon, radius: nearbyRadius);
 });
 
 /// A kind of transport the map and the departures around show, each on its own: metro, trains (RER, Transilien, TER),

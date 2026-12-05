@@ -53,6 +53,7 @@
   "filterTram": "Tram",
   "nearbyNothingForMode": "Aucun départ de ces types à proximité",
   "homeNoPosition": "Position indisponible : autour du centre de la carte",
+  "nearbySearchedHere": "Recherche autour de ce point",
   "dailyTripsTitle": "Mes trajets",
   "dailyTripSave": "Enregistrer comme trajet du quotidien",
   "dailyTripSaved": "Ajouté à vos trajets du quotidien",

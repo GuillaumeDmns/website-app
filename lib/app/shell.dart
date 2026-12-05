@@ -279,6 +279,14 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
     }
   }
 
+  /// The page asks the sheet down to its lowest size: there unless it is lower already
+  void _lower() {
+    final sizes = _sizesOf(ref.read(routerLocationProvider));
+    if (_sheetController.isAttached && _sheetController.size > sizes.min + 0.01) {
+      _animateTo(sizes.min);
+    }
+  }
+
   /// A content-sized page (GO) gives its content's height: its middle size. The sheet goes there for a new content
   /// ([reset]), or while the user hasn't moved it (or it rests at the previous middle): content growing as its data
   /// loads is followed, a sheet the user moved elsewhere stays there.
@@ -374,6 +382,7 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
                   sizes: (min: sizes.min, middle: sizes.middle, max: sizes.max),
                   onFit: _fit,
                   onUnfit: _unfit,
+                  onLower: _lower,
                   onDragStart: _onUserDrag,
                   child: Column(
                     children: [

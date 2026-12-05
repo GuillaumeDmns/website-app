@@ -33,6 +33,7 @@
   "filterTram": "Tram",
   "nearbyNothingForMode": "No departure of these kinds nearby",
   "homeNoPosition": "Location unavailable: around the map center",
+  "nearbySearchedHere": "Search around this point",
   "dailyTripsTitle": "My trips",
   "dailyTripSave": "Save as a daily trip",
   "dailyTripSaved": "Added to your daily trips",

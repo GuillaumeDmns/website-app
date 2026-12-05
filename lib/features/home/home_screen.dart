@@ -10,6 +10,7 @@ import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../app/theme.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/map/map_view.dart';
 import '../../core/utils/geo.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
@@ -35,9 +36,22 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Only what the page shows of the origin: the map's center moves it at every pan when the position is unknown
     final (key, isUser) = ref.watch(nearbyOriginProvider.select((origin) => (nearbyKey(origin.position), origin.isUser)));
-    final stops = ref.watch(nearbyDeparturesProvider(key)).value ?? const <StopDepartures>[];
+    // Zoomed out too far: nothing around, nothing asked (the sheet goes down, the map seen)
+    final tooFar = ref.watch(nearbyTooFarProvider);
+    // Lowered once the user zooms out that far from a closer view (not the first view, before the position is known)
+    ref.listen(mapViewProvider, (before, now) {
+      // The home page shown, not another one over it framing a whole journey
+      if (before != null && now != null && !nearbyTooFar(before) && nearbyTooFar(now) &&
+          ref.read(routerLocationProvider) == Routes.home) {
+        PanelSheetScope.lower(context);
+      }
+    });
+    final stops = tooFar ? const <StopDepartures>[] : ref.watch(nearbyDeparturesProvider(key)).value ?? const <StopDepartures>[];
     final bikeKey = (lat: key.lat, lon: key.lon, radius: 500, limit: 10);
-    final bikes = ref.watch(nearbyBikesProvider(bikeKey)).value ?? const <BikeStation>[];
+    final bikes = tooFar ? const <BikeStation>[] : ref.watch(nearbyBikesProvider(bikeKey)).value ?? const <BikeStation>[];
+    // Around the map's middle, not the user (no position): where the search is, pinned with its radius
+    final searched = !isUser && !tooFar ? LatLng(key.lat, key.lon) : null;
+    final scheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(mapHiddenKindsProvider);
     final transitShown = MapKind.values.any((kind) => kind != MapKind.bikes && !hidden.contains(kind));
     final theme = Theme.of(context);
@@ -45,7 +59,10 @@ class HomeScreen extends ConsumerWidget {
     return MapOverlayScope(
       // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
       // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top.
-      overlay: MapOverlay(pins: [
+      overlay: MapOverlay(paths: [
+        if (searched != null)
+          MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
+      ], pins: [
         if (!hidden.contains(MapKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
         if (transitShown)
           ...stopPins(
@@ -58,9 +75,17 @@ class HomeScreen extends ConsumerWidget {
             shows: hidden.isEmpty ? null : (mode) => kindShown(hidden, mode),
             severities: ref.watch(lineSeveritiesProvider),
           ),
+        if (searched != null)
+          MapPin(
+            point: searched,
+            color: scheme.primary,
+            icon: Icons.search,
+            size: 30,
+            label: context.l10n.nearbySearchedHere,
+          ),
       ]),
       child: RefreshIndicator(
-        onRefresh: () => ref.refresh(nearbyDeparturesProvider(key).future),
+        onRefresh: () => tooFar ? Future<void>.value() : ref.refresh(nearbyDeparturesProvider(key).future),
         child: CustomScrollView(
           controller: PanelScrollScope.of(context),
           slivers: [
@@ -111,47 +136,49 @@ class HomeScreen extends ConsumerWidget {
               sliver: SliverToBoxAdapter(child: TrafficSummaryCard()),
             ),
             const SliverToBoxAdapter(child: TrafficWidgetSync()),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SectionTitle(
-                      context.l10n.homeNearby,
-                      trailing: UpdatedAgo(value: ref.watch(nearbyDeparturesProvider(key))),
-                    ),
-                    // The kinds hidden over the map, which the list leaves out too
-                    const HiddenKindsLine(),
-                    if (!isUser)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                        child: Text(context.l10n.homeNoPosition, style: theme.textTheme.bodySmall),
-                      ),
-                    // Settings can only be opened on phones
-                    if (!isUser && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
-                      if (ref.watch(locationIssueProvider) case final issue?)
-                        TextButton.icon(
-                          icon: const Icon(Icons.my_location, size: 18),
-                          label: Text(issue == LocationIssue.serviceDisabled ? context.l10n.locationTurnOn : context.l10n.locationAllow),
-                          onPressed: () => fixLocationIssue(ref, issue),
-                        ),
-                  ],
-                ),
-              ),
-            ),
-            // The chips' 48 dp touch band gives 7 dp of the space under them
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: transitShown ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
-              ),
-            ),
-            if (!hidden.contains(MapKind.bikes))
+            // Zoomed out too far: nothing around (the sheet went down)
+            if (!tooFar) ...[
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SectionTitle(
+                        context.l10n.homeNearby,
+                        trailing: UpdatedAgo(value: ref.watch(nearbyDeparturesProvider(key))),
+                      ),
+                      // The kinds hidden over the map, which the list leaves out too
+                      const HiddenKindsLine(),
+                      if (!isUser)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                          child: Text(context.l10n.homeNoPosition, style: theme.textTheme.bodySmall),
+                        ),
+                      // Settings can only be opened on phones
+                      if (!isUser && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
+                        if (ref.watch(locationIssueProvider) case final issue?)
+                          TextButton.icon(
+                            icon: const Icon(Icons.my_location, size: 18),
+                            label: Text(issue == LocationIssue.serviceDisabled ? context.l10n.locationTurnOn : context.l10n.locationAllow),
+                            onPressed: () => fixLocationIssue(ref, issue),
+                          ),
+                    ],
+                  ),
+                ),
               ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: transitShown ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
+                ),
+              ),
+              if (!hidden.contains(MapKind.bikes))
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                  sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),
+                ),
+            ],
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
             SliverToBoxAdapter(child: HomeWidgetSync(closest: stops.firstOrNull)),
           ],
