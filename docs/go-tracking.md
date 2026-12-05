@@ -101,7 +101,11 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
 - **Joined**: a fix within 80 m of the path.
 - **Off the way**: `distance − accuracy > 150 m` for 1 min → `offRoute` (alert `offroute-<step>`), said with
   "Recalculer" / "Ignorer": the journey is only ever recalculated on the user's tap (`GoController.recalculate`), never on
-  its own (a train's wrong position once had GO swap the plan for a metro the user never meant to take). Not before the path was joined while
+  its own (a train's wrong position once had GO swap the plan for a metro the user never meant to take). On foot, the
+  tap makes the walk again only, from where the user is to the same end (`/api/v2/journeys/walk`, Navitia's walking path
+  alone), the rest of the journey kept: the rides after it keep their departure while it can be caught, else take the
+  first one after the new walk (`retimeJourney` from the next section; traced as `walk`); without a walking path, or on
+  board, a new journey to the destination. Not before the path was joined while
   within 400 m of where it starts (out of a train, the platform is hundreds of meters from where the walk is drawn from).
   Back within 80 m clears it.
 - **Done**: within 40 m of the path's end (or of the step's end point). The journey's **last** move ends only right by
