@@ -187,6 +187,9 @@ class _HeadingPainter extends CustomPainter {
 class RecenterButton extends StatelessWidget {
   const RecenterButton({super.key, required this.bottom, required this.onPressed});
 
+  /// Height it takes over the panel, with the space under it: what is placed above it starts there
+  static const extent = 52.0;
+
   final double bottom;
   final VoidCallback onPressed;
 
@@ -203,4 +206,63 @@ class RecenterButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// The map turned by the user: a needle pointing north, like Google Maps' compass, a tap puts north up again; nothing
+/// while north is up
+class CompassButton extends StatelessWidget {
+  const CompassButton({super.key, required this.bearing, required this.bottom, required this.onPressed});
+
+  /// Under this many degrees off north, north is up
+  static const _northUp = 1.0;
+
+  /// How far the map is turned, degrees clockwise
+  final double bearing;
+  final double bottom;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final off = (bearing % 360 + 360) % 360;
+    if (off < _northUp || off > 360 - _northUp) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.bottomRight,
+      child: Padding(
+        padding: EdgeInsets.only(right: 16, bottom: bottom + 16),
+        child: FloatingActionButton.small(
+          heroTag: null,
+          tooltip: context.l10n.northUp,
+          onPressed: onPressed,
+          child: Transform.rotate(angle: -bearing * math.pi / 180, child: const CustomPaint(size: Size(14, 24), painter: _Needle())),
+        ),
+      ),
+    );
+  }
+}
+
+/// A compass needle: its north half red, its south half grey
+class _Needle extends CustomPainter {
+  const _Needle();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.center(Offset.zero);
+    final north = Path()
+      ..moveTo(middle.dx, 0)
+      ..lineTo(size.width, middle.dy)
+      ..lineTo(0, middle.dy)
+      ..close();
+    final south = Path()
+      ..moveTo(0, middle.dy)
+      ..lineTo(size.width, middle.dy)
+      ..lineTo(middle.dx, size.height)
+      ..close();
+    canvas.drawPath(north, Paint()..color = const Color(0xFFE53935));
+    canvas.drawPath(south, Paint()..color = const Color(0xFF9E9E9E));
+  }
+
+  @override
+  bool shouldRepaint(_Needle oldDelegate) => false;
 }
