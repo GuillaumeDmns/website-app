@@ -47,6 +47,25 @@ void main() {
       expect(visibleArea(mapViewOf(paris, 15, phone, tileSize: 512)).center, paris);
     });
 
+    test('a map turned by the user: the box around the part seen, its middle above the sheet the way the screen\'s top '
+        'points', () {
+      final meters = mapViewOf(paris, 15, phone, tileSize: 512).metersPerPixel;
+      // A quarter turn: the screen's top to the east, its width north-south
+      final east = visibleArea(mapViewOf(paris, 15, phone, tileSize: 512, hidden: 400, bearing: 90));
+      expect(east.halfWidth, closeTo(257.5 * meters, 0.01));
+      expect(east.halfHeight, closeTo(206 * meters, 0.01));
+      expect(metersUp(paris.latitude, east.center.latitude), closeTo(0, 0.01));
+      expect(metersAcross(paris.longitude, east.center.longitude, paris.latitude), closeTo(200 * meters, 0.01));
+      // Half that: wider and higher than the screen, to hold its corners
+      final turned = visibleArea(mapViewOf(paris, 15, phone, tileSize: 512, bearing: 45));
+      final side = (206 + 457.5) * math.sqrt1_2 * meters;
+      expect(turned.halfWidth, closeTo(side, 0.01));
+      expect(turned.halfHeight, closeTo(side, 0.01));
+      // Turned back the other way, the same box
+      final back = visibleArea(mapViewOf(paris, 15, phone, tileSize: 512, bearing: -45));
+      expect(back.halfWidth, closeTo(side, 0.01));
+    });
+
     test('on a wide window, the whole map beside the side panel, MapLibre and flutter_map alike', () {
       final mapLibre = visibleArea(mapViewOf(paris, 13, desktop, tileSize: 512));
       final flutterMap = visibleArea(mapViewOf(paris, 14, desktop, tileSize: 256));

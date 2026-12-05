@@ -84,6 +84,9 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   EdgeInsets _cameraPadding = EdgeInsets.zero;
   bool _panelScheduled = false;
 
+  /// How far the map is turned (degrees, north up at 0), as the camera moves: the compass shows it
+  final _bearing = ValueNotifier<double>(0);
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +100,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     _animation?.cancel();
     _centerDebounce?.cancel();
     _heading.dispose();
+    _bearing.dispose();
     _layers?.dispose();
     super.dispose();
   }
@@ -136,13 +140,14 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     _animating(const Duration(milliseconds: 500), padding);
     if (overlay.fit.length == 1) {
       unawaited(controller.animateCamera(
-        CameraUpdate.position(center: _geo(overlay.fit.single), zoom: 16, bearing: 0, pitch: 0, padding: padding),
+        // Turned as the user left it (the compass puts north up)
+        CameraUpdate.position(center: _geo(overlay.fit.single), zoom: 16, bearing: _bearing.value, pitch: 0, padding: padding),
         animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
       ));
       return;
     }
     unawaited(controller.animateCamera(
-      CameraUpdate.bounds(_bounds(overlay.fit), bearing: 0, pitch: 0, padding: padding, maxZoom: 17),
+      CameraUpdate.bounds(_bounds(overlay.fit), bearing: _bearing.value, pitch: 0, padding: padding, maxZoom: 17),
       animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
     ));
   }
@@ -363,6 +368,21 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     }
   }
 
+  /// North up again, the compass' tap
+  void _northUp() {
+    final controller = _controller;
+    if (!_ready || controller == null) {
+      return;
+    }
+    const duration = Duration(milliseconds: 300);
+    final padding = _cameraPadding;
+    _animating(duration, padding);
+    unawaited(controller.animateCamera(
+      CameraUpdate.position(bearing: 0, padding: padding),
+      animation: const CameraAnimation.ease(duration: duration),
+    ));
+  }
+
   void _recenter() {
     setState(() => _followPaused = false);
     final follow = _following;
@@ -426,7 +446,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
         if (size != null) {
           final middle = controller.toLngLat(size.center(Offset.zero));
           ref.read(mapViewProvider.notifier).update(mapViewOf(LatLng(middle.lat, middle.lon), camera.zoom, size,
-              tileSize: 512, hidden: panelInset(_restingPanel, size.height)));
+              tileSize: 512, hidden: panelInset(_restingPanel, size.height), bearing: camera.bearing));
         }
       }
     });
@@ -487,11 +507,14 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
         initCamera: CameraUpdate.position(center: _geo(user ?? parisCenter), zoom: user != null ? 16 : 13),
         minZoom: 8,
         maxZoom: 19,
-        // Turned by GO on foot only
-        movements: const MapMovements(rotate: false, pitch: false),
+        // Turned by two fingers too (the compass puts north up again); tilted by GO on foot only
+        movements: const MapMovements(rotate: true, pitch: false),
       ),
       onStyleLoaded: _onStyleLoaded,
-      onCameraMove: (event) => _layers?.zoomed(event.camera.zoom),
+      onCameraMove: (event) {
+        _layers?.zoomed(event.camera.zoom);
+        _bearing.value = event.camera.bearing;
+      },
       onCameraMoveStart: _onCameraMoveStart,
       onCameraMoveEnd: (_) => _publishView(),
       onClick: (event) => unawaited(_onClick(event)),
@@ -538,6 +561,16 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
           ListenableBuilder(
             listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
             builder: (context, _) => RecenterButton(bottom: panelInset(_livePanel, _height), onPressed: _recenter),
+          ),
+        // Turned by the user (not by the compass of a follow): north up again in a tap
+        if (_following == null || _followPaused)
+          ListenableBuilder(
+            listenable: Listenable.merge([_bearing, widget.panel ?? const AlwaysStoppedAnimation(0)]),
+            builder: (context, _) => CompassButton(
+              bearing: _bearing.value,
+              bottom: panelInset(_livePanel, _height) + (_following != null ? RecenterButton.extent : 0),
+              onPressed: _northUp,
+            ),
           ),
         const _Attribution(),
       ],
