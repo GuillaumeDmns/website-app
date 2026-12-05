@@ -19,7 +19,6 @@ import 'package:website_app/features/home/home_screen.dart';
 import 'package:website_app/features/home/map_stops.dart';
 import 'package:website_app/features/home/nearby_departures.dart';
 import 'package:website_app/features/journey/journey_request.dart';
-import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/fake_backend.dart';
@@ -43,31 +42,34 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('the filters and the place pills are touched on a 48 dp band, around their own size', (tester) async {
+  testWidgets('the kinds over the map and the place pills are touched on a 48 dp band, around their own size', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);
     final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
 
     for (final pill in [
-      find.ancestor(of: find.text(currentL10n.filterBus), matching: find.byType(TapTarget)),
       find.ancestor(of: find.text(currentL10n.home), matching: find.byType(TapTarget)),
       find.ancestor(of: find.text(currentL10n.place), matching: find.byType(TapTarget)),
     ]) {
       expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(minTapTarget));
     }
-    // The chip itself stays smaller, and a tap just above it still chooses it
-    final chip = tester.getRect(find.ancestor(of: find.text(currentL10n.filterBus), matching: find.byType(Material)).first);
-    expect(chip.height, lessThan(minTapTarget));
-    await tester.tapAt(Offset(chip.center.dx, chip.top - 3));
+    // A kind's chip is touched on 48 dp too, a tap just above the chip drawn still choosing it
+    final bus = find.descendant(of: find.byType(MapKindChips), matching: find.byType(FilterChip)).at(MapKind.bus.index);
+    expect(tester.getSize(bus).height, greaterThanOrEqualTo(minTapTarget));
+    final drawn = tester.getRect(find.descendant(of: bus, matching: find.text(currentL10n.filterBus)));
+    await tester.tapAt(Offset(drawn.center.dx, drawn.top - 10));
     await settle(tester);
-    expect(container.read(nearbyFilterProvider), NearbyFilter.bus);
+    expect(container.read(mapHiddenKindsProvider), {MapKind.bus});
 
     await closeApp(tester);
   });
 
-  testWidgets('the nearby departures are filtered by kind, Vélib included', (tester) async {
+  testWidgets('the kinds hidden over the map leave their departures out, Vélib included, the last one shown staying',
+      (tester) async {
     final backend = standardBackend();
-    await pumpApp(tester, backend);
+    final store = MemoryStore();
+    await pumpApp(tester, backend, store: store);
+    Finder chip(MapKind kind) => find.descendant(of: find.byType(MapKindChips), matching: find.text(kind.label));
     // In the nearby cards (the traffic card shows disrupted lines too)
     Finder badgeOf(String lineId) => find.descendant(
           of: find.byType(NearbyDeparturesList),
@@ -77,12 +79,23 @@ void main() {
     expect(badgeOf('C02000'), findsWidgets);
     expect(badgeOf('C01371'), findsWidgets);
 
-    await tapOn(tester, find.text(currentL10n.filterBus));
+    // The metro and the trains hidden: the bus left
+    await tapOn(tester, chip(MapKind.metro));
+    await tapOn(tester, chip(MapKind.train));
     expect(badgeOf('C02000'), findsOneWidget);
     expect(badgeOf('C01371'), findsNothing);
+    // Said under "À proximité", the chips being over the map
+    expect(find.text(currentL10n.mapKindsHidden('${MapKind.metro.label}, ${MapKind.train.label}')), findsOneWidget);
+    // Kept on the device
+    expect(await store.readJson('map_hidden_kinds'), ['metro', 'train']);
 
-    await tapOn(tester, find.text('Vélib'));
+    // Every transport hidden: Vélib alone
+    await tapOn(tester, chip(MapKind.tram));
+    await tapOn(tester, chip(MapKind.bus));
     expect(find.byType(NearbyDeparturesList), findsNothing);
+    expect(find.text('Châtelet - Rivoli'), findsOneWidget);
+    // The last one shown stays
+    await tapOn(tester, chip(MapKind.bikes));
     expect(find.text('Châtelet - Rivoli'), findsOneWidget);
     // On the map, close only: further out they pile up
     final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
@@ -92,8 +105,9 @@ void main() {
     ];
     expect([for (final pin in bikePins) pin.zoom], [PinZoom.close]);
 
-    await tapOn(tester, find.text(currentL10n.filterAll));
+    await tapOn(tester, find.text(currentL10n.mapKindsShowAll));
     expect(badgeOf('C01371'), findsWidgets);
+    expect(await store.readJson('map_hidden_kinds'), isEmpty);
 
     await closeApp(tester);
   });
@@ -216,17 +230,17 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('the kinds of departures are chosen under "À proximité", Vélib undone in one tap', (tester) async {
-    await pumpApp(tester, standardBackend());
+  testWidgets('the kinds are over the map of the home page only, the ones hidden before shown hidden again', (tester) async {
+    final store = MemoryStore({'map_hidden_kinds': ['bus']});
+    await pumpApp(tester, standardBackend(), store: store);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
 
-    // Right under the search and the places: the departures around, no scroll needed
-    expect(find.byType(NearbyFilterChips), findsOneWidget);
-    expect(find.byType(StopDeparturesCard), findsWidgets);
-    final velib = find.descendant(of: find.byType(NearbyFilterChips), matching: find.text('Vélib'));
-    await tapOn(tester, velib);
-    expect(find.byType(StopDeparturesCard), findsNothing);
-    await tapOn(tester, velib);
-    expect(find.byType(StopDeparturesCard), findsWidgets);
+    expect(find.byType(MapKindChips), findsOneWidget);
+    expect(container.read(mapHiddenKindsProvider), {MapKind.bus});
+    // Not over another page's map
+    await tapOn(tester, find.text('Châtelet'));
+    expect(find.text(currentL10n.walkingConnections), findsOneWidget);
+    expect(find.byType(MapKindChips), findsNothing);
 
     await closeApp(tester);
   });
@@ -243,7 +257,7 @@ void main() {
     expect(top(find.text(currentL10n.myStops)), lessThan(top(find.byType(TrafficSummaryCard))));
     await scrollTo(tester, find.text(currentL10n.homeNearby));
     expect(top(find.byType(TrafficSummaryCard, skipOffstage: false)), lessThan(top(find.text(currentL10n.homeNearby))));
-    expect(top(find.text(currentL10n.homeNearby)), lessThan(top(find.byType(NearbyFilterChips))));
+    expect(top(find.text(currentL10n.homeNearby)), lessThan(top(find.byType(NearbyDeparturesList, skipOffstage: false))));
 
     await closeApp(tester);
   });
@@ -309,10 +323,9 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('a kind of departures chosen: the stops of that kind only on the map, with those lines', (tester) async {
-    await pumpApp(tester, standardBackend());
+  testWidgets('the kinds hidden: the stops of the others only on the map, with their lines', (tester) async {
+    await pumpApp(tester, standardBackend(), store: MemoryStore({'map_hidden_kinds': ['metro', 'train', 'tram']}));
 
-    await tapOn(tester, find.descendant(of: find.byType(NearbyFilterChips), matching: find.text(currentL10n.filterBus)));
     expect([for (final element in find.byType(StopMarker).evaluate()) (element.widget as StopMarker).lines], [
       [bus38],
     ]);

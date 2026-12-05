@@ -38,15 +38,16 @@ class HomeScreen extends ConsumerWidget {
     final stops = ref.watch(nearbyDeparturesProvider(key)).value ?? const <StopDepartures>[];
     final bikeKey = (lat: key.lat, lon: key.lon, radius: 500, limit: 10);
     final bikes = ref.watch(nearbyBikesProvider(bikeKey)).value ?? const <BikeStation>[];
-    final filter = ref.watch(nearbyFilterProvider);
+    final hidden = ref.watch(mapHiddenKindsProvider);
+    final transitShown = MapKind.values.any((kind) => kind != MapKind.bikes && !hidden.contains(kind));
     final theme = Theme.of(context);
 
     return MapOverlayScope(
-      // Stops above the stations; only what the filter shows. Close enough, every stop of the part of the map shown
+      // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
       // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top.
       overlay: MapOverlay(pins: [
-        if (filter == NearbyFilter.all || filter == NearbyFilter.bikes) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
-        if (filter != NearbyFilter.bikes)
+        if (!hidden.contains(MapKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
+        if (transitShown)
           ...stopPins(
             context,
             [
@@ -54,7 +55,7 @@ class HomeScreen extends ConsumerWidget {
               // The closest one last: on top
               for (final departures in stops.reversed) markerStop(departures),
             ],
-            shows: filter == NearbyFilter.all ? null : filter.shows,
+            shows: hidden.isEmpty ? null : (mode) => kindShown(hidden, mode),
             severities: ref.watch(lineSeveritiesProvider),
           ),
       ]),
@@ -120,8 +121,8 @@ class HomeScreen extends ConsumerWidget {
                       context.l10n.homeNearby,
                       trailing: UpdatedAgo(value: ref.watch(nearbyDeparturesProvider(key))),
                     ),
-                    // Which kind of departures, and of stops on the map
-                    const NearbyFilterChips(),
+                    // The kinds hidden over the map, which the list leaves out too
+                    const HiddenKindsLine(),
                     if (!isUser)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
@@ -143,10 +144,10 @@ class HomeScreen extends ConsumerWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
               sliver: SliverToBoxAdapter(
-                child: filter == NearbyFilter.bikes ? const SizedBox.shrink() : NearbyDeparturesList(position: key),
+                child: transitShown ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
               ),
             ),
-            if (filter == NearbyFilter.all || filter == NearbyFilter.bikes)
+            if (!hidden.contains(MapKind.bikes))
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                 sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),
