@@ -563,5 +563,10 @@
   "lineBothDirections": "Both ways",
   "lineAllDestinations": "All",
   "lineDirectionMore": "To {destination} +{count}",
-  "lineOtherWayOnly": "Other way"
+  "lineOtherWayOnly": "Other way",
+  "vehicleServedStations": "{count, plural, =1{1 station served} other{{count} stations served}}",
+  "vehicleServedStops": "{count, plural, =1{1 stop served} other{{count} stops served}}",
+  "vehicleActualTimes": "actual times",
+  "vehicleRunNotFound": "This train isn't tracked in real time yet.",
+  "vehicleSeeLine": "See the line"
 }

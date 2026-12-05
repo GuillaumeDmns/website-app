@@ -788,6 +788,63 @@ abstract class VehicleCall with _$VehicleCall {
   factory VehicleCall.fromJson(Map<String, dynamic> json) => _$VehicleCallFromJson(json);
 }
 
+/// A stop a vehicle already served (or passed, as far as its expected times say)
+@freezed
+abstract class PastCall with _$PastCall {
+  const factory PastCall({
+    required String stopId,
+    String? stopName,
+
+    /// When it arrived: measured when [measured], else expected; null when not given (its first stop)
+    DateTime? arrival,
+
+    /// When it left, likewise; null when not given
+    DateTime? departure,
+    DateTime? aimedArrival,
+    DateTime? aimedDeparture,
+
+    /// Its times were measured by the real time, not only expected
+    @Default(false) bool measured,
+
+    /// Its departure (else arrival) less the scheduled one, when both are known
+    int? delaySeconds,
+    String? platform,
+  }) = _PastCall;
+
+  const PastCall._();
+
+  /// When it was there: its departure, else its arrival
+  DateTime? get time => departure ?? arrival;
+
+  factory PastCall.fromJson(Map<String, dynamic> json) => _$PastCallFromJson(json);
+}
+
+/// A vehicle journey of a line, whole (`/lines/{id}/run`): the stops it served with their measured times, then its
+/// next ones
+@freezed
+abstract class VehicleRun with _$VehicleRun {
+  const factory VehicleRun({
+    required String id,
+
+    /// Mission code or train number, when given
+    String? name,
+    String? trainNumber,
+    String? destination,
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue) TrainLength? trainLength,
+
+    /// Where it is on the line, null when the backend doesn't place it (not left yet)
+    Vehicle? vehicle,
+
+    /// The stops it served, the first one first (empty when the real time doesn't give them: RATP)
+    @Default([]) List<PastCall> past,
+
+    /// Its next stops, from the next one
+    @Default([]) List<VehicleCall> next,
+  }) = _VehicleRun;
+
+  factory VehicleRun.fromJson(Map<String, dynamic> json) => _$VehicleRunFromJson(json);
+}
+
 /// Scheduled departures of a line from a stop area over a service day (`/stops/{id}/timetable`)
 @freezed
 abstract class Timetable with _$Timetable {

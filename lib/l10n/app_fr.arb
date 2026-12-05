@@ -1402,5 +1402,12 @@
   "lineAllDestinations": "Toutes",
   "lineDirectionMore": "Vers {destination} +{count}",
   "@lineDirectionMore": {"placeholders": {"destination": {"type": "String"}, "count": {"type": "int"}}},
-  "lineOtherWayOnly": "Autre sens"
+  "lineOtherWayOnly": "Autre sens",
+  "vehicleServedStations": "{count, plural, =1{1 gare desservie} other{{count} gares desservies}}",
+  "@vehicleServedStations": {"placeholders": {"count": {"type": "int"}}},
+  "vehicleServedStops": "{count, plural, =1{1 arrêt desservi} other{{count} arrêts desservis}}",
+  "@vehicleServedStops": {"placeholders": {"count": {"type": "int"}}},
+  "vehicleActualTimes": "heures réelles",
+  "vehicleRunNotFound": "Ce train n'est pas encore suivi en temps réel.",
+  "vehicleSeeLine": "Voir la ligne"
 }

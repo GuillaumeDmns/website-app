@@ -1,0 +1,86 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
+import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/l10n/l10n.dart';
+
+import '../support/samples.dart';
+import '../support/standard_backend.dart';
+import '../support/test_app.dart';
+
+/// A train of a station's board opened: where it is, the stations it served with their real times, its next ones
+void main() {
+  Finder inSheet(Finder finder) => find.descendant(of: find.byType(BottomSheet), matching: finder);
+
+  Future<void> openTheTrain(WidgetTester tester) async {
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.byType(TrainDepartureRow));
+  }
+
+  testWidgets('a train of the board shows the stations it served, as measured, then its next ones', (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+    backend.get('/api/v2/lines/C01742/run', VehicleRun(
+      id: 'SNCF:VehicleJourney::154101',
+      name: 'UPAC',
+      trainNumber: '154101',
+      destination: 'Fontenay-sous-Bois',
+      past: [
+        // Left La Défense 2 min late, as measured
+        PastCall(stopId: 'IDFM:70010', stopName: 'La Défense', departure: at(-9), aimedDeparture: at(-11), measured: true,
+            delaySeconds: 120, platform: '1'),
+        // Gone by Auber as expected, not measured
+        PastCall(stopId: 'IDFM:70011', stopName: 'Auber', arrival: at(-2), departure: at(-1), aimedDeparture: at(-3), delaySeconds: 120),
+      ],
+      next: [
+        VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: at(5), delaySeconds: 120, platform: 'A'),
+        VehicleCall(stopId: gareDeLyon.id, stopName: 'Gare de Lyon', expectedAt: at(8), delaySeconds: 120),
+        VehicleCall(stopId: nation.id, stopName: 'Nation', expectedAt: at(11), delaySeconds: 120),
+      ],
+    ).toJson());
+    await pumpApp(tester, backend);
+
+    await openTheTrain(tester);
+
+    // That very train: by its number at this stop
+    final request = backend.requestsTo('/api/v2/lines/C01742/run').single;
+    expect(request.queryParameters['trainNumber'], '154101');
+    expect(request.queryParameters['stop'], chatelet.id);
+    expect(inSheet(find.text(currentL10n.towards('Fontenay-sous-Bois'))), findsOneWidget);
+    expect(inSheet(find.text('RER A · UPAC')), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.goMinutesLate(2))), findsOneWidget);
+    expect(inSheet(find.text('Nation')), findsOneWidget);
+    // Its stations served folded, unfolded on a tap: when it left them, the planned times struck through
+    final served = '${currentL10n.vehicleServedStations(2)} · ${currentL10n.vehicleActualTimes}';
+    expect(inSheet(find.text(served)), findsOneWidget);
+    expect(inSheet(find.text('La Défense')), findsNothing);
+    await tapOn(tester, inSheet(find.text(served)));
+    expect(inSheet(find.text('La Défense')), findsOneWidget);
+    expect(inSheet(find.text('Auber')), findsOneWidget);
+    expect(inSheet(find.text(formatClock(at(-9)))), findsOneWidget);
+    expect(inSheet(find.text(formatClock(at(-11)))), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.platform('1'))), findsOneWidget);
+    // In time order, before its next stops
+    expect(tester.getCenter(inSheet(find.text('La Défense'))).dy, lessThan(tester.getCenter(inSheet(find.text('Auber'))).dy));
+    expect(tester.getCenter(inSheet(find.text('Auber'))).dy, lessThan(tester.getCenter(inSheet(find.text('Nation'))).dy));
+
+    // Its line, which the row no longer opens
+    await tapOn(tester, find.byTooltip(currentL10n.vehicleSeeLine));
+    expect(find.byType(BottomSheet), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('a train the real time does not have yet says so', (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/lines/C01742/run', {'message': 'Vehicle journey not found'}, status: 404);
+    await pumpApp(tester, backend);
+
+    await openTheTrain(tester);
+
+    expect(inSheet(find.text(currentL10n.vehicleRunNotFound)), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.towards('Fontenay-sous-Bois'))), findsOneWidget);
+    await closeApp(tester);
+  });
+}

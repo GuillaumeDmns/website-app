@@ -13,7 +13,8 @@ import '../../l10n/l10n.dart';
 import 'line_vehicles.dart';
 import '../../app/theme.dart';
 
-/// Mission of a vehicle: its next stops with their times, kept up to date while open
+/// Mission of a vehicle: the stops it served with their real times (folded), its next stops with their times, kept up
+/// to date while open
 /// [onFollow]: "Suivre", the map keeping the vehicle in view
 Future<void> showVehicleSheet(BuildContext context, {required LineSummary line, required Vehicle vehicle, VoidCallback? onFollow}) {
   final router = GoRouter.of(context);
@@ -24,7 +25,45 @@ Future<void> showVehicleSheet(BuildContext context, {required LineSummary line, 
     isScrollControlled: true,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 560),
-    builder: (context) => _VehicleSheet(line: line, vehicle: vehicle, router: router, onFollow: onFollow),
+    builder: (context) => _VehicleSheet(
+      line: line,
+      vehicle: vehicle,
+      query: (lineId: line.id, vehicle: vehicle.id, stop: null, trainNumber: null, aimed: null),
+      router: router,
+      onFollow: onFollow,
+    ),
+  );
+}
+
+/// The train of a departure of [stopId]'s board, found by its number, else by its planned time there: where it is,
+/// the stations it served with their real times, its next ones; "Voir la ligne" since the row no longer opens it
+Future<void> showDepartureVehicleSheet(
+  BuildContext context, {
+  required LineSummary line,
+  required String stopId,
+  required Departure departure,
+  String? destination,
+}) {
+  final router = GoRouter.of(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (context) => _VehicleSheet(
+      line: line,
+      query: (
+        lineId: line.id,
+        vehicle: null,
+        stop: stopId,
+        trainNumber: departure.trainNumber,
+        aimed: departure.aimedTime ?? departure.time,
+      ),
+      router: router,
+      destination: destination,
+      showLine: true,
+    ),
   );
 }
 
@@ -101,11 +140,30 @@ Vehicle? sameVehicle(Vehicle vehicle, List<Vehicle> vehicles) {
 }
 
 class _VehicleSheet extends ConsumerStatefulWidget {
-  const _VehicleSheet({required this.line, required this.vehicle, required this.router, this.onFollow});
+  const _VehicleSheet({
+    required this.line,
+    required this.query,
+    required this.router,
+    this.vehicle,
+    this.destination,
+    this.showLine = false,
+    this.onFollow,
+  });
 
   final LineSummary line;
-  final Vehicle vehicle;
+
+  /// The vehicle tapped on the line, null when opened from a departure (the journey found gives it)
+  final Vehicle? vehicle;
+
+  /// Its journey, for the stops it served
+  final RunQuery query;
   final GoRouter router;
+
+  /// The departure's destination, until its journey is found
+  final String? destination;
+
+  /// "Voir la ligne" by the close button
+  final bool showLine;
   final VoidCallback? onFollow;
 
   @override
@@ -113,36 +171,60 @@ class _VehicleSheet extends ConsumerStatefulWidget {
 }
 
 class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
-  late Vehicle _vehicle = widget.vehicle;
+  /// As in the line's latest vehicles, once found there
+  Vehicle? _latest;
+
+  /// The stops it served are shown
+  bool _pastShown = false;
 
   @override
   Widget build(BuildContext context) {
+    final runAsync = ref.watch(vehicleRunProvider(widget.query));
+    final run = runAsync.value;
     ref.listen(lineVehiclesProvider(widget.line.id), (_, next) {
-      final found = next.value == null ? null : sameVehicle(_vehicle, next.value!.vehicles);
+      final known = _latest ?? widget.vehicle ?? run?.vehicle;
+      final found = known == null || next.value == null ? null : sameVehicle(known, next.value!.vehicles);
       if (found != null) {
-        setState(() => _vehicle = found);
+        setState(() => _latest = found);
       }
     });
+    final vehicle = _latest ?? widget.vehicle ?? run?.vehicle;
     final now = ref.watch(nowProvider).value ?? DateTime.now();
     final theme = Theme.of(context);
+    final mode = widget.line.mode;
     final color = parseHexColor(widget.line.color, theme.colorScheme.primary);
-    // The stops it hasn't left yet
-    final calls = [
-      for (final (index, call) in _vehicle.calls.indexed)
-        if (leavesAt(_vehicle, index, widget.line.mode).isAfter(now)) call,
-    ];
+    // The stops it hasn't left yet: its own calls when placed on the line, else its journey's
+    final calls = vehicle != null
+        ? [
+            for (final (index, call) in vehicle.calls.indexed)
+              if (leavesAt(vehicle, index, mode).isAfter(now)) call,
+          ]
+        : [
+            for (final call in run?.next ?? const <VehicleCall>[])
+              if ((call.departureAt ?? call.expectedAt.add(standingTime(mode))).isAfter(now)) call,
+          ];
+    final past = run?.past ?? const <PastCall>[];
+    final shownPast = _pastShown ? past : const <PastCall>[];
     // A stop's time moved by the real time: room for the planned one, struck through, on every row
-    final retimed = calls.any((call) => RetimedClock.moved(call.expectedAt, _CallRow.plannedOf(call)) != 0);
-    final subtitle = [
-      widget.line.label,
-      if (_vehicle.name != null) _vehicle.name!,
-    ].join(' · ');
+    final retimed = calls.any((call) => RetimedClock.moved(call.expectedAt, _CallRow.plannedOf(call)) != 0) ||
+        shownPast.any((call) => call.time != null && RetimedClock.moved(call.time!, _PastRow.plannedOf(call)) != 0);
+    final name = vehicle?.name ?? run?.name;
+    final subtitle = [widget.line.label, ?name].join(' · ');
+    final delay = vehicle?.delaySeconds ?? calls.firstOrNull?.delaySeconds;
     // On a line of its own, the subtitle having no room left on a phone: a short train, when it left its last stop as
     // measured
     final details = [
-      if (_vehicle.trainLength == TrainLength.short) context.l10n.shortTrain,
-      if (_vehicle.leftAt case final leftAt?) context.l10n.vehicleLeftAt(formatClock(leftAt)),
+      if ((vehicle?.trainLength ?? run?.trainLength) == TrainLength.short) context.l10n.shortTrain,
+      if (vehicle?.leftAt case final leftAt?) context.l10n.vehicleLeftAt(formatClock(leftAt)),
     ].join(' · ');
+    // Opened from a departure: its journey looked for, or not found
+    final searching = vehicle == null && run == null && runAsync.isLoading;
+    final notFound = vehicle == null && run == null && !runAsync.isLoading;
+
+    void openStop(String stopId) {
+      Navigator.pop(context);
+      widget.router.push(Routes.stop(stopId));
+    }
 
     return SafeArea(
       child: ConstrainedBox(
@@ -162,7 +244,7 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          context.l10n.towards(_vehicle.destination ?? '?'),
+                          context.l10n.towards(vehicle?.destination ?? run?.destination ?? widget.destination ?? '?'),
                           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         Row(
@@ -170,9 +252,9 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                             Flexible(
                               child: Text(subtitle, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis),
                             ),
-                            if (_DelayLabel.shown(_vehicle.delaySeconds)) ...[
+                            if (_DelayLabel.shown(delay)) ...[
                               const SizedBox(width: 8),
-                              Flexible(child: _DelayLabel(_vehicle.delaySeconds!)),
+                              Flexible(child: _DelayLabel(delay!)),
                             ],
                           ],
                         ),
@@ -186,6 +268,15 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                       ],
                     ),
                   ),
+                  if (widget.showLine)
+                    IconButton(
+                      tooltip: context.l10n.vehicleSeeLine,
+                      icon: const Icon(Icons.route),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        widget.router.push(Routes.line(widget.line.id));
+                      },
+                    ),
                   IconButton(
                     tooltip: context.l10n.close,
                     icon: const Icon(Icons.close),
@@ -194,7 +285,7 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                 ],
               ),
             ),
-            if (_vehicle.stale)
+            if (vehicle?.stale ?? false)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(context.l10n.vehicleStale, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
@@ -212,30 +303,56 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                 ),
               ),
             const Divider(height: 1),
-            if (calls.isEmpty)
+            if (searching)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (notFound)
               Padding(
                 padding: const EdgeInsets.all(20),
-                child: Text(context.l10n.nextStopsUnavailable, style: theme.textTheme.bodyMedium),
+                child: Text(context.l10n.vehicleRunNotFound, style: theme.textTheme.bodyMedium),
               )
             else
               Flexible(
-                child: ListView.builder(
+                child: ListView(
                   shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: calls.length,
-                  itemBuilder: (context, i) => _CallRow(
-                    call: calls[i],
-                    retimed: retimed,
-                    now: now,
-                    mode: widget.line.mode,
-                    color: color,
-                    isFirst: i == 0,
-                    isLast: i == calls.length - 1,
-                    onTap: () {
-                      Navigator.pop(context);
-                      widget.router.push(Routes.stop(calls[i].stopId));
-                    },
-                  ),
+                  children: [
+                    if (past.isNotEmpty)
+                      _PastToggle(
+                        count: past.length,
+                        rail: mode.isRail,
+                        actual: past.any((call) => call.measured),
+                        shown: _pastShown,
+                        onTap: () => setState(() => _pastShown = !_pastShown),
+                      ),
+                    for (final (i, call) in shownPast.indexed)
+                      _PastRow(
+                        call: call,
+                        retimed: retimed,
+                        color: color,
+                        isFirst: i == 0,
+                        onTap: () => openStop(call.stopId),
+                      ),
+                    if (calls.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(context.l10n.nextStopsUnavailable, style: theme.textTheme.bodyMedium),
+                      ),
+                    for (final (i, call) in calls.indexed)
+                      _CallRow(
+                        call: call,
+                        retimed: retimed,
+                        now: now,
+                        mode: mode,
+                        color: color,
+                        isFirst: i == 0,
+                        isLast: i == calls.length - 1,
+                        joined: i == 0 && shownPast.isNotEmpty,
+                        onTap: () => openStop(call.stopId),
+                      ),
+                  ],
                 ),
               ),
             Padding(
@@ -245,6 +362,143 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "5 gares desservies · heures réelles", unfolding them
+class _PastToggle extends StatelessWidget {
+  const _PastToggle({required this.count, required this.rail, required this.actual, required this.shown, required this.onTap});
+
+  final int count;
+
+  /// Stations rather than stops
+  final bool rail;
+
+  /// Some of their times were measured
+  final bool actual;
+  final bool shown;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final label = [
+      rail ? context.l10n.vehicleServedStations(count) : context.l10n.vehicleServedStops(count),
+      if (actual) context.l10n.vehicleActualTimes,
+    ].join(' · ');
+    return Semantics(
+      button: true,
+      expanded: shown,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(40)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
+            child: Row(
+              children: [
+                Icon(shown ? Icons.expand_less : Icons.expand_more, size: 20, color: context.colors.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A stop it served: when it was there (measured, else expected, muted), its planned time struck through when moved
+class _PastRow extends StatelessWidget {
+  const _PastRow({required this.call, required this.retimed, required this.color, required this.isFirst, required this.onTap});
+
+  /// When it was planned there, matching [PastCall.time]
+  static DateTime? plannedOf(PastCall call) => call.departure != null ? call.aimedDeparture : call.aimedArrival;
+
+  final PastCall call;
+  final bool retimed;
+  final Color color;
+  final bool isFirst;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final time = call.time;
+    final muted = context.colors.muted;
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: MediaQuery.textScalerOf(context).scale(_CallRow._height),
+        child: Row(
+          children: [
+            SizedBox(
+              width: retimed ? 112 : 72,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 20),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: time == null
+                        ? const SizedBox.shrink()
+                        : RetimedClock(
+                            time: time,
+                            planned: plannedOf(call),
+                            // Measured: as sure as a time gets; else only expected
+                            style: call.measured
+                                ? const TextStyle(fontWeight: FontWeight.w600)
+                                : TextStyle(color: muted, fontStyle: FontStyle.italic),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 28,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Column(
+                    children: [
+                      Expanded(child: Container(width: 4, color: isFirst ? Colors.transparent : color)),
+                      Expanded(child: Container(width: 4, color: color)),
+                    ],
+                  ),
+                  // Filled: passed
+                  Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                call.stopName ?? call.stopId,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: muted),
+              ),
+            ),
+            if (call.platform != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Text(context.l10n.platform(call.platform!), style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+              )
+            else
+              const SizedBox(width: 16),
           ],
         ),
       ),
@@ -263,6 +517,7 @@ class _CallRow extends StatelessWidget {
     required this.isFirst,
     required this.isLast,
     required this.onTap,
+    this.joined = false,
   });
 
   static const _height = 48.0;
@@ -282,6 +537,9 @@ class _CallRow extends StatelessWidget {
   final Color color;
   final bool isFirst;
   final bool isLast;
+
+  /// The stops it served are shown above: the line comes from them
+  final bool joined;
   final VoidCallback onTap;
 
   @override
@@ -336,7 +594,7 @@ class _CallRow extends StatelessWidget {
                 children: [
                   Column(
                     children: [
-                      Expanded(child: Container(width: 4, color: isFirst ? Colors.transparent : color)),
+                      Expanded(child: Container(width: 4, color: isFirst && !joined ? Colors.transparent : color)),
                       Expanded(child: Container(width: 4, color: isLast ? Colors.transparent : color)),
                     ],
                   ),
