@@ -316,10 +316,24 @@ class FollowHeading {
 }
 
 /// What a screen shows on the map, and where the camera should go.
+/// A line of the network drawn under everything else (the home map's metro, trains, trams, buses close up): one
+/// layer for all of them, each in its color, thinner further out
+class NetworkLine {
+  const NetworkLine({required this.id, required this.color, required this.lines, this.weight = 1});
+
+  final String id;
+  final Color color;
+  final List<List<LatLng>> lines;
+
+  /// How thick next to the others (a bus thinner than a train)
+  final double weight;
+}
+
 class MapOverlay {
   const MapOverlay({
     this.pins = const [],
     this.paths = const [],
+    this.network = const [],
     this.fit = const [],
     this.follow,
   });
@@ -329,13 +343,16 @@ class MapOverlay {
   final List<MapPin> pins;
   final List<MapPath> paths;
 
+  /// Under the paths: the lines of the network, the first at the bottom
+  final List<NetworkLine> network;
+
   /// Points to frame when the overlay is shown; empty to leave the camera where it is
   final List<LatLng> fit;
 
   /// Instead of framing [fit], the camera follows the user (until they move the map themselves)
   final MapFollow? follow;
 
-  MapOverlay withFollow(MapFollow? follow) => MapOverlay(pins: pins, paths: paths, fit: fit, follow: follow);
+  MapOverlay withFollow(MapFollow? follow) => MapOverlay(pins: pins, paths: paths, network: network, fit: fit, follow: follow);
 }
 
 /// A position of the user and how sure it is: the accuracy (m) of the fix it comes from, null when unknown

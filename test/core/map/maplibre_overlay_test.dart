@@ -103,9 +103,13 @@ void main() {
   });
 
   test(
-      "the overlay's layers from the bottom: the circle, the close-up pins, the stops' dots, the Vélib "
+      "the overlay's layers from the bottom: the network, the circle, the close-up pins, the stops' dots, the Vélib "
       "stations, the pins, the turned pins (a line's vehicles, over its stops), the stops' lines, the heading, the dot", () {
-    final layers = overlayStyleLayers();
+    // The network's lines at the bottom, under the paths (added over it, under the accuracy's circle)
+    final all = overlayStyleLayers();
+    expect(all.first.id, MapLibreOverlay.networkLayer);
+    expect((all.first.toJson()['paint']! as Map)['line-color'], ['get', 'color']);
+    final layers = all.skip(1).toList();
     Map<String, Object?> layout(StyleLayer layer) => layer.toJson()['layout']! as Map<String, Object?>;
     expect([for (final layer in layers) layer.id], [
       MapLibreOverlay.accuracyLayer,
@@ -148,5 +152,28 @@ void main() {
     // The heading lies on the map; the circle too
     expect(layout(layers[7]), containsPair('icon-pitch-alignment', 'map'));
     expect(layers[0].toJson()['paint'], containsPair('circle-pitch-alignment', 'map'));
+  });
+
+  test('the network as one feature a line, its color and weight', () {
+    final data = jsonDecode(networkGeoJson([
+      const NetworkLine(id: 'C01371', color: Color(0xFFFFCD00), lines: [
+        [LatLng(48.85, 2.34), LatLng(48.86, 2.35)],
+        [LatLng(48.86, 2.35), LatLng(48.87, 2.36)],
+      ]),
+      const NetworkLine(id: 'empty', color: Color(0xFF000000), lines: []),
+      const NetworkLine(id: 'C02000', color: Color(0xFF82C8E6), weight: 0.6, lines: [
+        [LatLng(48.85, 2.34), LatLng(48.85, 2.36)],
+      ]),
+    ])) as Map<String, Object?>;
+    final features = [for (final feature in data['features']! as List) feature as Map];
+
+    expect(features, hasLength(2));
+    expect((features[0]['geometry'] as Map)['type'], 'MultiLineString');
+    expect((features[0]['geometry'] as Map)['coordinates'], [
+      [[2.34, 48.85], [2.35, 48.86]],
+      [[2.35, 48.86], [2.36, 48.87]],
+    ]);
+    expect(features[0]['properties'], {'id': 'C01371', 'color': 'rgba(255, 205, 0, 1.000)', 'weight': 1});
+    expect((features[1]['properties'] as Map)['weight'], 0.6);
   });
 }

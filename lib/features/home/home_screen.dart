@@ -26,6 +26,7 @@ import '../home_widget/home_widget_sync.dart';
 import '../remote_config/remote_config_widgets.dart';
 import '../traffic/traffic_screen.dart';
 import '../traffic/traffic_providers.dart';
+import 'line_paths.dart';
 import 'map_stops.dart';
 import 'nearby_departures.dart';
 
@@ -58,8 +59,9 @@ class HomeScreen extends ConsumerWidget {
 
     return MapOverlayScope(
       // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
-      // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top.
-      overlay: MapOverlay(paths: [
+      // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top. Under them the
+      // lines of the kinds shown: metro, trains and trams at every zoom, buses close up.
+      overlay: MapOverlay(network: homeNetwork(ref, hidden), paths: [
         if (searched != null)
           MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
       ], pins: [

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:maplibre/maplibre.dart';
@@ -14,13 +15,13 @@ import 'map_pins.dart';
 /// once it has moved, a frame or more behind (they trailed it as it panned). Pins and the dot keep their looks: each
 /// look is drawn once from its widget into an image the map draws (`MapPin.image`).
 ///
-/// From the bottom: the paths, the circle of accuracy, the pins shown close up only (a station's ways in and out), the
+/// From the bottom: the network's lines, the paths, the circle of accuracy, the pins shown close up only (a station's ways in and out), the
 /// pins turned with the map (a vehicle's pointer), the stops' dots from afar, the upright pins, the stops' markers with
 /// their lines, the user's heading lying on the map, the user dot.
 class MapLibreOverlay {
   MapLibreOverlay(this._style, {required this.theme, required this.pixelRatio}) {
     _run(() async {
-      for (final source in [accuracySource, pinsSource, userSource]) {
+      for (final source in [networkSource, accuracySource, pinsSource, userSource]) {
         await _style.sources.add(GeoJsonSource.data(id: source, data: const GeoJsonData.text(_empty)));
       }
       for (final layer in overlayStyleLayers()) {
@@ -29,10 +30,12 @@ class MapLibreOverlay {
     });
   }
 
+  static const networkSource = 'overlay-network';
   static const accuracySource = 'overlay-accuracy';
   static const pinsSource = 'overlay-pins';
   static const userSource = 'overlay-user';
 
+  static const networkLayer = 'overlay-network';
   static const accuracyLayer = 'overlay-accuracy';
   static const closeUpPinsLayer = 'overlay-pins-close-up';
   static const turnedPinsLayer = 'overlay-pins-turned';
@@ -109,6 +112,20 @@ class MapLibreOverlay {
         }
       }
     });
+  }
+
+  // Network
+
+  var _network = const <NetworkLine>[];
+
+  /// Shows the network's [lines], sent again only when they change (the same lines kept from one overlay to the next)
+  void showNetwork(List<NetworkLine> lines) {
+    if (listEquals(lines, _network)) {
+      return;
+    }
+    _network = lines;
+    final data = networkGeoJson(lines);
+    _run(() => _style.sources.updateGeoJsonData(networkSource, GeoJsonData.text(data)));
   }
 
   // Images
@@ -416,6 +433,18 @@ List<StyleLayer> overlayStyleLayers() {
         maxZoom: zoom.max,
       );
   return [
+    // The network's lines, each in its color, thinner further out ([networkLineWidth])
+    StyleLayer.fromJson({
+      'id': MapLibreOverlay.networkLayer,
+      'type': 'line',
+      'source': MapLibreOverlay.networkSource,
+      'layout': const {'line-cap': 'round', 'line-join': 'round'},
+      'paint': {
+        'line-color': ['get', 'color'],
+        'line-width': networkLineWidth,
+        'line-opacity': networkLineOpacity,
+      },
+    }),
     StyleLayer.fromJson({
       'id': MapLibreOverlay.accuracyLayer,
       'type': 'circle',
@@ -464,6 +493,37 @@ List<StyleLayer> overlayStyleLayers() {
 /// How big the pins turned with the map (a line's vehicles) are drawn as the map zooms: half their size from a town on
 /// the screen ([zoom] 10), their own from a neighbourhood (13.5)
 const turnedPinSize = ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13.5, 1];
+
+/// How thick a network line is drawn as the map zooms, times its weight ([NetworkLine.weight]): a hairline with the
+/// whole region on the screen (MapLibre's zoom 9), a street's width close up (16)
+const networkLineWidth = [
+  'interpolate', ['linear'], ['zoom'],
+  9, ['*', 1, ['get', 'weight']],
+  13, ['*', 2.5, ['get', 'weight']],
+  16, ['*', 4.5, ['get', 'weight']],
+];
+
+/// The network under the page's own paths and pins: a little faded, the map's streets and names through it
+const networkLineOpacity = 0.75;
+
+/// The network's [lines] as GeoJSON: one MultiLineString each, its color and weight
+String networkGeoJson(List<NetworkLine> lines) => jsonEncode({
+      'type': 'FeatureCollection',
+      'features': [
+        for (final line in lines)
+          if (line.lines.isNotEmpty)
+            {
+              'type': 'Feature',
+              'geometry': {
+                'type': 'MultiLineString',
+                'coordinates': [
+                  for (final part in line.lines) [for (final point in part) _coordinates(point)],
+                ],
+              },
+              'properties': {'id': line.id, 'color': styleColor(line.color), 'weight': line.weight},
+            },
+      ],
+    });
 
 /// A color as the map's style reads it, transparency included
 String styleColor(Color color) =>
