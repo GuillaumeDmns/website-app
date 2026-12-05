@@ -267,7 +267,7 @@ slowdown, a stop at a signal, a rough GPS):
 | **Where it should be** | weak | on board, a P fix, at most once a minute: expected position by its real departure and stop times vs the GPS | −min(4, (Δ / (500 m + 10 % of the way))² / 2); a sign only when the user is **ahead** of it (a slowing train is behind its times, never ahead); behind it, at most 4 points in all (`_maxBehindPenalty`: a train held up falls behind minute after minute). Expected from its stops' times, which already have its delay: shifted by how much later than their first one it left (`leftAround`), not than its scheduled time (a late train was expected twice its delay behind) |
 | **Station stopped at** | weak | a station where the candidates' stops differ: still (< 1 m/s and < 1.5 m/s along) 15 s within 200 m of it | −3 for those not stopping there (a signal, maybe) |
 | **Station run through** | strong | crossed never under 5 m/s, fixes ≤ 15 s apart | −8 for those stopping there |
-| **Still at the stop** | strong | the real time says a candidate is at the stop while the user is already beyond the zone | −8 |
+| **Still at the stop** | strong | the real time says a candidate is at the stop while the user is already beyond the zone, 2 min or more after they left, or leaving over 30 s after them by its real time (`_leftBehind`: the API says the vehicle the user is on still at the stop a minute and more after it left; T6 at Mail de la Plaine, 4 December 2026, the tram of 18:26 ruled out as it left with the user) | −8 |
 
 A weak sign counts from 1 point. Candidates at boarding: departures whose stops are known (≥ 2), not cancelled,
 leaving between the last time the user was seen on the platform and the first time seen away, ±3 min (only around

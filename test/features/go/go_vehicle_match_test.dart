@@ -311,7 +311,8 @@ void main() {
     });
 
     test('on board, the real time says another one is still at the stop: not that one', () {
-      final other = train('3', at(90), [chatelet, gareDeLyon, nation]);
+      // Leaving 45 s after the user by its real time: not the one they left on, however soon after it is said there
+      final other = train('3', at(120), [chatelet, gareDeLyon, nation]);
       // The late one aimed at is none of them: the one that left with the user
       final match = VehicleMatch.start(0, step, [onTime, other], departed: at(75), followed: late.departure);
       expect(match.better, onTime);
@@ -321,6 +322,22 @@ void main() {
       expect(match.better, isNull);
       match.follow(other);
       expect(match.better, onTime);
+    });
+
+    test('the one the user left on still said at the stop just after: the real time late, not another one', () {
+      // T6 at Mail de la Plaine, 4 December 2026: the tram of 18:26 taken (the next one aimed at), still "at the
+      // stop" for the minute after it left with the user
+      final taken = ride(at(0)).copyWith(stops: onTime.stops);
+      final next = ride(at(150)).copyWith(stops: onTime.stops);
+      // Assumed leaving then (no fix moving near the stop), the next one only less likely by its time
+      final match = VehicleMatch.start(0, step, [taken, next], departed: at(0), measured: false, followed: next.departure);
+      match.follow(taken);
+      match.seen([taken.copyWith(departure: taken.departure.copyWith(atStop: true)), next], at(40), userGone: true);
+      match.seen([taken.copyWith(departure: taken.departure.copyWith(atStop: true)), next], at(70), userGone: true);
+      expect(match.better, isNull);
+      // Still said there minutes later: then it is not the one
+      match.seen([taken.copyWith(departure: taken.departure.copyWith(atStop: true)), next], at(150), userGone: true);
+      expect(match.better, next);
     });
 
     test('behind where the one followed should be: maybe a slowdown, never another train on its own', () {

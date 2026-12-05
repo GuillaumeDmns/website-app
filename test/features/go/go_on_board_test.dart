@@ -317,6 +317,88 @@ void main() {
   });
 
   _sameMinuteTests();
+  _earlierVehicleTests();
+}
+
+/// The user, quicker than planned, boards a vehicle leaving before the one aimed at (T6 at Mail de la Plaine, 4 December
+/// 2026: the tram of 18:26 taken, the ride card left on the one of 18:30)
+void _earlierVehicleTests() {
+  for (final platformSeconds in [55, 5]) {
+    test('walking quicker than planned, the user boards the vehicle before the one aimed at: the ride follows that one '
+        '(${platformSeconds}s on the platform)', () async {
+      final now = DateTime.now().toUtc();
+      DateTime at(int seconds) => now.add(Duration(seconds: seconds));
+      // A metro without train numbers nor missions, every 4 min; 8 min of walk planned, the one of +9 min aimed at
+      Ride metro(int leaves) => ride(at(leaves), ride: const Duration(minutes: 8));
+      final plan = journey([walk(now, 480), transit(at(540), 480)]);
+      final backend = standardBackend();
+      backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+            metro(300).toJson(),
+            metro(540).toJson(),
+            metro(780).toJson(),
+          ]));
+      final fixes = StreamController<Position>.broadcast();
+      addTearDown(fixes.close);
+      var time = now;
+      final container = testContainer(backend, overrides: [
+        positionFeedProvider.overrideWithValue(PositionFeed(open: (_) => fixes.stream)),
+        liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+        userLocationProvider.overrideWith((ref) => Stream.value(LatLng(address.lat, address.lon))),
+        goClockProvider.overrideWithValue(() => time),
+      ]);
+      container.listen(goControllerProvider, (_, _) {});
+      final controller = container.read(goControllerProvider.notifier);
+      controller.start(plan, const JourneyRequest());
+      await pumpEventQueue();
+      final steps = container.read(goControllerProvider)!.tracker.steps;
+      Position fix(GoStep step, double along, double speed) {
+        final point = step.line.pointAt(along);
+        return Position(
+          latitude: point.latitude,
+          longitude: point.longitude,
+          timestamp: time,
+          accuracy: 6,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: speed,
+          speedAccuracy: 0.5,
+        );
+      }
+
+      Future<void> send(int second, GoStep step, double along, double speed) async {
+        time = at(second);
+        fixes.add(fix(step, along, speed));
+        await pumpEventQueue();
+      }
+
+      // The walk in 4 min, then on the platform until the metro of +5 min leaves with the user
+      final walkLength = steps[0].line.length;
+      final walked = 300 - platformSeconds;
+      for (var second = 0; second <= walked; second += 5) {
+        await send(second, steps[0], walkLength * second / walked, walkLength / walked);
+      }
+      for (var second = walked + 5; second < 300; second += 5) {
+        await send(second, steps[1], 10, 0);
+      }
+      for (var second = 300; second <= 420; second += 5) {
+        await send(second, steps[1], 10 + (second - 300) * 10.0, 10);
+      }
+      for (var k = 0; k < 5; k++) {
+        await pumpEventQueue();
+      }
+
+      final state = container.read(goControllerProvider)!;
+      expect(state.progress.phase, GoPhase.onBoard);
+      expect(state.progress.departedAt!.difference(at(300)).inSeconds.abs(), lessThanOrEqualTo(10));
+      // The ride's times are that metro's: arriving at +13 min, not +17
+      expect(state.journey.rides.single.departure, at(300));
+      expect(state.tracker.steps[1].section.arrival, at(780));
+
+      controller.stop();
+    });
+  }
 }
 
 /// No notification nor screen kept on in the tests

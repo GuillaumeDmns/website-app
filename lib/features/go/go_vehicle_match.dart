@@ -68,6 +68,13 @@ class VehicleMatch {
   /// The user seen leaving: a departure this far off that time is another one
   static const _measuredOff = Duration(seconds: 90);
 
+  /// The real time still says a vehicle is at the stop this long after it left (`VehicleAtStop`, then the backend's
+  /// cache): said so within it, the vehicle the user is on may be the one…
+  static const _atStopLag = Duration(minutes: 2);
+
+  /// …unless its real time also has it leaving this much after the user did
+  static const _atStopLater = Duration(seconds: 30);
+
   /// Where it should be against where it is, at most once a minute: off by about [_spread] (plus 10 % of the way) is
   /// nothing much, three times that much
   static const _positionEvery = Duration(minutes: 1);
@@ -222,12 +229,20 @@ class VehicleMatch {
       }
       if (ride.departure.atStop == true) {
         candidate.atStopAt = at;
-        if (userGone && !candidate.leftBehind) {
+        if (userGone && !candidate.leftBehind && _leftBehind(ride.departure, at)) {
           candidate.leftBehind = true;
           candidate.against(_ruledOut, strong: true);
         }
       }
     }
+  }
+
+  /// [departure], said at the stop at [at] while the user is down the line, is not theirs: said so long after they left,
+  /// or leaving after them by its real time. Just after, the vehicle the user is on is still said there (T6 at Mail de
+  /// la Plaine, 4 December 2026: the tram of 18:26 ruled out as it left with the user, the one of 18:30 followed).
+  bool _leftBehind(Departure departure, DateTime at) {
+    final left = _departedAt;
+    return left == null || !at.isBefore(left.add(_atStopLag)) || departure.time.isAfter(left.add(_atStopLater));
   }
 
   /// A precise fix at [at] puts the user still on the platform, or in the vehicle standing there: not on any departure
