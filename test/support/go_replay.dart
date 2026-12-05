@@ -48,12 +48,16 @@ Future<List<GoReplayed>> replayGoTrace(Map<String, Object?> session,
   // The departures last measured leaving a stop, for each line
   final departed = <String, List<Object?>>{};
 
+  // The walk the backend gives "Recalculer" on foot, as traced
+  Object? walkAgain;
+
   final backend = standardBackend();
   backend.on('GET', '/api/v2/lines/*/rides', (request) {
     final segments = request.uri.pathSegments;
     final line = segments[segments.indexOf('lines') + 1];
     return FakeResponse(rides[line] ?? const []);
   });
+  backend.on('GET', '/api/v2/journeys/walk', (_) => walkAgain == null ? FakeResponse.problem(404) : FakeResponse(walkAgain));
   backend.on('GET', '/api/v2/lines/*/departed', (request) {
     final segments = request.uri.pathSegments;
     final line = segments[segments.indexOf('lines') + 1];
@@ -98,6 +102,14 @@ Future<List<GoReplayed>> replayGoTrace(Map<String, Object?> session,
           (controller) => controller.choose(event['step'] as int, Ride.fromJson((event['ride'] as Map).cast<String, dynamic>()),
               byUser: true),
         ),
+    // "Recalculer" on foot, the walk the backend gave then
+    for (final event in events)
+      if (event['kind'] == 'walk')
+        MapEntry<DateTime, Future<void> Function(GoController)>(DateTime.parse(event['t'] as String), (controller) {
+          final walk = JourneySection.fromJson((event['walk'] as Map).cast<String, dynamic>());
+          walkAgain = JourneyOption(departure: walk.departure, arrival: walk.arrival, duration: walk.duration, sections: [walk]).toJson();
+          return controller.recalculate();
+        }),
   ]..sort((a, b) => a.key.compareTo(b.key));
   Future<void> tapsUntil(DateTime next) async {
     while (waiting.isNotEmpty && !waiting.first.key.isAfter(next)) {

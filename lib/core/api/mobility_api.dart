@@ -118,6 +118,19 @@ class MobilityApi {
         if (bikeShare) 'bikeShare': true,
       });
 
+  /// The walking path alone from [from] to [to] (`lat,lon` or a stop area id), leaving now, as a journey of one walk:
+  /// GO's walk again for a user off it; null when there is none
+  Future<JourneyOption?> walk({required String from, required String to, String walkingSpeed = 'NORMAL'}) async {
+    try {
+      return await _get('/api/v2/journeys/walk', JourneyOption.fromJson, {'from': from, 'to': to, 'walkingSpeed': walkingSpeed});
+    } on ApiException catch (e) {
+      if (e.isNotFound) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
   /// Scheduled departures of [lineId] from [stopAreaId] over the service day [date] (today when null)
   Future<Timetable> timetable(String stopAreaId, String lineId, {DateTime? date}) =>
       _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}/timetable', Timetable.fromJson, {

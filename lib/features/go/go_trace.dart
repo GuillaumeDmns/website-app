@@ -77,6 +77,10 @@ class GoTrace {
   void choose(int step, Ride ride, DateTime at, {required bool byUser}) =>
       _add(at, 'choose', {'step': step, 'byUser': byUser, 'ride': _json(ride)});
 
+  /// "Recalculer" on foot: the move [step] walked again along [walk] from where the user was ([GoController.recalculate],
+  /// played again by `replayGoTrace`)
+  void walk(int step, JourneySection walk, DateTime at) => _add(at, 'walk', {'step': step, 'walk': _json(walk)});
+
   /// The session in progress, to say later what happened in it ([taken])
   String? get sessionId => _id;
 

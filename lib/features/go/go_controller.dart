@@ -340,15 +340,20 @@ class GoController extends Notifier<GoState?> {
   /// retiming asks for them
   Future<JourneyOption> _retimedWith(GoState current, int step, Ride ride) async {
     final sectionIndex = current.tracker.steps[step].sectionIndex;
+    return (await _retimed(current.journey, from: sectionIndex, choices: {sectionIndex: ride})).journey;
+  }
+
+  /// [journey] retimed from its section [from] on ([retimeJourney]), the departures of its rides fetched as the
+  /// retiming asks for them, but those of [choices], given
+  Future<RetimedJourney> _retimed(JourneyOption journey, {required int from, Map<int, Ride> choices = const {}}) async {
     final api = ref.read(mobilityApiProvider);
     final now = _now();
     final known = <RideKey, List<Ride>>{};
-    var retimed = retimeJourney(current.journey, lookup: (key) => known[key], now: now, choices: {sectionIndex: ride}, from: sectionIndex);
+    var retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from);
     for (var round = 0; round < 6; round++) {
-      // The departures of the rides after it only: the one taken is given
       final missing = [
         for (final MapEntry(key: index, value: plan) in retimed.rides.entries)
-          if (index != sectionIndex && !known.containsKey(plan.key)) plan.key,
+          if (!choices.containsKey(index) && !known.containsKey(plan.key)) plan.key,
       ];
       if (missing.isEmpty) {
         break;
@@ -360,9 +365,9 @@ class GoController extends Notifier<GoState?> {
           known[key] = const [];
         }
       }
-      retimed = retimeJourney(current.journey, lookup: (key) => known[key], now: now, choices: {sectionIndex: ride}, from: sectionIndex);
+      retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from);
     }
-    return retimed.journey;
+    return retimed;
   }
 
   /// The vehicle the user is on, among the departures seen at the stop ([VehicleMatch]), from waiting for it to the
@@ -502,8 +507,11 @@ class GoController extends Notifier<GoState?> {
     }
   }
 
-  /// New journey from the current position to the same destination with the same options; the first option is
-  /// followed. Only when the user asks for it: GO never replaces the journey followed on its own.
+  /// "Recalculer", only when the user asks for it: GO never replaces the journey followed on its own. On foot (a walk
+  /// or a transfer in progress), the walk again from where the user is to where it went, the rest of the journey kept:
+  /// the rides after it on the departures then caught, a later one when the new walk is longer ([_walkAgain]).
+  /// Otherwise, or without a walking path, a new journey from the current position to the same destination with the
+  /// same options, its first option followed.
   Future<void> recalculate() async {
     final current = state;
     if (current == null || current.recalculating) {
@@ -518,6 +526,9 @@ class GoController extends Notifier<GoState?> {
 
     state = current.copyWith(recalculating: true, error: () => null);
     try {
+      if (await _walkAgain(current, position)) {
+        return;
+      }
       final request = current.request;
       final plan = await ref.read(mobilityApiProvider).journeys(
             from: '${position.latitude},${position.longitude}',
@@ -542,6 +553,79 @@ class GoController extends Notifier<GoState?> {
     } catch (e) {
       state = state?.copyWith(recalculating: false, error: () => currentL10n.goRecalculateFailed('$e'));
     }
+  }
+
+  /// The move in progress walked again from [position] to its end (`/api/v2/journeys/walk`), the rest of [current]'s
+  /// journey kept and retimed from there: the following rides keep their departure while it can be caught, else take
+  /// the first one after the new walk. False when the step in progress is no walk, or no walking path was found.
+  Future<bool> _walkAgain(GoState current, LatLng position) async {
+    final tracker = current.tracker;
+    final stepIndex = current.progress.step;
+    if (stepIndex >= tracker.steps.length) {
+      return false;
+    }
+    final step = tracker.steps[stepIndex];
+    final to = step.section.to;
+    if (to == null || step.section.kind != SectionKind.walk && step.section.kind != SectionKind.transfer) {
+      return false;
+    }
+    final answer = await ref.read(mobilityApiProvider).walk(
+          from: '${position.latitude},${position.longitude}',
+          to: to.stopAreaId ?? '${to.lat},${to.lon}',
+          walkingSpeed: current.request.walkingSpeed.apiName,
+        );
+    final walk = answer?.sections.where((section) => section.kind == SectionKind.walk).firstOrNull;
+    final latest = state;
+    if (walk == null || !ref.mounted || latest == null || latest.tracker != tracker) {
+      return false;
+    }
+    final now = _now();
+    final index = step.sectionIndex;
+    final sections = [...current.journey.sections];
+    // Its kind and end kept (the stop and its name), from where the user is now
+    sections[index] = walk.copyWith(
+      kind: step.section.kind,
+      departure: now,
+      arrival: now.add(Duration(seconds: walk.duration)),
+      from: JourneyPoint(name: currentL10n.myLocation, lat: position.latitude, lon: position.longitude),
+      to: to,
+    );
+    final walked = current.journey.copyWith(sections: sections);
+    final retimed = await _retimed(walked, from: index + 1);
+    final again = state;
+    if (!ref.mounted || again == null || again.tracker != tracker) {
+      return false;
+    }
+    // Without a ride after it, nothing was retimed: the journey ends with the new walk
+    final arrival = retimed.journey.sections.last.arrival;
+    final journey = retimed.journey.copyWith(
+      departure: current.journey.departure,
+      arrival: arrival,
+      duration: arrival.difference(current.journey.departure).inSeconds,
+    );
+    final next = GoTracker(journey);
+    // The departure aimed at for the next ride: the one the new walk catches
+    final nextRide = retimed.rides.entries.where((entry) => entry.key > index).firstOrNull;
+    final nextStep = nextRide == null ? null : next.steps.indexWhere((candidate) => candidate.sectionIndex == nextRide.key);
+    final aimed = nextRide?.value.ride?.departure;
+    if (_chosenByUser case final chosen? when chosen.step == nextStep && (aimed == null || !sameVehicleDeparture(chosen.departure, aimed))) {
+      _chosenByUser = null;
+    }
+    _leftTarget = null;
+    _trace?.walk(stepIndex, sections[index], now);
+    final keptVehicle = again.vehicleStep != nextStep;
+    state = again.copyWith(
+      tracker: next,
+      progress: next.jumpTo(again.progress, stepIndex).copyWith(lastFixAt: again.progress.lastFixAt),
+      vehicle: () => aimed ?? (keptVehicle ? again.vehicle : null),
+      vehicleStep: () => aimed != null ? nextStep : (keptVehicle ? again.vehicleStep : null),
+      recalculating: false,
+      retained: () => null,
+    );
+    _save();
+    _watchDepartures();
+    _update();
+    return true;
   }
 
   // Internals
