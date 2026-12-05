@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/favorites/place_shortcuts.dart';
 import '../core/config.dart';
 import '../core/location/location_providers.dart';
+import '../core/telemetry/telemetry.dart';
 import '../features/home_widget/home_widget_sync.dart';
 import '../features/remote_config/remote_config.dart';
 import '../features/remote_config/remote_config_widgets.dart';
@@ -67,6 +68,7 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
   Widget build(BuildContext context) {
     _lifecycle;
     ref.watch(placeShortcutsSyncProvider);
+    ref.watch(telemetryProvider);
     final locale = ref.watch(localeProvider);
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,

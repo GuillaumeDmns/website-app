@@ -6,6 +6,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/storage/local_store.dart';
+import '../../core/telemetry/telemetry.dart';
 import '../auth/auth_controller.dart';
 import '../journey/journey_request.dart';
 
@@ -125,11 +126,15 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
   /// Home, work or another saved place
   Future<void> savePlace(FavoriteKind kind, JourneyPlace place) {
     assert(kind == FavoriteKind.home || kind == FavoriteKind.work || kind == FavoriteKind.place);
+    Telemetry.current?.feature('favorite');
     return _save(Favorite(id: 0, kind: kind, label: place.name, lat: place.lat, lon: place.lon, stopAreaId: place.stopAreaId));
   }
 
   Future<void> toggleStop(StopAreaSummary stop) async {
     final existing = stopFavorite(stop.id);
+    if (existing == null) {
+      Telemetry.current?.feature('favorite');
+    }
     existing != null
         ? await remove(existing)
         : await _save(Favorite(
@@ -138,6 +143,9 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
 
   Future<void> toggleLine(LineSummary line) async {
     final existing = lineFavorite(line.id);
+    if (existing == null) {
+      Telemetry.current?.feature('favorite');
+    }
     existing != null ? await remove(existing) : await _save(Favorite(id: 0, kind: FavoriteKind.line, line: line));
   }
 

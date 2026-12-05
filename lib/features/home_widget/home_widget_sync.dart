@@ -9,6 +9,7 @@ import 'package:home_widget/home_widget.dart';
 
 import '../../core/api/auth_api.dart';
 import '../../core/api/api_providers.dart';
+import '../../core/api/client_headers.dart';
 import '../../core/api/models.dart';
 import '../../core/api/mobility_api.dart';
 import '../../app/routes.dart';
@@ -192,7 +193,7 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
   try {
     final dio = await widgetBackgroundDio(
       Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl, connectTimeout: const Duration(seconds: 10)))
-        ..options.headers.addAll(AppConfig.clientHeaders),
+        ..interceptors.add(const ClientHeaders()),
       tokens,
     );
     if (traffic) {

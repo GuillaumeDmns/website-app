@@ -16,6 +16,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
+import '../../core/telemetry/telemetry.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_widgets.dart';
 import '../follow/follow_widgets.dart';
@@ -39,7 +40,11 @@ const stopDeparturesLimit = 5;
 
 final stopDeparturesProvider = FutureProvider.autoDispose.family<StopDepartures, String>((ref, stopAreaId) async {
   ref.refreshEvery(const Duration(seconds: 30));
-  return ref.mobilityApi.stopDepartures(stopAreaId, limit: stopDeparturesLimit);
+  final telemetry = ref.read(telemetryProvider);
+  final watch = Stopwatch()..start();
+  final departures = await ref.mobilityApi.stopDepartures(stopAreaId, limit: stopDeparturesLimit);
+  telemetry.timing('departures', watch.elapsed);
+  return departures;
 });
 
 class StopScreen extends ConsumerWidget {

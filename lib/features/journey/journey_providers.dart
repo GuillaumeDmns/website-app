@@ -4,6 +4,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
+import '../../core/telemetry/telemetry.dart';
 import '../../core/utils/refresh.dart';
 import '../../l10n/l10n.dart';
 import 'journey_request.dart';
@@ -24,16 +25,23 @@ final journeyPlanProvider = FutureProvider.autoDispose.family<JourneyPlan, Journ
     return '${position.latitude},${position.longitude}';
   }
 
-  return ref.mobilityApi.journeys(
-        from: await resolve(request.from!),
-        to: await resolve(request.to!),
-        datetime: request.datetime,
-        arriveBy: request.arriveBy,
-        modes: request.modes,
-        wheelchair: request.wheelchair,
-        walkingSpeed: request.walkingSpeed.apiName,
-        bikeShare: request.bikeShare,
-      );
+  final telemetry = ref.read(telemetryProvider);
+  final from = await resolve(request.from!);
+  final to = await resolve(request.to!);
+  // From the request sent, without waiting for the position
+  final watch = Stopwatch()..start();
+  final plan = await ref.mobilityApi.journeys(
+    from: from,
+    to: to,
+    datetime: request.datetime,
+    arriveBy: request.arriveBy,
+    modes: request.modes,
+    wheelchair: request.wheelchair,
+    walkingSpeed: request.walkingSpeed.apiName,
+    bikeShare: request.bikeShare,
+  );
+  telemetry.timing('journey', watch.elapsed);
+  return plan;
 });
 
 /// Next departures of a ride's line from its boarding stop that stop at its alighting stop, with their arrival there,

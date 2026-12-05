@@ -1,17 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
 import '../../app/shell.dart';
+import '../../core/telemetry/statistics.dart';
 import '../../l10n/l10n.dart';
 
 /// Legal notice and privacy policy (`/privacy`: the URL given to Google's consent screen and the Play Store). Open
-/// without the welcome pages.
-class PrivacyScreen extends StatelessWidget {
+/// without the welcome pages. The anonymous statistics are turned off here, under what they are.
+class PrivacyScreen extends ConsumerWidget {
   const PrivacyScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     Widget heading(String text) => Padding(
@@ -49,6 +51,17 @@ class PrivacyScreen extends StatelessWidget {
               paragraph(l10n.privacyGuest),
               paragraph(l10n.privacyAccount),
               paragraph(l10n.privacyLocation),
+              paragraph(l10n.privacyStatistics),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.privacyStatisticsSwitch),
+                  value: ref.watch(sendStatisticsProvider),
+                  onChanged: (on) => ref.read(sendStatisticsProvider.notifier).set(on),
+                ),
+              ),
+              paragraph(l10n.privacyWebVisits),
               paragraph(l10n.privacyNoTracking),
               paragraph(l10n.privacyServices),
               heading(l10n.privacyRightsTitle),
