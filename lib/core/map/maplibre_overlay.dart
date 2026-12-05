@@ -314,6 +314,7 @@ String pinsGeoJson(List<MapPin> pins, {required String Function(MapPin pin) imag
                 'turned': pin.rotation != null,
                 'closeUp': pin.closeUp,
                 'zoom': pin.zoom.name,
+                'opacity': pin.opacity,
               },
             },
       ],
@@ -400,6 +401,10 @@ List<StyleLayer> overlayStyleLayers() {
         'maxzoom': ?maxZoom,
         'filter': filter,
         'layout': layout,
+        // Faded pins ([MapPin.opacity]); the user's dot has none
+        'paint': {
+          'icon-opacity': ['coalesce', ['get', 'opacity'], 1],
+        },
       });
   // The upright pins shown at the zooms of [zoom], close up only or not ([MapPin.closeUp])
   StyleLayer upright(String id, PinZoom zoom, {bool closeUp = false}) => pins(
