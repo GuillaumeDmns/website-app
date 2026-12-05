@@ -55,7 +55,7 @@ void main() {
       const MapPin(point: at, color: Color(0xFF1F2933), rotation: 90, image: 'vehicle-pointer', child: SizedBox()),
       const MapPin(point: at, color: Color(0xFF0A8F4E), image: 'not-drawn-yet', child: SizedBox()),
       const MapPin(point: at, color: Color(0xFF233A7E), closeUp: true, image: 'access-3', child: SizedBox()),
-      const MapPin(point: at, color: Color(0xFF101215), zoom: PinZoom.stopDot, image: 'stop-dot', child: SizedBox()),
+      const MapPin(point: at, color: Color(0xFF101215), zoom: PinZoom.stopDot, image: 'stop-dot', child: SizedBox(), opacity: 0.25),
     ];
     final data = jsonDecode(pinsGeoJson(pins, image: (pin) => pinImageName(pin, Colors.white), ready: (id) => id != 'not-drawn-yet'))
         as Map<String, Object?>;
@@ -73,6 +73,9 @@ void main() {
     // A station's way in or out, for the layer shown close up only
     expect(features[3]['closeUp'], isTrue);
     expect(features[0]['closeUp'], isFalse);
+    // Faded, or shown fully by default
+    expect(features[4]['opacity'], 0.25);
+    expect(features[0]['opacity'], 1);
     // For the layer of the zooms it shows at
     expect(features[0]['zoom'], 'any');
     expect(features[4]['zoom'], 'stopDot');

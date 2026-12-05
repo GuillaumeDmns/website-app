@@ -365,7 +365,7 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
                   width: PinView.boxOf(pin).width,
                   height: PinView.boxOf(pin).height,
                   alignment: pin.above ? Alignment.topCenter : Alignment.center,
-                  child: switch (pin.rotation) {
+                  child: _faded(pin, switch (pin.rotation) {
                     null => PinView(pin: pin, outline: scheme.surface),
                     // Turned from north, with the map: its rotation plus the map's (the layer keeps markers upright)
                     final rotation => Builder(
@@ -374,7 +374,7 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
                           child: PinView(pin: pin, outline: scheme.surface),
                         ),
                       ),
-                  },
+                  }),
                 ),
               if (user != null)
                 Marker(
@@ -412,3 +412,6 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
   }
 }
 
+
+/// [child] faded as [MapPin.opacity] says
+Widget _faded(MapPin pin, Widget child) => pin.opacity < 1 ? Opacity(opacity: pin.opacity, child: child) : child;

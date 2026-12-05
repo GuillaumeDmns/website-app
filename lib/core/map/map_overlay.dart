@@ -27,6 +27,7 @@ class MapPin {
     this.rotation,
     this.closeUp = false,
     this.zoom = PinZoom.any,
+    this.opacity = 1,
   }) : assert(child == null || image != null, 'A pin drawn by a child names its image');
 
   /// Where [closeUp] pins start showing: a few streets on the screen, a station's ways in and out apart
@@ -60,6 +61,9 @@ class MapPin {
 
   /// The zooms it shows at: a stop's dot from afar, its lines closer, a Vélib station close ([PinZoom])
   final PinZoom zoom;
+
+  /// How much of it shows: below 1, faded (a line's stops off the ride of the vehicle followed)
+  final double opacity;
 
   /// Shown at [zoom], MapLibre's (its world 512 px wide at zoom 0; flutter_map's is one more)
   bool shownAt(double zoom) => (!closeUp || zoom >= closeUpZoom) && this.zoom.shows(zoom);

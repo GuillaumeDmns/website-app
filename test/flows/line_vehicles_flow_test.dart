@@ -162,6 +162,33 @@ void main() {
     expect(find.descendant(of: find.byType(VehicleFollowCard), matching: find.text('Gare de Lyon')), findsOneWidget);
     expect(find.descendant(of: find.byType(VehicleFollowCard), matching: find.text(currentL10n.goMinutesLate(2))), findsOneWidget);
     expect(sheetTop(), greaterThan(sheetBefore + 100));
+    // Its ride drawn over the line faded: the part ahead in the line's color, wider, the part run faded
+    List<fm.Polyline> drawn() =>
+        tester.widgetList<fm.PolylineLayer>(find.byType(fm.PolylineLayer)).expand((layer) => layer.polylines).toList();
+    final ahead = drawn().where((polyline) => polyline.strokeWidth == 7).toList();
+    expect(ahead, hasLength(1));
+    expect(ahead.single.color.a, 1);
+    final ran = drawn().where((polyline) => polyline.strokeWidth == 6).toList();
+    expect(ran, hasLength(1));
+    expect(ran.single.color.a, lessThan(1));
+    // They meet where the vehicle is
+    expect(ran.single.points.last, ahead.single.points.first);
+    // Its stops ahead shown fully, the others faded; the other vehicles faded too
+    // (the stops off the screen once the camera is on the vehicle: read from the page's overlay)
+    Iterable<double> stopOpacities() => tester
+        .widget<MapOverlayScope>(find.byType(MapOverlayScope).last)
+        .overlay
+        .pins
+        .where((pin) => pin.child == null)
+        .map((pin) => pin.opacity);
+    expect(stopOpacities(), contains(1.0));
+    expect(stopOpacities().where((opacity) => opacity < 1), isNotEmpty);
+    final others = [
+      for (final pin in tester.widget<MapOverlayScope>(find.byType(MapOverlayScope).last).overlay.pins)
+        if (pin.child case final VehicleCapsule capsule when !capsule.selected) capsule,
+    ];
+    expect(others, isNotEmpty);
+    expect(others.every((capsule) => capsule.faded), isTrue);
     // Its stops in its sheet
     await tapOn(tester, find.text(currentL10n.vehicleAllStops));
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
@@ -172,6 +199,9 @@ void main() {
     expect(selected(), isFalse);
     expect(find.byType(VehicleCallout), findsNothing);
     expect(sheetTop(), moreOrLessEquals(sheetBefore, epsilon: 2));
+    // The line drawn as before
+    expect(drawn().where((polyline) => polyline.strokeWidth == 7), isEmpty);
+    expect(stopOpacities().every((opacity) => opacity == 1), isTrue);
 
     await closeApp(tester);
   });
