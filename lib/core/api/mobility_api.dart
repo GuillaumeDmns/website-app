@@ -27,6 +27,13 @@ class MobilityApi {
       _getList('/api/v2/stops', StopAreaSummary.fromJson,
           {'minLat': minLat, 'minLon': minLon, 'maxLat': maxLat, 'maxLon': maxLon, 'limit': limit});
 
+  /// The paths of every metro, RER, train, tram and cable car line: the network under the map's stops
+  Future<List<LinePaths>> guidedLinePaths() => _getList('/api/v2/line-paths', LinePaths.fromJson);
+
+  /// The paths of the bus lines crossing a box (at most 0.1° a side), cut to it
+  Future<List<LinePaths>> busLinePaths(double minLat, double minLon, double maxLat, double maxLon) =>
+      _getList('/api/v2/line-paths/bus', LinePaths.fromJson, {'minLat': minLat, 'minLon': minLon, 'maxLat': maxLat, 'maxLon': maxLon});
+
   Future<StopAreaDetail> stopArea(String stopAreaId) =>
       _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}', StopAreaDetail.fromJson);
 

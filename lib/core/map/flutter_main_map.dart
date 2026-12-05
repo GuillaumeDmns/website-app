@@ -305,6 +305,15 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
         onSecondaryTap: widget.onLongPress == null ? null : (_, position) => widget.onLongPress!(context, position),
       ),
       children: [
+        // The network's lines under the rest, as MapLibre draws them (about: a fixed width)
+        if (overlay.network.isNotEmpty)
+          PolylineLayer(
+            polylines: [
+              for (final line in overlay.network)
+                for (final part in line.lines)
+                  Polyline(points: part, color: line.color.withValues(alpha: 0.75), strokeWidth: 2.5 * line.weight),
+            ],
+          ),
         PolylineLayer(
           polylines: [
             for (final path in overlay.paths)
