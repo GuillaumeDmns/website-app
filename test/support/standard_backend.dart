@@ -33,6 +33,14 @@ FakeBackend standardBackend() {
 
   backend.on('GET', '/api/v2/nearby/departures', (_) => FakeResponse([chateletDepartures().toJson()]));
   backend.on('GET', '/api/v2/stops', (_) => FakeResponse([chatelet.toJson(), gareDeLyon.toJson()]));
+  // The network under the home map's stops: métro 1 and RER A from Châtelet, bus 38 close up
+  backend.get('/api/v2/line-paths', [
+    const LinePaths(line: metro1, paths: [[[2.347, 48.8584], [2.373, 48.8443], [2.3959, 48.8484]]]).toJson(),
+    const LinePaths(line: rerA, paths: [[[2.347, 48.8584], [2.373, 48.8443]], [[2.373, 48.8443], [2.4334, 48.8474]]]).toJson(),
+  ]);
+  backend.get('/api/v2/line-paths/bus', [
+    const LinePaths(line: bus38, paths: [[[2.347, 48.8584], [2.36, 48.85]]]).toJson(),
+  ]);
   backend.on('GET', '/api/v2/stops/IDFM:70001/departures', (_) => FakeResponse(chateletDepartures().toJson()));
   backend.get('/api/v2/stops/IDFM:70001', const StopAreaDetail(
     id: 'IDFM:70001',
