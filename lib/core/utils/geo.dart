@@ -153,3 +153,21 @@ class MeasuredPolyline {
     return ([...points.sublist(0, index), cut], [cut, ...points.sublist(index)]);
   }
 }
+
+/// A circle of [meters] around [center] as a closed line of [count] points (a search's radius drawn on the map)
+List<LatLng> circlePoints(LatLng center, double meters, {int count = 64}) {
+  const earth = 6371008.8;
+  final lat = _radians(center.latitude);
+  final lon = _radians(center.longitude);
+  final angle = meters / earth;
+  return [
+    for (var i = 0; i <= count; i++)
+      () {
+        final bearing = 2 * math.pi * i / count;
+        final pointLat = math.asin(math.sin(lat) * math.cos(angle) + math.cos(lat) * math.sin(angle) * math.cos(bearing));
+        final pointLon = lon +
+            math.atan2(math.sin(bearing) * math.sin(angle) * math.cos(lat), math.cos(angle) - math.sin(lat) * math.sin(pointLat));
+        return LatLng(pointLat * 180 / math.pi, pointLon * 180 / math.pi);
+      }(),
+  ];
+}

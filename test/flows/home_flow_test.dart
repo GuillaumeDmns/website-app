@@ -307,16 +307,21 @@ void main() {
     StopMarker marker(Element element) => element.widget as StopMarker;
     expect([for (final element in find.byType(StopMarker).evaluate()) marker(element).lines.length]..sort(), [1, 3]);
 
-    // Further out, only the stops around the user are left
+    // Further out, too far for the departures around: no marker left, not even theirs
     final container = ProviderScope.containerOf(tester.element(find.byType(StopMarker).first));
-    container.read(mapViewProvider.notifier).update(mapViewOf(const LatLng(48.8584, 2.347), 12, const Size(412, 915), tileSize: 256));
+    final far = mapViewOf(const LatLng(48.8584, 2.347), 12, const Size(412, 915), tileSize: 256);
+    container.read(mapViewProvider.notifier).update(far);
     await settle(tester);
-    expect([for (final element in find.byType(StopMarker).evaluate()) marker(element).lines], [
-      [rerA, metro1, bus38],
-    ]);
+    // The sheet went down, and the tests' map, whose camera hasn't moved, gave its own view again
+    container.read(mapViewProvider.notifier).update(far);
+    await settle(tester);
+    expect(find.byType(StopMarker), findsNothing);
 
-    // A tap: the stop's page
-    await tester.tap(find.byType(StopMarker));
+    // Closer again, a tap: the stop's page
+    container.read(mapViewProvider.notifier).update(mapViewOf(const LatLng(48.8584, 2.347), 16, const Size(412, 915), tileSize: 256));
+    await settle(tester);
+    // Châtelet's
+    await tester.tap(find.byWidgetPredicate((widget) => widget is StopMarker && widget.lines.length == 3));
     await settle(tester);
     expect(find.text(currentL10n.walkingConnections), findsOneWidget);
 
