@@ -252,6 +252,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       // The ones the filter leaves out under the others, the selected one on top
       ..sort((a, b) => _layer(a.vehicle, a.faded, chosen).compareTo(_layer(b.vehicle, b.faded, chosen)));
     final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+    // A vehicle followed: its own ride, terminus to terminus, over the rest of the line faded; the part it ran faded too
+    final ride = _rideOf(detail, vehicles);
     // Both ways, the stops of every direction (those only the other one serves too)
     final stops = <String, StopRef>{
       for (final branch in _direction == null ? [for (final direction in detail.directions) ...direction.branches] : shown)
@@ -259,22 +261,33 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     };
     return MapOverlay(
       // The branches as one path each way they are drawn: their edges under all of them, where they part or meet
-      paths: [
-        if (faded.isNotEmpty)
-          MapPath(
-            points: points(faded.first),
-            parts: [for (final branch in faded.skip(1)) points(branch)],
-            color: color.withValues(alpha: 0.35),
-            width: 4,
-          ),
-        if (shown.isNotEmpty)
-          MapPath(
-            points: points(shown.first),
-            parts: [for (final branch in shown.skip(1)) points(branch), ...otherWay],
-            color: color,
-            width: 6,
-          ),
-      ],
+      paths: ride != null
+          ? [
+              MapPath(
+                points: points(shown.isNotEmpty ? shown.first : ride.branch),
+                parts: [for (final branch in [...shown.skip(1), ...faded]) points(branch), ...otherWay],
+                color: color.withValues(alpha: 0.25),
+                width: 4,
+              ),
+              if (ride.done.length >= 2) MapPath(points: ride.done, color: color.withValues(alpha: 0.45), width: 6),
+              if (ride.ahead.length >= 2) MapPath(points: ride.ahead, color: color, width: 7),
+            ]
+          : [
+              if (faded.isNotEmpty)
+                MapPath(
+                  points: points(faded.first),
+                  parts: [for (final branch in faded.skip(1)) points(branch)],
+                  color: color.withValues(alpha: 0.35),
+                  width: 4,
+                ),
+              if (shown.isNotEmpty)
+                MapPath(
+                  points: points(shown.first),
+                  parts: [for (final branch in shown.skip(1)) points(branch), ...otherWay],
+                  color: color,
+                  width: 6,
+                ),
+            ],
       pins: [
         for (final stop in stops.values)
           MapPin(
@@ -301,6 +314,34 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       ],
       fit: [for (final branch in shown) ...points(branch)],
     ).withFollow(_followView(placed));
+  }
+
+  /// The ride of the vehicle followed: its branch, cut where it is (the part run, the part ahead); null when none is
+  /// followed or it isn't placed on its branch
+  ({LineBranch branch, List<LatLng> done, List<LatLng> ahead})? _rideOf(
+      LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles) {
+    final followed = _followed;
+    if (followed == null) {
+      return null;
+    }
+    for (final (:vehicle, :progress) in vehicles) {
+      if (vehicle.id != followed || vehicle.direction >= detail.directions.length) {
+        continue;
+      }
+      final branches = detail.directions[vehicle.direction].branches;
+      if (vehicle.branch >= branches.length) {
+        return null;
+      }
+      final branch = branches[vehicle.branch];
+      final path = _pathOf(branch);
+      final along = path.alongOf(vehicle, progress)?.along;
+      if (along == null) {
+        return null;
+      }
+      final (done, ahead) = path.line.split(along);
+      return (branch: branch, done: done, ahead: ahead);
+    }
+    return null;
   }
 
   /// Drawing order on the map: left out by the filter, then the others, then the selected one

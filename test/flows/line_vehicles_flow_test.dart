@@ -162,6 +162,17 @@ void main() {
     expect(find.descendant(of: find.byType(VehicleFollowCard), matching: find.text('Gare de Lyon')), findsOneWidget);
     expect(find.descendant(of: find.byType(VehicleFollowCard), matching: find.text(currentL10n.goMinutesLate(2))), findsOneWidget);
     expect(sheetTop(), greaterThan(sheetBefore + 100));
+    // Its ride drawn over the line faded: the part ahead in the line's color, wider, the part run faded
+    List<fm.Polyline> drawn() =>
+        tester.widgetList<fm.PolylineLayer>(find.byType(fm.PolylineLayer)).expand((layer) => layer.polylines).toList();
+    final ahead = drawn().where((polyline) => polyline.strokeWidth == 7).toList();
+    expect(ahead, hasLength(1));
+    expect(ahead.single.color.a, 1);
+    final ran = drawn().where((polyline) => polyline.strokeWidth == 6).toList();
+    expect(ran, hasLength(1));
+    expect(ran.single.color.a, lessThan(1));
+    // They meet where the vehicle is
+    expect(ran.single.points.last, ahead.single.points.first);
     // Its stops in its sheet
     await tapOn(tester, find.text(currentL10n.vehicleAllStops));
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
@@ -172,6 +183,8 @@ void main() {
     expect(selected(), isFalse);
     expect(find.byType(VehicleCallout), findsNothing);
     expect(sheetTop(), moreOrLessEquals(sheetBefore, epsilon: 2));
+    // The line drawn as before
+    expect(drawn().where((polyline) => polyline.strokeWidth == 7), isEmpty);
 
     await closeApp(tester);
   });
