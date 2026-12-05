@@ -152,7 +152,7 @@ void main() {
     // The traffic on its line, then the departures around and their kinds
     expect(find.byType(TrafficSummaryCard), findsOneWidget);
     await scrollTo(tester, find.byType(StopDeparturesCard));
-    expect(find.byType(NearbyFilterChips), findsOneWidget);
+    expect(find.byType(NearbyDeparturesList), findsOneWidget);
 
     await tapOn(tester, find.text('Châtelet'));
     await tapOn(tester, find.text(currentL10n.goThere));

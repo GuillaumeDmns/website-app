@@ -32,6 +32,7 @@ class PanelSheetScope extends InheritedWidget {
     required this.sizes,
     required this.onFit,
     required this.onUnfit,
+    this.onLower,
     required this.onDragStart,
     required super.child,
   });
@@ -47,6 +48,9 @@ class PanelSheetScope extends InheritedWidget {
   final void Function(double height, {required bool reset}) onFit;
   final VoidCallback onUnfit;
 
+  /// The sheet down to its lowest size, where it is above it
+  final VoidCallback? onLower;
+
   /// The user takes the sheet by a [SheetDragArea]
   final VoidCallback onDragStart;
 
@@ -58,6 +62,10 @@ class PanelSheetScope extends InheritedWidget {
 
   /// The page sized to its content no more (a vehicle no longer followed): the sheet back to the page's own middle
   static void unfit(BuildContext context) => context.getInheritedWidgetOfExactType<PanelSheetScope>()?.onUnfit();
+
+  /// The sheet lowered to its lowest size (the map zoomed out too far for the departures around: nothing to show under
+  /// it); nothing in the wide layout
+  static void lower(BuildContext context) => context.getInheritedWidgetOfExactType<PanelSheetScope>()?.onLower?.call();
 
   @override
   bool updateShouldNotify(PanelSheetScope oldWidget) => oldWidget.controller != controller || oldWidget.sizes != sizes;

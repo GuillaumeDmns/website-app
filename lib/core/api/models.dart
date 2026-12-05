@@ -394,6 +394,20 @@ abstract class LineBranch with _$LineBranch {
   factory LineBranch.fromJson(Map<String, dynamic> json) => _$LineBranchFromJson(json);
 }
 
+/// What the map draws of a line: its paths, each without what another one draws already (both ways, short turns, a
+/// branch's trunk)
+@freezed
+abstract class LinePaths with _$LinePaths {
+  const factory LinePaths({
+    required LineSummary line,
+
+    /// Each a list of `[lon, lat]` points
+    @Default([]) List<List<List<double>>> paths,
+  }) = _LinePaths;
+
+  factory LinePaths.fromJson(Map<String, dynamic> json) => _$LinePathsFromJson(json);
+}
+
 @freezed
 abstract class LineDirection with _$LineDirection {
   const factory LineDirection({

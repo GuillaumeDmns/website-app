@@ -276,6 +276,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     }
     final follow = _overlay.follow;
     layers
+      ..showNetwork(_overlay.network)
       ..showPaths(_overlay.paths)
       ..showPins(_overlay.pins, outline: theme.colorScheme.surface, theme: theme)
       ..showUser(
