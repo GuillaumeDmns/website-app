@@ -61,7 +61,7 @@ void main() {
     expect(serviceStatus(direction, DateTime.utc(2026, 10, 14, 2)).text, startsWith('Premier départ à '));
   });
 
-  test("tells a night bus's first departure tonight, not the buses of the night before", () {
+  test("tells a night bus's first departure tonight, never a frequency over a hole in the service", () {
     // N52 at Place de Belgique, Friday 5 December 2026, as the backend sends it since the service day ends after
     // midnight (before: 00:14 – 23:34, last night's buses and tonight's first one)
     final n52 = ServiceDirection.fromJson({
@@ -79,5 +79,18 @@ void main() {
     // 0:30, after midnight: tonight's service
     expect(serviceStatus(n52, DateTime.utc(2026, 12, 5, 23, 30)), (text: 'En ce moment ${frequencyLabel(n52.frequencies.last)}', warning: false));
 
+    // A bus every 20 min until 21:00, then one at 23:34: nothing told at 22:52 within the hole
+    final evening = ServiceDirection.fromJson({
+      'name': 'La Défense',
+      'first': '2026-12-05T05:00:00Z',
+      'last': '2026-12-05T22:34:00Z',
+      'frequencies': [
+        {'period': 'EVENING', 'start': '2026-12-05T19:00:00Z', 'end': '2026-12-05T20:00:00Z', 'departures': 4, 'minMinutes': 20, 'maxMinutes': 20},
+        {'period': 'EVENING', 'start': '2026-12-05T22:34:00Z', 'end': '2026-12-05T22:34:00Z', 'departures': 1},
+      ],
+    });
+    expect(serviceStatus(evening, DateTime.utc(2026, 12, 5, 19, 30)).text, 'En ce moment ${frequencyLabel(evening.frequencies.first)}');
+    expect(serviceStatus(evening, DateTime.utc(2026, 12, 5, 21, 52)).text, 'Dernier départ dans ${formatDuration(42 * 60)}');
+    expect(evening.frequencyAt(DateTime.utc(2026, 12, 5, 21, 0)), isNull);
   });
 }
