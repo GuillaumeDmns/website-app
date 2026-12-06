@@ -21,6 +21,7 @@ import 'package:website_app/features/go/widgets/go_ride_card.dart';
 import 'package:website_app/features/go/widgets/go_top_bar.dart';
 import 'package:website_app/features/journey/widgets/ride_departures.dart';
 import 'package:website_app/features/journey/journey_request.dart';
+import 'package:website_app/features/journey/journey_screen.dart';
 import 'package:website_app/core/platform/go_system.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -56,9 +57,9 @@ void main() {
   ]);
   final tracker = GoTracker(plan);
 
-  GoState followed(GoProgress progress, {LatLng? position}) => GoState(
+  GoState followed(GoProgress progress, {LatLng? position, JourneyRequest request = const JourneyRequest()}) => GoState(
         tracker: tracker,
-        request: const JourneyRequest(),
+        request: request,
         progress: progress.copyWith(lastFixAt: DateTime.now()),
         startedAt: now,
         plannedArrival: plan.arrival,
@@ -533,6 +534,27 @@ void main() {
     expect(find.text(currentL10n.goArrived), findsWidgets);
     expect(find.text(currentL10n.goWayBack), findsOneWidget);
     expect(find.text(currentL10n.goFinished), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('arrived, "Itinéraire retour": the journeys back from here, not the home page', (tester) async {
+    const start = JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
+    final arrived = followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: inMinutes(17)), request: const JourneyRequest(from: start));
+    final container = await openGo(tester, arrived);
+
+    await scrollTo(tester, find.text(currentL10n.goWayBack));
+    await tapOn(tester, find.text(currentL10n.goWayBack));
+    await settle(tester);
+
+    // GO is over, the search of the way back is shown: from here to where the journey started
+    expect(container.read(goControllerProvider), isNull);
+    expect(find.byType(GoScreen), findsNothing);
+    expect(find.byType(JourneyScreen), findsOneWidget);
+    expect(container.read(routerLocationProvider), startsWith('/journey'));
+    final back = Uri.parse(container.read(routerLocationProvider)).queryParameters;
+    expect(back['from'], 'here');
+    expect(back['to'], start.param);
 
     await closeApp(tester);
   });
