@@ -185,7 +185,7 @@ class NextDepartures : HomeWidgetProvider() {
         super.onDeleted(context, appWidgetIds)
         HomeWidgetPlugin.getData(context).edit {
             for (id in appWidgetIds) {
-                listOf("stop_id", "stop_name", "filter", "rows", "message", "updated").forEach { remove(key(id, it)) }
+                listOf("stop_id", "stop_name", "filter", "rows", "message", "stale", "updated").forEach { remove(key(id, it)) }
             }
         }
     }
@@ -216,14 +216,23 @@ class NextDepartures : HomeWidgetProvider() {
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
             // Portrait height, which phones use; unknown (0) on some old launchers: as placed at first
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-            val rows = upcoming(parse(widgetData.getString(key(widgetId, "rows"), null)), now)
-            val message = widgetData.getString(key(widgetId, "message"), null) ?: context.getString(R.string.widget_no_departure)
+            val written = parse(widgetData.getString(key(widgetId, "rows"), null))
+            val rows = upcoming(written, now)
+            // Departures written, all of them left since: the data is old, not the stop without departures (it said
+            // "Aucun départ prochainement" 11 hours on); a tap on the message fetches them again
+            val stale = written.isNotEmpty() && rows.isEmpty()
+            val message = (if (stale) widgetData.getString(key(widgetId, "stale"), null) else null)
+                ?: widgetData.getString(key(widgetId, "message"), null)
+                ?: context.getString(R.string.widget_no_departure)
             val stopName = widgetData.getString(key(widgetId, "stop_name"), null).orEmpty()
             val timeLeft = canShowTimeLeft(context)
             val small = width in 1 until SMALL_WIDTH
             (if (small) small(context, stopName, rows, message, now, timeLeft) else list(context, widgetData, widgetId, height, stopName, rows, message, now, timeLeft)).apply {
                 setContentDescription(R.id.widget_root, context.getString(R.string.widget_departures_of, stopName))
                 setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://stop?id=${Uri.encode(stopId)}"))
+                if (stale) {
+                    setOnClickPendingIntent(R.id.tv_status_message, refreshIntent(context))
+                }
             }
         }
         appWidgetManager.updateAppWidget(widgetId, views)
@@ -240,10 +249,7 @@ class NextDepartures : HomeWidgetProvider() {
     ) = RemoteViews(context.packageName, R.layout.next_departures).apply {
         setTextViewText(R.id.tv_stop_name, stopName)
         setTextViewText(R.id.tv_updated, widgetData.getString(key(widgetId, "updated"), null).orEmpty())
-        setOnClickPendingIntent(
-            R.id.btn_refresh,
-            HomeWidgetBackgroundIntent.getBroadcast(context, "guillaumedamiens://refreshdepartures".toUri()),
-        )
+        setOnClickPendingIntent(R.id.btn_refresh, refreshIntent(context))
         // The header takes about 52 dp, each row 30
         val fits = if (height <= 0) 3 else ((height - 52) / 30).coerceIn(1, 8)
         removeAllViews(R.id.rows)
@@ -320,6 +326,10 @@ class NextDepartures : HomeWidgetProvider() {
         }
     }
 
+    /** Fetches the departures of every widget's stop again, without opening the app */
+    private fun refreshIntent(context: Context): PendingIntent =
+        HomeWidgetBackgroundIntent.getBroadcast(context, "guillaumedamiens://refreshdepartures".toUri())
+
     /** Opens the app at [uri] (its stop, or the choice of its stop) */
     private fun open(context: Context, uri: String): PendingIntent =
         HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, uri.toUri())
@@ -346,6 +356,9 @@ class NextDepartures : HomeWidgetProvider() {
      * The next time a widget changes by itself: a departure leaves, comes within the hour, or its minutes left change
      * (when shown). An alarm that doesn't wake the device: while the screen is off it waits, and comes as it is on
      * again, so the widget is up to date when seen. Exact when Android allows it, so that the minutes are on time.
+     * Without any departure left, one more after [STALE_MS] all the same: the redraw it brings with the screen on asks
+     * for new departures ([afterRender]); without it, nothing asked for them but [WidgetRefreshWorker], which runs
+     * with the screen on only and which the system holds back for hours for an app seldom opened.
      */
     private fun scheduleRedraw(context: Context, rows: List<Row>, now: Long) {
         val timeLeft = canShowTimeLeft(context)
@@ -363,7 +376,7 @@ class NextDepartures : HomeWidgetProvider() {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = redrawIntent(context)
         when {
-            next == null -> alarms.cancel(intent)
+            next == null -> alarms.set(AlarmManager.RTC, now + STALE_MS, intent)
             timeLeft -> alarms.setExact(AlarmManager.RTC, next, intent)
             else -> alarms.set(AlarmManager.RTC, next, intent)
         }
