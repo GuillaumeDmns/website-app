@@ -542,6 +542,7 @@
     }
   },
   "go": "GO",
+  "goResume": "Reprendre GO",
   "waitFor": "Attendre {duration}",
   "@waitFor": {
     "placeholders": {
@@ -880,6 +881,9 @@
     "description": "The map's name for screen readers"
   },
   "goStop": "Terminer le trajet",
+  "goReplaceQuestion": "Remplacer le trajet suivi ?",
+  "goReplaceText": "GO suit déjà un autre trajet : il suivra celui-ci à la place.",
+  "goReplace": "Remplacer",
   "goStopQuestion": "Terminer le trajet ?",
   "goStopText": "Le guidage et les alertes s'arrêtent.",
   "continueAction": "Continuer",
@@ -1345,6 +1349,8 @@
   "@rideAlertsOf": {"placeholders": {"summary": {"type": "String"}}},
   "atStop": "À {stop}",
   "@atStop": {"placeholders": {"stop": {"type": "String"}}},
+  "widgetStale": "Données de {time}, touchez pour actualiser",
+  "@widgetStale": {"placeholders": {"time": {"type": "String"}}},
   "widgetFailedAt": "Échec à {time}",
   "@widgetFailedAt": {"placeholders": {"time": {"type": "String"}}},
   "trafficWidgetNoLine": "Mettez vos lignes en favori dans l'app (étoile sur la page d'une ligne) pour suivre leur trafic ici",

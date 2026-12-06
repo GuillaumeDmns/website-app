@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -75,10 +76,14 @@ class GoSystemChecks {
 /// Replaced in the tests
 final goSystemChecksProvider = Provider<GoSystemChecks>((ref) => const GoSystemChecks());
 
-/// What GO lacks now, asked again each time the app comes back on screen (from the system's settings)
+/// What GO lacks now, asked again each time the app comes back on screen (from the system's settings), and each time
+/// it is active again: the system's prompts (the notifications' permission, asked as GO starts) only make it inactive
+/// under them, and a permission granted there was said missing until the app was left
 final goSystemIssueProvider = FutureProvider.autoDispose<GoSystemIssue?>((ref) {
   if (!ref.watch(appShownProvider)) {
     return null;
   }
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
   return ref.watch(goSystemChecksProvider).issue();
 });

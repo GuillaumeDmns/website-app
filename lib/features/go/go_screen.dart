@@ -97,10 +97,12 @@ class _GoScreenState extends ConsumerState<GoScreen> {
     void back() => context.canPop() ? context.pop() : context.go(Routes.home);
 
     if (state == null) {
-      // The session closed itself after the arrival: back home
+      // The session closed itself after the arrival: back home. Only while this page is still the one shown: a button
+      // that stopped GO and opened another page ("Itinéraire retour") has the router busy with it, and going home
+      // now would win over it
       if (_pages != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
+          if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
             context.go(Routes.home);
           }
         });
@@ -483,6 +485,40 @@ class GoSystemNotice extends ConsumerWidget {
   }
 }
 
+/// "GO se trompe" with an optional note: pops the note ('' without one) to mark the moment, null to give up
+class _FlagDialog extends StatefulWidget {
+  const _FlagDialog();
+
+  @override
+  State<_FlagDialog> createState() => _FlagDialogState();
+}
+
+class _FlagDialogState extends State<_FlagDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(context.l10n.goFlagWrong),
+        content: TextField(
+          controller: _note,
+          autofocus: true,
+          maxLines: 3,
+          minLines: 1,
+          decoration: InputDecoration(hintText: context.l10n.goFlagNoteHint),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(MaterialLocalizations.of(context).cancelButtonLabel)),
+          FilledButton(onPressed: () => Navigator.pop(context, _note.text), child: Text(context.l10n.goFlagMark)),
+        ],
+      );
+}
+
 /// How the fixes come (development builds): is the device's GPS giving one a second?
 class GoGpsStats extends ConsumerWidget {
   const GoGpsStats({super.key});
@@ -495,28 +531,10 @@ class GoGpsStats extends ConsumerWidget {
     }
     final at = ref.read(goClockProvider)();
     HapticFeedback.lightImpact();
-    final note = TextEditingController();
-    final mark = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.goFlagWrong),
-        content: TextField(
-          controller: note,
-          autofocus: true,
-          maxLines: 3,
-          minLines: 1,
-          decoration: InputDecoration(hintText: context.l10n.goFlagNoteHint),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(MaterialLocalizations.of(context).cancelButtonLabel)),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.goFlagMark)),
-        ],
-      ),
-    );
-    final text = note.text;
-    note.dispose();
-    if (mark != true) {
+    // The note's field lives as long as its dialog: disposed with it, not as soon as it is popped (its closing
+    // animation still builds the field: a controller disposed then broke the whole tree, a red screen on going back)
+    final text = await showDialog<String>(context: context, useRootNavigator: true, builder: (context) => const _FlagDialog());
+    if (text == null) {
       return;
     }
     await trace.flag(text, at);

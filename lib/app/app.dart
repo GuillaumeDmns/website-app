@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/favorites/place_shortcuts.dart';
 import '../core/config.dart';
 import '../core/location/location_providers.dart';
+import '../core/map/map_overlay.dart';
 import '../core/telemetry/telemetry.dart';
 import '../features/home_widget/home_widget_sync.dart';
 import '../features/remote_config/remote_config.dart';
@@ -45,6 +46,9 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
   /// A home screen widget tapped while the app runs: its stop, or its setup
   StreamSubscription<String>? _widgetClicks;
 
+  /// The app's messages at the bottom: they belong to the page they were shown on, in the language they were written in
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
   @override
   void initState() {
     super.initState();
@@ -70,7 +74,12 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
     ref.watch(placeShortcutsSyncProvider);
     ref.watch(telemetryProvider);
     final locale = ref.watch(localeProvider);
+    // A message ("Favori supprimé · Annuler") is about the page it was shown on: gone with it (it followed the user
+    // across pages, covering GO's button), and with the language (the messenger is above the tree rebuilt for it)
+    ref.listen(routerLocationProvider, (_, _) => _messenger.currentState?.clearSnackBars());
+    ref.listen(localeProvider, (_, _) => _messenger.currentState?.clearSnackBars());
     return MaterialApp.router(
+      scaffoldMessengerKey: _messenger,
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../core/api/models.dart';
 
 /// Departures of a ride's line from its boarding stop to its alighting stop, from [after] on (now when null)
@@ -59,6 +61,20 @@ bool sameRide(Ride a, Ride b) {
     return x.trainNumber == y.trainNumber;
   }
   return (x.aimedTime ?? x.time).difference(y.aimedTime ?? y.time).abs() < const Duration(seconds: 60);
+}
+
+/// Whether [a] and [b] are the same trip, whatever their departures: the same lines one after the other, from the same
+/// first stop to the same end (a journey retimed, or another departure of the same option, is the same trip; GO's,
+/// its walk made again from where the user was, too)
+bool sameTrip(JourneyOption a, JourneyOption b) {
+  List<String?> lines(JourneyOption journey) => [for (final ride in journey.rides) ride.line?.id];
+  bool samePoint(JourneyPoint? x, JourneyPoint? y) =>
+      x != null && y != null && (x.lat - y.lat).abs() < 0.0005 && (x.lon - y.lon).abs() < 0.0005;
+  final rides = lines(a);
+  return rides.isNotEmpty &&
+      listEquals(rides, lines(b)) &&
+      samePoint(a.rides.first.from, b.rides.first.from) &&
+      samePoint(a.sections.lastOrNull?.to, b.sections.lastOrNull?.to);
 }
 
 /// [journey] with each ride on a real departure, like Citymapper when another departure is chosen:

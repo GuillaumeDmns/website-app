@@ -53,6 +53,11 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// A fixed [height] holding text (a row), grown with the system's text size as its text grows. Not
+/// `textScaler.scale(height)`, which grows it as a font of that size: Android 14+ scales fonts nonlinearly, large ones
+/// far less than small ones (×1.8: 12 → 21.6, 48 → about 52), and the text overflowed the row
+double scaledHeight(BuildContext context, double height) => height * MediaQuery.textScalerOf(context).scale(12) / 12;
+
 /// Material's minimum touch target, dp
 const minTapTarget = 48.0;
 
@@ -202,13 +207,22 @@ class NoticeLine extends StatelessWidget {
   }
 }
 
+/// How long "Annuler" stays offered after a deletion: long enough to read it and change one's mind, short enough not
+/// to cover what comes next (GO's button) nor to undo much later what was deleted long ago
+const undoSnackBarDuration = Duration(seconds: 5);
+
 /// Says that something was deleted, with "Annuler" to put it back: a deletion is one tap, a slip of the finger must
-/// cost one tap too
+/// cost one tap too. Gone after [undoSnackBarDuration] (material_ui keeps a snackbar with an action until it is
+/// tapped, `SnackBar.persist`: it followed the user from page to page for minutes), and with the page it was shown on
+/// ([MobilityApp] clears the messages when the page or the language changes); kept for a screen reader's user, who
+/// needs the time to reach its action
 void showUndoSnackBar(ScaffoldMessengerState messenger, String text, Future<void> Function() undo) {
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(text),
+      duration: undoSnackBarDuration,
+      persist: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation,
       action: SnackBarAction(label: currentL10n.undo, onPressed: undo),
     ));
 }

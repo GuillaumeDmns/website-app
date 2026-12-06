@@ -66,10 +66,19 @@ void main() {
     expect(androidWidgetRows(many).trimRight().split('\n'), hasLength(androidWidgetMaxRows));
   });
 
+  test('with departures, what the widget says once they have all left: when they date from, a tap to refresh', () {
+    final content = widgetContent(chateletBoard(), now);
+    expect(content['rows'], isNotNull);
+    expect(content['message'], isNull);
+    // Not "Aucun départ prochainement": 11 hours later, the stop has departures, the widget has old ones
+    expect(content['stale'], currentL10n.widgetStale(formatClock(now)));
+  });
+
   test('without departures the widget says so', () {
     final content = widgetContent(StopDepartures(stop: chatelet, realtimeAvailable: true), now);
     expect(content['rows'], isNull);
     expect(content['message'], currentL10n.widgetNoDeparture);
+    expect(content['stale'], isNull);
     expect(content['updated'], formatClock(now));
   });
 

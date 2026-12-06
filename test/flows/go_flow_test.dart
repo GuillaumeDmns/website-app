@@ -21,6 +21,7 @@ import 'package:website_app/features/go/widgets/go_ride_card.dart';
 import 'package:website_app/features/go/widgets/go_top_bar.dart';
 import 'package:website_app/features/journey/widgets/ride_departures.dart';
 import 'package:website_app/features/journey/journey_request.dart';
+import 'package:website_app/features/journey/journey_screen.dart';
 import 'package:website_app/core/platform/go_system.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -56,9 +57,9 @@ void main() {
   ]);
   final tracker = GoTracker(plan);
 
-  GoState followed(GoProgress progress, {LatLng? position}) => GoState(
+  GoState followed(GoProgress progress, {LatLng? position, JourneyRequest request = const JourneyRequest()}) => GoState(
         tracker: tracker,
-        request: const JourneyRequest(),
+        request: request,
         progress: progress.copyWith(lastFixAt: DateTime.now()),
         startedAt: now,
         plannedArrival: plan.arrival,
@@ -142,6 +143,27 @@ void main() {
     await tapOn(tester, find.text(currentL10n.goApproximateLocation));
     expect(checks.fixed, [GoSystemIssue.approximateLocation]);
     expect(find.text(currentL10n.goApproximateLocation), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets("notifications allowed in the system's prompt over GO: the notice goes at once", (tester) async {
+    final checks = _SystemChecks(GoSystemIssue.notificationsOff);
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(() => _FollowedJourney(followed(const GoProgress(step: 0, phase: GoPhase.moving)))),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+      goSystemChecksProvider.overrideWithValue(checks),
+    ]);
+    await tapOn(tester, find.text(currentL10n.go).first);
+    expect(find.text(currentL10n.goNotificationsOff), findsOneWidget);
+
+    // The prompt GO's start asks over the app: the app is inactive under it, never hidden, then back
+    checks.allow();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(find.text(currentL10n.goNotificationsOff), findsNothing);
+
     await closeApp(tester);
   });
 
@@ -355,6 +377,25 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('waiting: a train the real time gives twice at the stop is listed once', (tester) async {
+    // The same train (its number), its expected times a minute apart, the same arrival (the line L at Bécon, 30/11)
+    final backend = standardBackend();
+    final arrival = inMinutes(18);
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+          ride(inMinutes(10), trainNumber: '135930').copyWith(arrivalAt: arrival).toJson(),
+          ride(inMinutes(10).add(const Duration(seconds: 65)), aimed: inMinutes(10), trainNumber: '135930').copyWith(arrivalAt: arrival).toJson(),
+          ride(inMinutes(15), trainNumber: '135932').toJson(),
+        ]));
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)),
+        backend: backend);
+
+    final list = find.byType(RideDepartureList);
+    expect(find.descendant(of: list, matching: find.textContaining(formatClock(arrival), findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.textContaining(formatClock(inMinutes(23)), findRichText: true)), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('on board: the stops left on a rail, the next one, where to get off, its alerts switched off', (tester) async {
     final container = await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)));
 
@@ -527,12 +568,58 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('"GO se trompe" given up, then back: the page before, no broken tree', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving)));
+
+    await tapOn(tester, find.byTooltip(currentL10n.goFlagWrong));
+    expect(find.text(currentL10n.goFlagNoteHint), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'note');
+    await tapOn(tester, find.widgetWithText(TextButton, 'Annuler'));
+    expect(find.text(currentL10n.goFlagNoteHint), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Marked, with its note
+    await tapOn(tester, find.byTooltip(currentL10n.goFlagWrong));
+    await tester.enterText(find.byType(TextField), 'wrong train');
+    await tapOn(tester, find.text(currentL10n.goFlagMark));
+    expect(find.text(currentL10n.goFlagNoteHint), findsNothing);
+    expect(find.textContaining(currentL10n.goFlagged('').split('(').first.trim()), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(GoScreen), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets('arrived: the summary, the way back', (tester) async {
     await openGo(tester, followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: inMinutes(17))));
 
     expect(find.text(currentL10n.goArrived), findsWidgets);
     expect(find.text(currentL10n.goWayBack), findsOneWidget);
     expect(find.text(currentL10n.goFinished), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('arrived, "Itinéraire retour": the journeys back from here, not the home page', (tester) async {
+    const start = JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
+    final arrived = followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: inMinutes(17)), request: const JourneyRequest(from: start));
+    final container = await openGo(tester, arrived);
+
+    await scrollTo(tester, find.text(currentL10n.goWayBack));
+    await tapOn(tester, find.text(currentL10n.goWayBack));
+    await settle(tester);
+
+    // GO is over, the search of the way back is shown: from here to where the journey started
+    expect(container.read(goControllerProvider), isNull);
+    expect(find.byType(GoScreen), findsNothing);
+    expect(find.byType(JourneyScreen), findsOneWidget);
+    expect(container.read(routerLocationProvider), startsWith('/journey'));
+    final back = Uri.parse(container.read(routerLocationProvider)).queryParameters;
+    expect(back['from'], 'here');
+    expect(back['to'], start.param);
 
     await closeApp(tester);
   });
@@ -668,6 +755,9 @@ class _SystemChecks extends GoSystemChecks {
 
   @override
   Future<GoSystemIssue?> issue() async => _issue;
+
+  /// Granted outside the app's own fix (the prompt GO's start asks)
+  void allow() => _issue = null;
 
   @override
   Future<void> fix(GoSystemIssue issue) async {

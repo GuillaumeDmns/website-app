@@ -51,6 +51,7 @@ Future<MemoryStore> pumpApp(
   Future<String?> Function()? googleAccountChooser = _testGoogleAccount,
   BrowserSignIn? googleBrowserSignIn,
   List<Override> overrides = const [],
+  TextScaler? textScaler,
 }) async {
   FlutterSecureStorage.setMockInitialValues({refreshTokenKey: ?refreshToken});
   useLocale(locale);
@@ -78,7 +79,10 @@ Future<MemoryStore> pumpApp(
       positionFeedProvider.overrideWithValue(PositionFeed(serviceEnabled: () => const Stream.empty())),
       ...overrides,
     ],
-    child: const MobilityApp(),
+    // [textScaler]: the system's (the app's MediaQuery takes it from the one above it)
+    child: textScaler == null
+        ? const MobilityApp()
+        : MediaQuery(data: MediaQueryData.fromView(tester.view).copyWith(textScaler: textScaler), child: const MobilityApp()),
   ));
   await settle(tester);
   return deviceStore;

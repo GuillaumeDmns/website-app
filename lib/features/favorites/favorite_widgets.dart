@@ -34,6 +34,15 @@ Future<void> _runFavoriteAction(ScaffoldMessengerState messenger, Future<void> F
   }
 }
 
+/// Takes [favorite] out and says so with [text], "Annuler" putting it back: removed in one gesture, back in one tap
+Future<void> removeFavorite(BuildContext context, FavoritesController favorites, Favorite favorite, String text) {
+  final messenger = ScaffoldMessenger.of(context);
+  return _runFavoriteAction(messenger, () async {
+    await favorites.remove(favorite);
+    showUndoSnackBar(messenger, text, () => _runFavoriteAction(messenger, () => favorites.restore(favorite)));
+  });
+}
+
 /// Star toggling a stop area in the favorites (a guest's keeps the stop's name and lines on the device)
 class FavoriteStopButton extends ConsumerWidget {
   const FavoriteStopButton({super.key, required this.stop});
@@ -262,12 +271,7 @@ class _PlaceShortcut extends ConsumerWidget {
       case 'edit':
         await chooseFavoritePlace(context, ref, kind);
       case 'delete':
-        final messenger = ScaffoldMessenger.of(context);
-        final favorites = ref.read(favoritesProvider.notifier);
-        await _runFavoriteAction(messenger, () async {
-          await favorites.remove(favorite!);
-          showUndoSnackBar(messenger, currentL10n.favoriteRemoved, () => _runFavoriteAction(messenger, () => favorites.restore(favorite!)));
-        });
+        await removeFavorite(context, ref.read(favoritesProvider.notifier), favorite!, currentL10n.favoriteRemoved);
     }
   }
 

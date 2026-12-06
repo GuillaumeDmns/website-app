@@ -4,7 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
+import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/go/go_controller.dart';
+import 'package:website_app/features/go/go_screen.dart';
+import 'package:website_app/features/go/go_state.dart';
+import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/home/nearby_departures.dart';
+import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/journey/journey_labels.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/features/journey/widgets/ride_alerts.dart';
@@ -51,6 +57,77 @@ void main() {
     expect(find.textContaining(RegExp(r'· arrivée \d\d:\d\d$'), findRichText: true), findsWidgets);
     // GO at hand at the bottom
     expect(find.widgetWithText(FilledButton, currentL10n.go), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('GO going on, back to the detail: "Reprendre GO", on the departure GO follows, never started over', (tester) async {
+    final go = _FollowingGo();
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(() => go),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+    ]);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.byType(JourneyCard).first);
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    expect(go.starts, 1);
+    expect(find.byType(GoScreen), findsOneWidget);
+
+    // GO moved to the metro 5 min later (the one of +12 min, arriving at +20), then back to the detail under GO
+    go.later(const Duration(minutes: 5));
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    expect(find.byType(GoScreen), findsNothing);
+    // The header's arrival is GO's (to the minute the real time gives it), not the 5 min earlier one planned here
+    final arrivals = {
+      for (final minutes in [-1, 0, 1]) formatClock(go.state!.journey.arrival.add(Duration(minutes: minutes))),
+    };
+    expect(find.textContaining(RegExp('${RegExp.escape(currentL10n.arrivalAt(''))}(${arrivals.join('|')})'), findRichText: true),
+        findsWidgets);
+
+    // Another departure chosen here is chosen in GO (its metro ride, step 1), not in the detail alone
+    final rows = find.descendant(of: find.descendant(of: find.byType(RideDepartureList), matching: find.byType(ListView)), matching: find.byType(InkWell));
+    await tapOn(tester, rows.last);
+    expect(go.chosen, [1]);
+
+    // Its button takes GO up again as it is
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.goResume));
+    expect(find.byType(GoScreen), findsOneWidget);
+    expect(go.starts, 1);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('GO following another trip: the detail\'s GO replaces it only once confirmed', (tester) async {
+    final go = _FollowingGo();
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(() => go),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+    ]);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    // GO on the second option (the RER A), then back to the results and the first one (the metro)
+    await tapOn(tester, find.byType(JourneyCard).last);
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    final followed = go.state!.journey;
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    await tapOn(tester, find.byType(JourneyCard).first);
+
+    // Not the same trip: "GO", asking first; given up, GO goes on with its own
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    expect(find.text(currentL10n.goReplaceQuestion), findsOneWidget);
+    await tapOn(tester, find.widgetWithText(TextButton, 'Annuler'));
+    expect(go.starts, 1);
+    expect(go.state!.journey, followed);
+    expect(find.byType(GoScreen), findsNothing);
+
+    // Replaced
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    await tapOn(tester, find.text(currentL10n.goReplace));
+    expect(go.starts, 2);
+    expect(go.state!.journey.rides.single.line?.id, isNot(followed.rides.single.line?.id));
+    expect(find.byType(GoScreen), findsOneWidget);
 
     await closeApp(tester);
   });
@@ -444,4 +521,49 @@ void main() {
 
     await closeApp(tester);
   });
+}
+
+/// GO started from the detail: its state as the controller makes it, without GPS; [later] moves it to a later departure
+class _FollowingGo extends GoController {
+  var starts = 0;
+
+  /// The steps a departure was chosen for by the user
+  final chosen = <int>[];
+
+  @override
+  Future<void> choose(int step, Ride ride, {bool retained = false, bool cancelled = false, bool byUser = false}) async {
+    if (byUser) {
+      chosen.add(step);
+    }
+  }
+
+  @override
+  GoState? build() => null;
+
+  @override
+  void start(JourneyOption journey, JourneyRequest? request) {
+    starts++;
+    state = GoState(
+      tracker: GoTracker(journey),
+      request: request ?? const JourneyRequest(),
+      progress: GoProgress(step: 0, phase: GoPhase.moving, lastFixAt: DateTime.now()),
+      startedAt: DateTime.now(),
+      plannedArrival: journey.arrival,
+    );
+  }
+
+  void later(Duration by) {
+    final current = state!;
+    final journey = current.journey;
+    final moved = journey.copyWith(departure: journey.departure.add(by), arrival: journey.arrival.add(by), sections: [
+      for (final section in journey.sections) section.copyWith(departure: section.departure.add(by), arrival: section.arrival.add(by)),
+    ]);
+    state = current.copyWith(tracker: GoTracker(moved));
+  }
+}
+
+/// No notification nor screen kept on in the tests
+class _NoLiveJourney implements LiveJourney {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
