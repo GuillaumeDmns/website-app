@@ -157,8 +157,9 @@ void main() {
       expect(find.descendant(of: cards.at(2), matching: find.text(label)), findsNothing);
     }
     // A third line only where something goes wrong, said in words
-    expect(find.descendant(of: cards.at(0), matching: find.text('1 : trafic interrompu')), findsOneWidget);
-    expect(find.descendant(of: cards.at(1), matching: find.textContaining('trafic')), findsNothing);
+    // IDFM's level, in the one word the whole app gives it
+    expect(find.descendant(of: cards.at(0), matching: find.text('1 : perturbation majeure')), findsOneWidget);
+    expect(find.descendant(of: cards.at(1), matching: find.textContaining('perturbation')), findsNothing);
     // The same fare on every card is not worth a place
     expect(find.textContaining('2,50'), findsNothing);
 

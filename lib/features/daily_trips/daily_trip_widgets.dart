@@ -26,6 +26,7 @@ import '../journey/widgets/journey_card.dart';
 import '../traffic/traffic_providers.dart';
 import 'daily_trips.dart';
 import '../../app/theme.dart';
+import '../traffic/disruption_widgets.dart';
 
 typedef RideSpanKey = ({String lineId, String from, String to});
 
@@ -431,14 +432,14 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
             Padding(
               padding: const EdgeInsets.only(top: 10, right: 12),
               child: NoticeLine(
-                icon: disrupted.severity == DisruptionSeverity.blocking ? Icons.block : Icons.warning_rounded,
-                color: disrupted.severity == DisruptionSeverity.blocking ? colors.cancelled : colors.warning,
+                icon: severityIcon(disrupted.severity),
+                color: severityColor(disrupted.severity, Theme.of(context).colorScheme),
                 text: switch (disrupted.titles.firstOrNull) {
                   // Titles often name the line already
                   final title? when title.contains(disrupted.line.label) => title,
                   final title => context.l10n.lineTrafficNotice(
                       disrupted.line.label,
-                      title ?? (disrupted.severity == DisruptionSeverity.blocking ? context.l10n.trafficInterrupted : context.l10n.trafficDisrupted),
+                      title ?? severityLabel(disrupted.severity),
                     ),
                 },
               ),

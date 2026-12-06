@@ -162,7 +162,7 @@ class JourneyCard extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: NoticeLine(
                   icon: severityIcon(trouble.severity),
-                  // `N16 : trafic interrompu`
+                  // `N16 : perturbation majeure`
                   text: context.l10n.lineSeverity(trouble.line.name ?? trouble.line.label, severityLabel(trouble.severity).toLowerCase()),
                   color: severityColor(trouble.severity, scheme),
                 ),
