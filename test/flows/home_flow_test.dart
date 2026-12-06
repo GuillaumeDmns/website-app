@@ -84,8 +84,8 @@ void main() {
     await tapOn(tester, chip(MapKind.train));
     expect(badgeOf('C02000'), findsOneWidget);
     expect(badgeOf('C01371'), findsNothing);
-    // Said under "À proximité", the chips being over the map
-    expect(find.text(currentL10n.mapKindsHidden('${MapKind.metro.label}, ${MapKind.train.label}')), findsOneWidget);
+    // Said in words under "À proximité", the chips being over the map
+    expect(find.text(currentL10n.mapKindsHidden(2, 'Métro et RER · Train')), findsOneWidget);
     // Kept on the device
     expect(await store.readJson('map_hidden_kinds'), ['metro', 'train']);
 
@@ -105,9 +105,22 @@ void main() {
     ];
     expect([for (final pin in bikePins) pin.zoom], [PinZoom.close]);
 
+    // "Tout afficher" shows them all in the list only: the map keeps its choice
+    expect(find.text(currentL10n.mapKindsHidden(4, 'Métro, RER · Train, tram et bus')), findsOneWidget);
     await tapOn(tester, find.text(currentL10n.mapKindsShowAll));
     expect(badgeOf('C01371'), findsWidgets);
-    expect(await store.readJson('map_hidden_kinds'), isEmpty);
+    expect(container.read(mapHiddenKindsProvider), {MapKind.metro, MapKind.train, MapKind.tram, MapKind.bus});
+    expect(await store.readJson('map_hidden_kinds'), ['metro', 'train', 'tram', 'bus']);
+    expect(find.text(currentL10n.mapKindsHiddenOnMap(4, 'Métro, RER · Train, tram et bus')), findsOneWidget);
+    // and back
+    await tapOn(tester, find.text(currentL10n.mapKindsHideHere));
+    expect(find.byType(NearbyDeparturesList), findsNothing);
+    // Shown all in the list again, then a chip touched: the list follows the map again
+    await tapOn(tester, find.text(currentL10n.mapKindsShowAll));
+    await tapOn(tester, chip(MapKind.bus));
+    expect(badgeOf('C02000'), findsWidgets);
+    expect(badgeOf('C01371'), findsNothing);
+    expect(find.text(currentL10n.mapKindsHidden(3, 'Métro, RER · Train et tram')), findsOneWidget);
 
     await closeApp(tester);
   });

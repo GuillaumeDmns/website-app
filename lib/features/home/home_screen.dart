@@ -55,6 +55,9 @@ class HomeScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(mapHiddenKindsProvider);
     final transitShown = MapKind.values.any((kind) => kind != MapKind.bikes && !hidden.contains(kind));
+    // The list may show what the map hides ("Tout afficher" under it)
+    final listed = ref.watch(nearbyHiddenKindsProvider);
+    final transitListed = MapKind.values.any((kind) => kind != MapKind.bikes && !listed.contains(kind));
     final theme = Theme.of(context);
 
     return MapOverlayScope(
@@ -172,10 +175,10 @@ class HomeScreen extends ConsumerWidget {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
                 sliver: SliverToBoxAdapter(
-                  child: transitShown ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
+                  child: transitListed ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
                 ),
               ),
-              if (!hidden.contains(MapKind.bikes))
+              if (!listed.contains(MapKind.bikes))
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),
