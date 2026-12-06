@@ -205,7 +205,18 @@ List<({Departure departure, String destination})> trainBoard(List<LineDepartures
     for (final row in rows)
       for (final departure in row.departures)
         if (horizon == null || !departure.time.isAfter(horizon)) (departure: departure, destination: row.destination),
-  ]..sort((a, b) => a.departure.time.compareTo(b.departure.time));
+  ]..sort((a, b) {
+      // In the order of the times printed (a train on time shows its planned minute, `RetimedClock.shown`: sorted on
+      // the expected times, 18:57 came before 18:56), then of the expected ones
+      final printed = _printedMinute(a.departure).compareTo(_printedMinute(b.departure));
+      return printed != 0 ? printed : a.departure.time.compareTo(b.departure.time);
+    });
+}
+
+/// The minute a train's row prints: its planned time on time, else its expected one
+DateTime _printedMinute(Departure departure) {
+  final shown = RetimedClock.shown(departure.time, departure.aimedTime, delayed: departure.delayed).toUtc();
+  return DateTime.utc(shown.year, shown.month, shown.day, shown.hour, shown.minute);
 }
 
 /// A train of a station's board: its time and delay, mission code and destination, then the time until it leaves

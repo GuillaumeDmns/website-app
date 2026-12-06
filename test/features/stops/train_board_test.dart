@@ -30,6 +30,21 @@ void main() {
         hasLength(1));
   });
 
+  test('in the order of the times printed: a train on time a few seconds early never comes before one printed earlier', () {
+    // Bécon: FOPE due 18:57 expected 18:56:10, PEBU due 18:56 expected 18:56:40, POPI due 18:57 on the dot: printed
+    // 18:57, 18:56, 18:57 when sorted on the expected times
+    DateTime at(int minutes, [int seconds = 0]) => inMinutes(minutes).add(Duration(seconds: seconds));
+    final board = trainBoard([
+      LineDepartures(line: rerA, destination: 'F', departures: [departure(at(0, 10), aimed: at(1), mission: 'FOPE')]),
+      LineDepartures(line: rerA, destination: 'P', departures: [departure(at(0, 40), aimed: at(0), mission: 'PEBU')]),
+      LineDepartures(line: rerA, destination: 'Q', departures: [departure(at(1), mission: 'POPI')]),
+      // Late enough for its new time to be printed: by that one
+      LineDepartures(line: rerA, destination: 'R', departures: [departure(at(2), aimed: at(-2), mission: 'RAPE')]),
+    ], perDestination: 5);
+
+    expect([for (final train in board) train.departure.mission], ['PEBU', 'FOPE', 'POPI', 'RAPE']);
+  });
+
   testWidgets('a train of the board: its time, its delay, its mission and destination, its platform', (tester) async {
     final delayed = departure(inMinutes(4), aimed: inMinutes(1), mission: 'POPU', status: DepartureStatus.delayed).copyWith(platform: 'A');
     await tester.pumpWidget(MaterialApp(
