@@ -1345,6 +1345,8 @@
   "@rideAlertsOf": {"placeholders": {"summary": {"type": "String"}}},
   "atStop": "À {stop}",
   "@atStop": {"placeholders": {"stop": {"type": "String"}}},
+  "widgetStale": "Données de {time}, touchez pour actualiser",
+  "@widgetStale": {"placeholders": {"time": {"type": "String"}}},
   "widgetFailedAt": "Échec à {time}",
   "@widgetFailedAt": {"placeholders": {"time": {"type": "String"}}},
   "trafficWidgetNoLine": "Mettez vos lignes en favori dans l'app (étoile sur la page d'une ligne) pour suivre leur trafic ici",

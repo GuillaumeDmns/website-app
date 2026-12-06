@@ -11,7 +11,8 @@ import '../journey/journey_request.dart';
 /// Android's home screen widgets (`NextDepartures.kt`): each one shows the next departures of the stop its user chose
 /// for it (`WidgetSetupScreen`), all its lines or the ones kept. What a widget reads is kept per widget id, as strings,
 /// by home_widget: `w<id>_stop_id`, `w<id>_stop_name`, `w<id>_filter` (the ids of the lines kept, one per line of text;
-/// none: every line), `w<id>_rows` ([androidWidgetRows]), `w<id>_message` (shown without rows) and
+/// none: every line), `w<id>_rows` ([androidWidgetRows]), `w<id>_message` (shown without rows), `w<id>_stale` (shown
+/// once its rows have all left, the data too old: when they date from, the message refreshing them on a tap) and
 /// `w<id>_updated` (when, as shown in its header). The widget draws itself again as its departures leave, and says
 /// how long until them within the hour when it can be drawn every minute (`NextDepartures.kt`); it is fetched again
 /// every 15 min while the screen is on (`WidgetRefreshWorker.kt`) and when the app's home page shows.
@@ -117,6 +118,9 @@ Map<String, String?> widgetContent(StopDepartures departures, DateTime now, {Set
   return {
     'rows': rows.isEmpty ? null : rows,
     'message': rows.isEmpty ? currentL10n.widgetNoDeparture : null,
+    // Its departures all left and nothing newer came (the phone asleep, the refresh held back by the system): not
+    // "Aucun départ prochainement", which it said 11 hours later
+    'stale': rows.isEmpty ? null : currentL10n.widgetStale(formatClock(now)),
     'updated': formatClock(now),
   };
 }
