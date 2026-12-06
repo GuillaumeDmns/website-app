@@ -9,6 +9,7 @@ import '../../core/utils/colors.dart';
 import '../../core/utils/punctuality.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/departure_time.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import 'line_vehicles.dart';
 import '../../app/theme.dart';
@@ -396,7 +397,7 @@ class _PastToggle extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(40)),
+          constraints: BoxConstraints(minHeight: scaledHeight(context, 40)),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
             child: Row(
@@ -441,7 +442,7 @@ class _PastRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: SizedBox(
-        height: MediaQuery.textScalerOf(context).scale(_CallRow._height),
+        height: scaledHeight(context, _CallRow._height),
         child: Row(
           children: [
             SizedBox(
@@ -555,8 +556,8 @@ class _CallRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: SizedBox(
-        // Taller with a larger text size
-        height: MediaQuery.textScalerOf(context).scale(_height),
+        // Taller with a larger text size, as much as its text
+        height: scaledHeight(context, _height),
         child: Row(
           children: [
             SizedBox(

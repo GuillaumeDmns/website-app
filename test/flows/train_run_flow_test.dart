@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/app/router.dart';
+import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/android_text_scaler.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
@@ -69,6 +73,42 @@ void main() {
     // Its line, which the row no longer opens
     await tapOn(tester, find.byTooltip(currentL10n.vehicleSeeLine));
     expect(find.byType(BottomSheet), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets("large text (×1.8, Android's nonlinear scaling): the times of its stops hold in their rows", (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+    backend.get('/api/v2/lines/C01742/run', VehicleRun(
+      id: 'SNCF:VehicleJourney::154101',
+      name: 'UPAC',
+      trainNumber: '154101',
+      destination: 'Fontenay-sous-Bois',
+      past: [
+        PastCall(stopId: 'IDFM:70010', stopName: 'La Défense', departure: at(-9), aimedDeparture: at(-11), measured: true,
+            delaySeconds: 120, platform: '1'),
+      ],
+      next: [
+        // At the platform now, then later ones: moved by the real time (the planned time struck through above), on time
+        VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: now, delaySeconds: 120, platform: 'A'),
+        VehicleCall(stopId: gareDeLyon.id, stopName: 'Gare de Lyon', expectedAt: at(8), delaySeconds: 180),
+        VehicleCall(stopId: nation.id, stopName: 'Nation', expectedAt: at(11), delaySeconds: 0),
+        VehicleCall(stopId: 'IDFM:70020', stopName: 'Vincennes', expectedAt: at(75)),
+      ],
+    ).toJson());
+    await pumpApp(tester, backend, textScaler: const AndroidTextScaler());
+
+    // Every row laid out without overflowing (an overflow is reported as an error). The stop's page opened directly:
+    // at this size the departures around are below the sheet's fold
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.stop(chatelet.id));
+    await settle(tester);
+    await tapOn(tester, find.byType(TrainDepartureRow).first);
+    await tapOn(tester, inSheet(find.text('${currentL10n.vehicleServedStations(1)} · ${currentL10n.vehicleActualTimes}')));
+    expect(inSheet(find.text('Gare de Lyon')), findsOneWidget);
+    expect(inSheet(find.text('Vincennes')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
     await closeApp(tester);
   });
 
