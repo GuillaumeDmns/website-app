@@ -160,11 +160,17 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
           Expanded(child: _content(context, journey, retimed, planned, request, back, now, choose)),
           _GoFooter(
             resume: followed != null,
-            onGo: () {
+            onGo: () async {
               if (followed == null) {
+                // GO follows another trip: replaced only once the user says so
+                if (go != null && !await _confirmReplace(context)) {
+                  return;
+                }
                 ref.read(goControllerProvider.notifier).start(journey, request);
               }
-              context.push(Routes.go);
+              if (context.mounted) {
+                context.push(Routes.go);
+              }
             },
           ),
         ],
@@ -271,6 +277,22 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
   }
 }
 
+/// "Remplacer le trajet suivi ?": GO follows another trip, which starting this one ends
+Future<bool> _confirmReplace(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.goReplaceQuestion),
+        content: Text(context.l10n.goReplaceText),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(MaterialLocalizations.of(context).cancelButtonLabel)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.goReplace)),
+        ],
+      ),
+    ) ??
+    false;
+
 /// Whether the section at [index] is a wait right after a walk, a transfer or another move (not a Vélib ride, whose
 /// stations have their own rows): the move's line says it, `4 min à pied, 3 min d'attente`
 bool _waitsAfterMove(JourneyOption journey, int index) {
@@ -295,7 +317,7 @@ Color _endColor(BuildContext context, JourneyOption journey) {
 }
 
 /// At the bottom of the detail, whatever is scrolled: the big green GO, all the width; "Reprendre GO" while GO
-/// follows this trip, which it opens as it is
+/// follows this trip, which it opens as it is (another trip followed is replaced once confirmed)
 class _GoFooter extends StatelessWidget {
   const _GoFooter({required this.onGo, this.resume = false});
 

@@ -881,6 +881,9 @@
     "description": "The map's name for screen readers"
   },
   "goStop": "Terminer le trajet",
+  "goReplaceQuestion": "Remplacer le trajet suivi ?",
+  "goReplaceText": "GO suit déjà un autre trajet : il suivra celui-ci à la place.",
+  "goReplace": "Remplacer",
   "goStopQuestion": "Terminer le trajet ?",
   "goStopText": "Le guidage et les alertes s'arrêtent.",
   "continueAction": "Continuer",
