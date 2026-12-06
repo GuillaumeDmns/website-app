@@ -74,6 +74,13 @@ class HomeScreen extends ConsumerWidget {
           MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
       ], pins: [
         if (!hidden.contains(ModeKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
+        // The network's stations from further out, then the stops of the part shown
+        if (transitShown)
+          ...stationPins(
+            context,
+            ref.watch(stationsProvider).value ?? const <StopAreaSummary>[],
+            shows: hidden.isEmpty ? null : (mode) => kindShown(hidden, mode),
+          ),
         if (transitShown)
           ...stopPins(
             context,

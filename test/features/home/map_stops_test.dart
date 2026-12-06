@@ -155,37 +155,71 @@ void main() {
       return [for (final pin in result) if (pin.zoom == PinZoom.stopLines) pin];
     }
 
-    testWidgets('progressively as the map zooms in: nothing from afar, a dot, then the marker with its lines',
+    testWidgets('progressively as the map zooms in: nothing from afar, the stations, then the markers with their lines',
         (tester) async {
       late List<MapPin> result;
+      const tram = LineSummary(id: 'C01390', name: 'T3a', mode: TransportMode.tram, color: 'FF7F00');
+      const pole = StopAreaSummary(id: 'IDFM:9', name: 'Poteau', lat: 48.85, lon: 2.35, lines: [bus38]);
+      const tramStop = StopAreaSummary(id: 'IDFM:8', name: 'Porte de Vincennes', lat: 48.85, lon: 2.41, lines: [tram, bus38]);
+      final metroOnly = gareDeLyon.copyWith(id: 'IDFM:7', name: 'Reuilly', lines: [metro1]);
       await tester.pumpWidget(MaterialApp(
         home: Builder(builder: (context) {
-          result = stopPins(context, [chatelet, gareDeLyon]);
+          result = stopPins(context, [chatelet, metroOnly, tramStop, pole]);
           return const SizedBox();
         }),
       ));
-      // Each stop its dot, then its marker
+      // Each stop seen from afar by its rank, then its marker; a bus stop close up only
       expect([for (final pin in result) (pin.label, pin.zoom)], [
         ('Châtelet', PinZoom.stopDot),
         ('Châtelet', PinZoom.stopLines),
-        ('Gare de Lyon', PinZoom.stopDot),
-        ('Gare de Lyon', PinZoom.stopLines),
+        ('Reuilly', PinZoom.stopDot),
+        ('Reuilly', PinZoom.stopLines),
+        ('Porte de Vincennes', PinZoom.stopDot),
+        ('Porte de Vincennes', PinZoom.stopLines),
+        ('Poteau', PinZoom.stopLines),
       ]);
       List<String?> shownAt(double zoom) => [for (final pin in result) if (pin.shownAt(zoom)) pin.child.runtimeType.toString()];
       // The whole town: nothing, the stops of a closer view left behind gone too
       expect(shownAt(11), isEmpty);
       expect(shownAt(12.9), isEmpty);
-      // A part of the town: dots
-      expect(shownAt(13), ['StopDot', 'StopDot']);
-      expect(shownAt(13.9), ['StopDot', 'StopDot']);
-      // A neighbourhood: the markers with their lines instead
-      expect(shownAt(14), ['StopMarker', 'StopMarker']);
-      expect(shownAt(18), ['StopMarker', 'StopMarker']);
-      // One image for every dot, tapped to open its stop, named for screen readers
-      final dot = result.first;
-      expect(dot.image, result[2].image);
-      expect(dot.onTap, isNotNull);
-      expect(dot.childSize, StopDot.box);
+      // A part of the town: the stations with their pictogram (a train's for Châtelet's RER, the metro's), the tram's
+      // dot, no bus pole
+      expect(shownAt(13), ['StationDot', 'StationDot', 'StopDot']);
+      expect((result.first.child! as StationDot).kind, StationKind.train);
+      expect((result[2].child! as StationDot).kind, StationKind.metro);
+      // A neighbourhood: the markers with their lines instead, the buses' too
+      expect(shownAt(14), ['StopMarker', 'StopMarker', 'StopMarker', 'StopMarker']);
+      // One image per look, tapped to open its stop, named for screen readers
+      expect(result.first.image, isNot(result[2].image));
+      expect(result.first.onTap, isNotNull);
+      expect(result.first.childSize, StationDot.box);
+      expect(result[4].childSize, StopDot.box);
+    });
+
+    testWidgets('the network\'s stations from further out, before the stops: those of the metro and the trains only',
+        (tester) async {
+      late List<MapPin> result;
+      const tram = LineSummary(id: 'C01390', name: 'T3a', mode: TransportMode.tram, color: 'FF7F00');
+      const tramStop = StopAreaSummary(id: 'IDFM:8', name: 'Porte de Vincennes', lat: 48.85, lon: 2.41, lines: [tram]);
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) {
+          result = stationPins(context, [chatelet, tramStop, nation], shows: (mode) => mode != TransportMode.rer);
+          return const SizedBox();
+        }),
+      ));
+      // The tram stop is a dot of the stops' zooms; the RER hidden, Châtelet keeps its metro
+      expect([for (final pin in result) pin.label], ['Châtelet', 'Nation']);
+      expect([for (final pin in result) (pin.child! as StationDot).kind], [StationKind.metro, StationKind.metro]);
+      // The metro's from the town on the screen (Paris' are too many further out), the trains' a step further out
+      expect([for (final pin in result) pin.zoom], [PinZoom.metroStation, PinZoom.metroStation]);
+      expect(result.first.shownAt(12), isTrue);
+      expect(result.first.shownAt(11.9), isFalse);
+      expect(result.first.shownAt(13), isFalse);
+      final trains = stationPins(tester.element(find.byType(SizedBox)), [chatelet]);
+      expect(trains.single.zoom, PinZoom.station);
+      expect(trains.single.shownAt(11), isTrue);
+      expect(trains.single.shownAt(10.9), isFalse);
+      expect(result.first.onTap, isNotNull);
     });
 
     testWidgets("on a stop's page, its own marker at every zoom, the others' as anywhere else", (tester) async {

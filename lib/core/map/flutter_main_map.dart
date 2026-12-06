@@ -387,7 +387,7 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
           int layer(MapPin pin) => pin.closeUp
               ? 0
               : switch (pin.zoom) {
-                  PinZoom.stopDot => 1,
+                  PinZoom.metroStation || PinZoom.station || PinZoom.stopDot => 1,
                   PinZoom.close => 2,
                   PinZoom.any => 3,
                   PinZoom.stopLines => 4,

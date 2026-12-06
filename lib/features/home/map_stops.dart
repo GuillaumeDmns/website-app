@@ -68,6 +68,30 @@ final mapStopsProvider = FutureProvider.autoDispose<List<StopAreaSummary>>((ref)
   return ref.mobilityApi.stopsInBox(query.minLat, query.minLon, query.maxLat, query.maxLon, limit: mapStopsLimit);
 });
 
+/// Every station of the network's metro, trains and trams, with those lines only (`/api/v2/stations`, from the GTFS:
+/// no real-time quota): asked once, kept while the app runs, like the lines' paths. The map shows those of the metro
+/// and the trains from further out than the stops of the part it shows ([PinZoom.station]).
+final stationsProvider = FutureProvider<List<StopAreaSummary>>((ref) => ref.mobilityApi.stations());
+
+/// The pictograms of the [stations] of the trains, then of the metro, from further out than the stops
+/// ([PinZoom.station], [PinZoom.metroStation]),
+/// their lines among [shows]; a tap opens the station. The stops of the part shown take over from [PinZoom.stopDotZoom].
+List<MapPin> stationPins(BuildContext context, Iterable<StopAreaSummary> stations, {bool Function(TransportMode mode)? shows}) => [
+      for (final station in stations)
+        if (stationKindOf(station.lines.where((line) => shows == null || shows(line.mode)).toList()) case final kind?
+            when kind != StationKind.stop)
+          MapPin(
+            point: LatLng(station.lat, station.lon),
+            color: StopMarker.box,
+            label: station.name,
+            onTap: () => context.push(Routes.stop(station.id)),
+            zoom: kind == StationKind.metro ? PinZoom.metroStation : PinZoom.station,
+            childSize: StationDot.box,
+            image: 'stop-dot-${kind.name}',
+            child: StationDot(kind: kind),
+          ),
+    ];
+
 /// The stop of [departures] for its marker: with the lines of its departures when it comes without its own
 StopAreaSummary markerStop(StopDepartures departures) => departures.stop.lines.isNotEmpty
     ? departures.stop
@@ -123,8 +147,10 @@ List<MapPin> stopPins(
     // Drawn again last: on top
     pins.remove(stop.id);
     final isOpened = stop.id == opened;
-    // From afar, a dot (the opened stop keeps its marker at every zoom)
-    final dot = isOpened
+    // From afar, by its rank (the opened stop keeps its marker at every zoom): a station of the metro or the trains its
+    // pictogram, a tram stop a dot, a bus stop nothing (close up only, with its lines): one point each looked alike
+    final kind = stationKindOf(lines.isEmpty ? stop.lines : lines);
+    final dot = isOpened || kind == null
         ? null
         : MapPin(
             point: point,
@@ -132,9 +158,9 @@ List<MapPin> stopPins(
             label: stop.name,
             onTap: open,
             zoom: PinZoom.stopDot,
-            childSize: StopDot.box,
-            image: 'stop-dot',
-            child: const StopDot(),
+            childSize: kind == StationKind.stop ? StopDot.box : StationDot.box,
+            image: 'stop-dot-${kind.name}',
+            child: kind == StationKind.stop ? const StopDot() : StationDot(kind: kind),
           );
     final zoom = isOpened ? PinZoom.any : PinZoom.stopLines;
     if (lines.isEmpty) {
@@ -240,6 +266,55 @@ class StopMarker extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What a stop is seen as from afar ([PinZoom.stopDot]): a station of the trains (RER, Transilien, TER) or of the metro
+/// with its pictogram, a tram stop as a dot; a bus stop not at all (close up only)
+enum StationKind { train, metro, stop }
+
+/// How a stop of [lines] shows from afar, its heaviest mode's ([StationKind]); null for a bus stop (shown close only).
+/// A stop whose lines aren't known keeps a dot.
+StationKind? stationKindOf(List<LineSummary> lines) {
+  if (lines.isEmpty) {
+    return StationKind.stop;
+  }
+  final modes = {for (final line in lines) line.mode};
+  if (modes.any((mode) => mode.isRail)) {
+    return StationKind.train;
+  }
+  if (modes.contains(TransportMode.metro)) {
+    return StationKind.metro;
+  }
+  return modes.contains(TransportMode.tram) ? StationKind.stop : null;
+}
+
+/// A station seen from afar ([PinZoom.stopDot]): its mode's pictogram, white on a disc as dark as a stop's marker,
+/// ringed with white, larger than a stop's dot (a station is no bus pole)
+class StationDot extends StatelessWidget {
+  const StationDot({super.key, required this.kind});
+
+  final StationKind kind;
+
+  /// The disc's diameter, its white ring included
+  static const size = 17.0;
+
+  /// The box it is drawn in: room around it to tap it
+  static const box = Size.square(24);
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: StopMarker.box,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 1.5),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2)],
+          ),
+          child: Icon(kind == StationKind.metro ? Icons.subway : Icons.train, size: 10, color: Colors.white),
+        ),
+      );
 }
 
 /// A stop seen from afar, before its lines show ([PinZoom.stopDot]): a small dot as dark as its marker's box, ringed

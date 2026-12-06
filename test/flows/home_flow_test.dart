@@ -54,11 +54,17 @@ void main() {
     ]) {
       expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(minTapTarget));
     }
-    // A kind's chip is touched on 48 dp too, a tap just above the chip drawn still choosing it
+    // A kind's chip is touched on 48 dp too, but over the chip only: a tap just above the chip drawn still chooses it,
+    // one just under it is the map's (a marker there)
     final bus = find.descendant(of: find.byType(MapKindChips), matching: find.byType(FilterChip)).at(ModeKind.bus.index);
-    expect(tester.getSize(bus).height, greaterThanOrEqualTo(minTapTarget));
-    final drawn = tester.getRect(find.descendant(of: bus, matching: find.text(currentL10n.filterBus)));
+    final band = find.ancestor(of: bus, matching: find.byType(GestureDetector)).first;
+    expect(tester.getSize(band).height, greaterThanOrEqualTo(minTapTarget));
+    final drawn = tester.getRect(bus);
+    expect(tester.getRect(band).bottom, drawn.bottom);
     await tester.tapAt(Offset(drawn.center.dx, drawn.top - 10));
+    await settle(tester);
+    expect(container.read(mapHiddenKindsProvider), {ModeKind.bus});
+    await tester.tapAt(Offset(drawn.center.dx, drawn.bottom + 6));
     await settle(tester);
     expect(container.read(mapHiddenKindsProvider), {ModeKind.bus});
 
@@ -122,6 +128,20 @@ void main() {
     expect(badgeOf('C02000'), findsWidgets);
     expect(badgeOf('C01371'), findsNothing);
     expect(find.text(currentL10n.mapKindsHidden(3, 'Métro, RER · Train et tram')), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("the home map has the network's stations from further out, asked once", (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final pins = container.read(mapOverlaysProvider)[container.read(routerLocationProvider)]!.pins;
+    expect([for (final pin in pins) if (pin.zoom == PinZoom.station || pin.zoom == PinZoom.metroStation) pin.label], ['Châtelet', 'Gare de Lyon', 'Nation']);
+    // Leaving and coming back asks nothing more
+    await tapOn(tester, find.text('Châtelet').first);
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    expect(backend.requestsTo('/api/v2/stations'), hasLength(1));
 
     await closeApp(tester);
   });

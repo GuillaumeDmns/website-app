@@ -18,6 +18,7 @@ import '../../core/storage/local_store.dart';
 import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_widgets.dart';
 import '../favorites/favorites_controller.dart';
@@ -136,9 +137,14 @@ class MapKindChips extends ConsumerWidget {
       child: Row(
         children: [
           for (final kind in ModeKind.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
+            // Touched on a band of 48 dp as Material asks, but over the chip only, never under it: the map's markers
+            // just under the chips are theirs (a tap there hid the buses)
+            _UpwardTapBand(
+              onTap: !hidden.contains(kind) && hidden.length == ModeKind.values.length - 1
+                  ? null
+                  : () => ref.read(mapHiddenKindsProvider.notifier).toggle(kind),
               child: FilterChip(
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 tooltip: hidden.contains(kind) ? context.l10n.mapKindHidden(kind.label) : context.l10n.mapKindShown(kind.label),
                 avatar: hidden.contains(kind) ? const Icon(Icons.visibility_off, size: 16, color: _hiddenInk) : null,
                 label: Text(kind.label),
@@ -166,6 +172,28 @@ class MapKindChips extends ConsumerWidget {
   }
 }
 
+/// A chip of [MapKindChips] in a band [minTapTarget] high, the chip at its bottom: the band over it is touched too
+class _UpwardTapBand extends StatelessWidget {
+  const _UpwardTapBand({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: minTapTarget),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Align(alignment: Alignment.bottomCenter, widthFactor: 1, heightFactor: 1, child: child),
+          ),
+        ),
+      );
+}
+
 /// [MapKindChips] over the map while the home page is shown (the shell puts it under GO's bar)
 class HomeMapKinds extends ConsumerWidget {
   const HomeMapKinds({super.key});
@@ -175,7 +203,7 @@ class HomeMapKinds extends ConsumerWidget {
     if (ref.watch(routerLocationProvider) != Routes.home) {
       return const SizedBox.shrink();
     }
-    return const Padding(padding: EdgeInsets.only(top: 4), child: MapKindChips());
+    return const MapKindChips();
   }
 }
 

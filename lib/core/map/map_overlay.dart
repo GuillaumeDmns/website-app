@@ -76,6 +76,13 @@ enum PinZoom {
   /// Whatever the zoom
   any(),
 
+  /// A train station seen from further out, before the stops: its pictogram, from [stationZoom] until [stopDotZoom]
+  station(min: stationZoom, max: stopDotZoom),
+
+  /// A metro station seen from further out: its pictogram, from [metroStationZoom] (closer than the trains': Paris'
+  /// are too many further out) until [stopDotZoom]
+  metroStation(min: metroStationZoom, max: stopDotZoom),
+
   /// A stop seen from afar: a dot, from [stopDotZoom] until [stopLinesZoom]
   stopDot(min: stopDotZoom, max: stopLinesZoom),
 
@@ -87,6 +94,12 @@ enum PinZoom {
   close(min: stopLinesZoom);
 
   const PinZoom({this.min, this.max});
+
+  /// From where the train stations show: a town and its suburbs on the screen
+  static const stationZoom = 11.0;
+
+  /// From where the metro stations show: the town on the screen
+  static const metroStationZoom = 12.0;
 
   /// From where stops show as dots: a part of the town on the screen
   static const stopDotZoom = 13.0;

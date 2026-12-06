@@ -30,6 +30,9 @@ class MobilityApi {
   /// The paths of every metro, RER, train, tram and cable car line: the network under the map's stops
   Future<List<LinePaths>> guidedLinePaths() => _getList('/api/v2/line-paths', LinePaths.fromJson);
 
+  /// Every station of the metro, RER, train, tram and cable car lines, with those lines only (GTFS)
+  Future<List<StopAreaSummary>> stations() => _getList('/api/v2/stations', StopAreaSummary.fromJson);
+
   /// The paths of the bus lines crossing a box (at most 0.1° a side), cut to it
   Future<List<LinePaths>> busLinePaths(double minLat, double minLon, double maxLat, double maxLon) =>
       _getList('/api/v2/line-paths/bus', LinePaths.fromJson, {'minLat': minLat, 'minLon': minLon, 'maxLat': maxLat, 'maxLon': maxLon});
