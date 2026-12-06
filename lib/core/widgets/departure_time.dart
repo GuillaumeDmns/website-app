@@ -104,31 +104,11 @@ class RetimedClock extends StatelessWidget {
   final TextStyle? style;
   final bool stacked;
 
-  /// Minutes between the clocks [planned] and [time] print ([formatClock]: local time, to the minute): late above 0,
-  /// early below; 0 when shown on time, less than [shownOffset] off and not [delayed] (`showsLate`, `showsEarly`: the
-  /// RER A's +45 s, 21:07:41 then 21:08:26, is on time), or when both print the same minute
-  static int moved(DateTime time, DateTime? planned, {bool delayed = false}) {
-    if (planned == null) {
-      return 0;
-    }
-    final off = time.difference(planned);
-    if (!showsLate(off, delayed: delayed) && !showsEarly(off)) {
-      return 0;
-    }
-    return _printedMinute(time).difference(_printedMinute(planned)).inMinutes;
-  }
+  /// Minutes between the clocks [planned] and [time] print: the app's one rule, [movedMinutes]
+  static int moved(DateTime time, DateTime? planned, {bool delayed = false}) => movedMinutes(time, planned, delayed: delayed);
 
-  /// The time to print: on time ([moved] 0), the [planned] one (Citymapper's 22:44 for a train due 22:44:00 and
-  /// expected 22:44:50: the schedule's minute, which a few seconds more or less never change; the minutes left are
-  /// still counted from [time]), else [time]
-  static DateTime shown(DateTime time, DateTime? planned, {bool delayed = false}) =>
-      planned != null && moved(time, planned, delayed: delayed) == 0 ? planned : time;
-
-  /// The minute [formatClock] prints for [time]: its local time without the seconds
-  static DateTime _printedMinute(DateTime time) {
-    final local = time.toLocal();
-    return local.subtract(Duration(seconds: local.second, milliseconds: local.millisecond, microseconds: local.microsecond));
-  }
+  /// The time to print: [shownTime]
+  static DateTime shown(DateTime time, DateTime? planned, {bool delayed = false}) => shownTime(time, planned, delayed: delayed);
 
   /// The color of a time moved by [minutes]: the delay's when late, blue when early, null on time
   static Color? colorOf(BuildContext context, int minutes) => switch (minutes) {

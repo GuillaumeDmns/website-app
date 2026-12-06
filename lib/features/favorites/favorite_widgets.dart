@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -324,7 +325,13 @@ class FavoriteStopsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(context.l10n.myStops),
+        // Real time as the departures around: how fresh it is, the oldest of its stops
+        SectionTitle(
+          context.l10n.myStops,
+          trailing: UpdatedAgo<StopDepartures>.all(
+            values: [for (final stop in stops) ref.watch(stopDeparturesProvider(stop.stopAreaId!))],
+          ),
+        ),
         for (final stop in stops)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

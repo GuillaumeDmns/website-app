@@ -154,6 +154,9 @@ String? featureOfLocation(String location) {
     '/traffic' => 'traffic',
     _ when path.startsWith('/stops/') => 'stop',
     _ when path.startsWith('/lines/') => 'line',
+    // A Vélib station's page, a point of the map's (its long press)
+    _ when path.startsWith('/bikes/') => 'bikes',
+    '/place' => 'map',
     _ => null,
   };
 }

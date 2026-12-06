@@ -40,6 +40,9 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
   /// points to frame change
   List<LatLng>? _framedFit;
   bool _centeredOnUser = false;
+
+  /// The opening view framed ([MapOverlay.opening]), or the user moved the map before it came
+  bool _openingDone = false;
   Timer? _centerDebounce;
 
   /// Follow camera of the overlay (GO on foot), and whether the user moved the map away from it
@@ -157,10 +160,15 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
     if (_following != null) {
       _stopFollowing();
     }
+    if (_ready && overlay.fit.isEmpty && _framedFit == null && !_openingDone && overlay.opening.length > 1) {
+      _openingDone = true;
+      _fit(overlay.opening, maxZoom: 17);
+    }
     if (!_ready || overlay.fit.isEmpty || listEquals(overlay.fit, _framedFit)) {
       return;
     }
     _framedFit = overlay.fit;
+    _openingDone = true;
 
     // Also for a single point, so that it is centered in the part of the map not hidden by the panel
     _fit(overlay.fit, maxZoom: overlay.fit.length == 1 ? 16 : 17);
@@ -234,7 +242,30 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
     }
   }
 
+  /// "Ma position": the user in the middle of the part of the map above the panel, closer when zoomed out far
+  void _toUser(LatLng user) {
+    _openingDone = true;
+    final zoom = math.max(_controller.mapController.camera.zoom, 16.0);
+    _cameraInset = _inset(widget.panel?.resting);
+    _animating(const Duration(milliseconds: 500));
+    _controller.animatedFitCamera(
+      cameraFit: CameraFit.coordinates(
+        coordinates: [user],
+        padding: framePadding(widget.panel?.resting ?? 0, _height),
+        maxZoom: zoom,
+        minZoom: zoom,
+      ),
+    );
+  }
+
   void _onMapEvent(MapEvent event) {
+    if (switch (event.source) {
+      MapEventSource.dragStart || MapEventSource.multiFingerGestureStart || MapEventSource.doubleTap ||
+      MapEventSource.scrollWheel => true,
+      _ => false,
+    }) {
+      _openingDone = true;
+    }
     // Moving the map by hand stops following until "Recentrer"
     if (_following != null && !_followPaused && switch (event.source) {
           MapEventSource.dragStart || MapEventSource.multiFingerGestureStart || MapEventSource.doubleTap ||
@@ -356,7 +387,7 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
           int layer(MapPin pin) => pin.closeUp
               ? 0
               : switch (pin.zoom) {
-                  PinZoom.stopDot => 1,
+                  PinZoom.metroStation || PinZoom.station || PinZoom.stopDot => 1,
                   PinZoom.close => 2,
                   PinZoom.any => 3,
                   PinZoom.stopLines => 4,
@@ -406,6 +437,11 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
           ListenableBuilder(
             listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
             builder: (context, _) => RecenterButton(bottom: _inset(widget.panel?.live), onPressed: _recenter),
+          ),
+        if (overlay.follow == null && user != null)
+          ListenableBuilder(
+            listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
+            builder: (context, _) => MyLocationButton(bottom: _inset(widget.panel?.live), onPressed: () => _toUser(user)),
           ),
         RichAttributionWidget(
           alignment: AttributionAlignment.bottomLeft,

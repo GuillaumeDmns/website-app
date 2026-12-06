@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../../app/routes.dart';
 import '../../app/shell.dart';
 import '../../core/api/models.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/utils/time_format.dart';
@@ -411,12 +412,12 @@ class _Filters extends StatelessWidget {
             padding: const EdgeInsets.only(right: 8),
             child: Text(context.l10n.avoidModes, style: theme.textTheme.labelLarge?.copyWith(color: context.colors.muted)),
           ),
-          for (final mode in JourneyRequest.choosableModes) ...[
+          for (final kind in JourneyRequest.choosableKinds) ...[
             _AvoidChip(
-              mode: mode,
-              avoided: request.avoids(mode),
-              onChanged: request.avoids(mode) || request.allowedCount > 1
-                  ? (avoided) => onChanged(request.withMode(mode, !avoided))
+              kind: kind,
+              avoided: request.avoids(kind),
+              onChanged: request.avoids(kind) || request.allowedCount > 1
+                  ? (avoided) => onChanged(request.withKind(kind, !avoided))
                   : null,
             ),
             const SizedBox(width: 6),
@@ -428,11 +429,12 @@ class _Filters extends StatelessWidget {
   }
 }
 
-/// A mode of the "Éviter" row: plain while journeys may use it, dark and crossed out once avoided
+/// A kind of the "Éviter" row, split as on the map ([ModeKind]): plain while journeys may use it, dark and crossed
+/// out once avoided
 class _AvoidChip extends StatelessWidget {
-  const _AvoidChip({required this.mode, required this.avoided, required this.onChanged});
+  const _AvoidChip({required this.kind, required this.avoided, required this.onChanged});
 
-  final TransportMode mode;
+  final ModeKind kind;
   final bool avoided;
 
   /// Null: the only mode left, which can't be avoided
@@ -442,9 +444,9 @@ class _AvoidChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return FilterChip(
-      tooltip: avoided ? context.l10n.modeAvoided(mode.label) : context.l10n.avoidMode(mode.label),
+      tooltip: avoided ? context.l10n.modeAvoided(kind.label) : context.l10n.avoidMode(kind.label),
       avatar: avoided ? Icon(Icons.block, size: 16, color: scheme.surface) : null,
-      label: Text(mode.label),
+      label: Text(kind.label),
       labelStyle: avoided
           ? TextStyle(color: scheme.surface, decoration: TextDecoration.lineThrough, decorationColor: scheme.surface)
           : null,

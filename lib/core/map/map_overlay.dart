@@ -76,6 +76,13 @@ enum PinZoom {
   /// Whatever the zoom
   any(),
 
+  /// A train station seen from further out, before the stops: its pictogram, from [stationZoom] until [stopDotZoom]
+  station(min: stationZoom, max: stopDotZoom),
+
+  /// A metro station seen from further out: its pictogram, from [metroStationZoom] (closer than the trains': Paris'
+  /// are too many further out) until [stopDotZoom]
+  metroStation(min: metroStationZoom, max: stopDotZoom),
+
   /// A stop seen from afar: a dot, from [stopDotZoom] until [stopLinesZoom]
   stopDot(min: stopDotZoom, max: stopLinesZoom),
 
@@ -87,6 +94,12 @@ enum PinZoom {
   close(min: stopLinesZoom);
 
   const PinZoom({this.min, this.max});
+
+  /// From where the train stations show: a town and its suburbs on the screen
+  static const stationZoom = 11.0;
+
+  /// From where the metro stations show: the town on the screen
+  static const metroStationZoom = 12.0;
 
   /// From where stops show as dots: a part of the town on the screen
   static const stopDotZoom = 13.0;
@@ -340,6 +353,7 @@ class MapOverlay {
     this.network = const [],
     this.fit = const [],
     this.follow,
+    this.opening = const [],
   });
 
   static const empty = MapOverlay();
@@ -356,7 +370,12 @@ class MapOverlay {
   /// Instead of framing [fit], the camera follows the user (until they move the map themselves)
   final MapFollow? follow;
 
-  MapOverlay withFollow(MapFollow? follow) => MapOverlay(pins: pins, paths: paths, network: network, fit: fit, follow: follow);
+  /// Points framed once, when the map opens on the user (the home page: the user and the stops closest to them), unless
+  /// the user moved the map or a page framed something first
+  final List<LatLng> opening;
+
+  MapOverlay withFollow(MapFollow? follow) =>
+      MapOverlay(pins: pins, paths: paths, network: network, fit: fit, follow: follow, opening: opening);
 }
 
 /// A position of the user and how sure it is: the accuracy (m) of the fix it comes from, null when unknown
@@ -439,7 +458,12 @@ class _MapOverlayScopeState extends ConsumerState<MapOverlayScope> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final before = _location;
     _location = GoRouterState.of(context).uri.toString();
+    // The same page at another address (its parameters replaced: a line's vehicle opened): its overlay moves there
+    if (before != null && before != _location) {
+      Future.microtask(() => _overlays.remove(before));
+    }
     _publish();
   }
 

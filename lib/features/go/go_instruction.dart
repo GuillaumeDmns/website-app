@@ -74,7 +74,7 @@ GoInstruction goInstruction(GoState state, DateTime now) {
     return GoInstruction(
       icon: Icons.flag,
       title: currentL10n.goArrived,
-      subtitle: state.journey.sections.lastOrNull?.to?.name,
+      subtitle: stopName(state.journey.sections.lastOrNull?.to?.name ?? ''),
       detail: currentL10n.goArrivedAt(formatClock(arrivedAt)) +
           (late.abs() >= 1 ? currentL10n.goPlannedSuffix(formatClock(state.journey.arrival)) : currentL10n.goAsPlannedSuffix),
     );
@@ -108,15 +108,15 @@ GoInstruction goInstruction(GoState state, DateTime now) {
     case GoPhase.onBoard:
       final left = tracker.stopsLeft(progress);
       final stops = section.stops;
-      final nextStop = progress.stopIndex + 1 < stops.length ? stops[progress.stopIndex + 1].name : null;
+      final nextStop = progress.stopIndex + 1 < stops.length ? stopName(stops[progress.stopIndex + 1].name) : null;
       final arrival = section.arrival;
       return GoInstruction(
         line: section.line,
         icon: Icons.directions_transit,
         title: left <= 1 ? currentL10n.goGetOffNext : currentL10n.goStayOnBoard,
         subtitle: left <= 1
-            ? section.to?.name
-            : currentL10n.goGetOffInAt(left, section.to?.name ?? ''),
+            ? stopName(section.to?.name ?? '')
+            : currentL10n.goGetOffInAt(left, stopName(section.to?.name ?? '')),
         detail: [
           if (nextStop != null && left > 1) currentL10n.goNextStop(nextStop),
           currentL10n.goArrivalAround(formatClock(arrival)),

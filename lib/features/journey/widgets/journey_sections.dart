@@ -178,7 +178,7 @@ class _BikeShareTile extends ConsumerWidget {
       time: formatClock(start ? section.departure : section.arrival),
       dot: true,
       child: InkWell(
-        onTap: live == null ? null : () => showBikeStationSheet(context, live),
+        onTap: live == null ? null : () => openBikeStation(context, live),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

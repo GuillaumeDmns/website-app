@@ -29,6 +29,7 @@ import '../traffic/traffic_providers.dart';
 import 'line_paths.dart';
 import 'map_stops.dart';
 import 'nearby_departures.dart';
+import '../../core/utils/mode_kind.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -54,18 +55,32 @@ class HomeScreen extends ConsumerWidget {
     final searched = !isUser && !tooFar ? LatLng(key.lat, key.lon) : null;
     final scheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(mapHiddenKindsProvider);
-    final transitShown = MapKind.values.any((kind) => kind != MapKind.bikes && !hidden.contains(kind));
+    final transitShown = ModeKind.values.any((kind) => kind != ModeKind.bikes && !hidden.contains(kind));
+    // The list may show what the map hides ("Tout afficher" under it)
+    final listed = ref.watch(nearbyHiddenKindsProvider);
+    final transitListed = ModeKind.values.any((kind) => kind != ModeKind.bikes && !listed.contains(kind));
     final theme = Theme.of(context);
 
     return MapOverlayScope(
       // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
       // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top. Under them the
       // lines of the kinds shown: metro, trains and trams at every zoom, buses close up.
-      overlay: MapOverlay(network: homeNetwork(ref, hidden), paths: [
+      overlay: MapOverlay(
+          network: homeNetwork(ref, hidden),
+          // The map opens on the user (within 100 m) and the stops closest to them
+          opening: openingView(isUser ? LatLng(key.lat, key.lon) : null, stops),
+          paths: [
         if (searched != null)
           MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
       ], pins: [
-        if (!hidden.contains(MapKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
+        if (!hidden.contains(ModeKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
+        // The network's stations from further out, then the stops of the part shown
+        if (transitShown)
+          ...stationPins(
+            context,
+            ref.watch(stationsProvider).value ?? const <StopAreaSummary>[],
+            shows: hidden.isEmpty ? null : (mode) => kindShown(hidden, mode),
+          ),
         if (transitShown)
           ...stopPins(
             context,
@@ -172,10 +187,10 @@ class HomeScreen extends ConsumerWidget {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
                 sliver: SliverToBoxAdapter(
-                  child: transitShown ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
+                  child: transitListed ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
                 ),
               ),
-              if (!hidden.contains(MapKind.bikes))
+              if (!listed.contains(ModeKind.bikes))
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),
@@ -188,6 +203,18 @@ class HomeScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Stops the map opens on, with the user
+const _openingStops = 3;
+
+/// What the map shows when it opens on [user]: them and the [_openingStops] stops closest to them (of [stops], the
+/// departures around, closest first); nothing without a position or a stop
+List<LatLng> openingView(LatLng? user, List<StopDepartures> stops) {
+  if (user == null || stops.isEmpty) {
+    return const [];
+  }
+  return [user, for (final departures in stops.take(_openingStops)) LatLng(departures.stop.lat, departures.stop.lon)];
 }
 
 /// The place the user likely heads to now and the daily trip there, both or none (see [_Suggestion]): computed with

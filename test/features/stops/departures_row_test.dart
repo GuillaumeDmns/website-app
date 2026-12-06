@@ -21,6 +21,19 @@ void main() {
       expect(followingDepartures(departures, now, count: 1), 'puis 12 min');
     });
 
+    test('on the scale of nearness, lowered within the sentence; the same one twice said once', () {
+      final atPlatform = Departure(time: now.add(const Duration(seconds: 10)), realtime: true, atStop: true);
+      expect(
+        followingDepartures([departure(inMinutes(1)), atPlatform, departure(inMinutes(10))], now, mode: TransportMode.metro),
+        'puis à quai et 10 min',
+      );
+      expect(
+        followingDepartures([departure(inMinutes(1)), Departure(time: now.add(const Duration(seconds: 50)), realtime: true)], now),
+        'puis en approche',
+      );
+      expect(followingDepartures([departure(inMinutes(1)), departure(inMinutes(2)), departure(inMinutes(2))], now), 'puis 2 min ×2');
+    });
+
     test('none after it: nothing', () {
       expect(followingDepartures([departure(inMinutes(7))], now), isNull);
       expect(followingDepartures(const [], now), isNull);

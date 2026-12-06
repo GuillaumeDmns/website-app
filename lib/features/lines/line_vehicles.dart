@@ -232,8 +232,14 @@ enum Punctuality {
   /// Late from [shownOffset], like the delays shown in the vehicle sheet (a vehicle has no real-time status)
   static Punctuality of(Vehicle vehicle) => switch (vehicle.delaySeconds) {
         null => unknown,
-        final delay when showsLate(Duration(seconds: delay)) => late,
+        _ when delayMinutes(vehicle) > 0 => late,
         _ => onTime,
+      };
+
+  /// Its delay as the clocks shown differ ([movedMinutes]: its time planned is its time expected less its delay)
+  static int delayMinutes(Vehicle vehicle) => switch (vehicle.delaySeconds) {
+        null => 0,
+        final delay => movedMinutes(vehicle.expectedAt, vehicle.expectedAt.subtract(Duration(seconds: delay))),
       };
 }
 
@@ -528,7 +534,7 @@ String vehicleWhen(Vehicle vehicle, DateTime now, TransportMode mode, {required 
 
 /// Its delay in words, `3 min de retard`, when late ([Punctuality.late])
 String? vehicleDelay(Vehicle vehicle) =>
-    Punctuality.of(vehicle) == Punctuality.late ? currentL10n.goMinutesLate((vehicle.delaySeconds! / 60).round()) : null;
+    Punctuality.of(vehicle) == Punctuality.late ? currentL10n.goMinutesLate(Punctuality.delayMinutes(vehicle)) : null;
 
 /// `→ Saint-Denis - Pleyel · Madeleine dans 2 min`, `… · Madeleine à quai`
 String vehicleLabel(Vehicle vehicle, DateTime now, TransportMode mode) {

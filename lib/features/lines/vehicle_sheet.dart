@@ -17,9 +17,11 @@ import '../../app/theme.dart';
 /// Mission of a vehicle: the stops it served with their real times (folded), its next stops with their times, kept up
 /// to date while open
 /// [onFollow]: "Suivre", the map keeping the vehicle in view
-Future<void> showVehicleSheet(BuildContext context, {required LineSummary line, required Vehicle vehicle, VoidCallback? onFollow}) {
+/// True when it was closed to open another page (a stop of the vehicle, its line): the page under it keeps it to open
+/// it again when the user comes back ([LineScreen])
+Future<bool?> showVehicleSheet(BuildContext context, {required LineSummary line, required Vehicle vehicle, VoidCallback? onFollow}) {
   final router = GoRouter.of(context);
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<bool>(
     context: context,
     // Above the whole app, not inside the panel or the bottom sheet
     useRootNavigator: true,
@@ -211,7 +213,11 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
         shownPast.any((call) => call.time != null && RetimedClock.moved(call.time!, _PastRow.plannedOf(call)) != 0);
     final name = vehicle?.name ?? run?.name;
     final subtitle = [widget.line.label, ?name].join(' · ');
-    final delay = vehicle?.delaySeconds ?? calls.firstOrNull?.delaySeconds;
+    // Its delay as its next stop's clocks differ (the app's one rule, as its rows below)
+    final delay = switch ((vehicle?.delaySeconds ?? calls.firstOrNull?.delaySeconds, vehicle?.expectedAt ?? calls.firstOrNull?.expectedAt)) {
+      (final seconds?, final at?) => movedMinutes(at, at.subtract(Duration(seconds: seconds))),
+      _ => 0,
+    };
     // On a line of its own, the subtitle having no room left on a phone: a short train, when it left its last stop as
     // measured
     final details = [
@@ -223,7 +229,7 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
     final notFound = vehicle == null && run == null && !runAsync.isLoading;
 
     void openStop(String stopId) {
-      Navigator.pop(context);
+      Navigator.pop(context, true);
       widget.router.push(Routes.stop(stopId));
     }
 
@@ -253,9 +259,9 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                             Flexible(
                               child: Text(subtitle, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis),
                             ),
-                            if (_DelayLabel.shown(delay)) ...[
+                            if (delay != 0) ...[
                               const SizedBox(width: 8),
-                              Flexible(child: _DelayLabel(delay!)),
+                              Flexible(child: _DelayLabel(delay)),
                             ],
                           ],
                         ),
@@ -273,9 +279,16 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                     IconButton(
                       tooltip: context.l10n.vehicleSeeLine,
                       icon: const Icon(Icons.route),
+                      // The line opened with where the user is: the stop, the vehicle's direction, the vehicle open
                       onPressed: () {
-                        Navigator.pop(context);
-                        widget.router.push(Routes.line(widget.line.id));
+                        Navigator.pop(context, true);
+                        widget.router.push(Routes.line(
+                          widget.line.id,
+                          at: widget.query.stop,
+                          direction: vehicle?.direction,
+                          towards: vehicle == null ? widget.destination : null,
+                          vehicle: vehicle?.id,
+                        ));
                       },
                     ),
                   IconButton(
@@ -642,16 +655,13 @@ class _CallRow extends StatelessWidget {
 
 /// `3 min de retard` or `2 min d'avance`, in words (a sign beside a time reads as a sum to make), from [shownOffset] off
 class _DelayLabel extends StatelessWidget {
-  const _DelayLabel(this.seconds);
+  const _DelayLabel(this.minutes);
 
-  final int seconds;
-
-  static bool shown(int? seconds) =>
-      seconds != null && (showsLate(Duration(seconds: seconds)) || showsEarly(Duration(seconds: seconds)));
+  /// Late above 0, early below ([movedMinutes])
+  final int minutes;
 
   @override
   Widget build(BuildContext context) {
-    final minutes = (seconds / 60).round();
     return Text(
       minutes > 0 ? context.l10n.goMinutesLate(minutes) : context.l10n.goMinutesEarly(-minutes),
       maxLines: 1,

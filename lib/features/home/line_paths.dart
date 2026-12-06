@@ -9,7 +9,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/map/map_view.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/geo.dart';
-import 'nearby_departures.dart';
+import '../../core/utils/mode_kind.dart';
 
 /// From how close the home map draws the bus lines, in meters per logical pixel: a few streets on the screen
 /// (MapLibre's zoom 15.5 around Paris). Further out their hundreds of lines hide the town.
@@ -46,10 +46,10 @@ const _maxBusBox = 0.1;
 }
 
 /// A line's paths as the map draws them, in its color (buses thinner), with its kind for the map's filter
-typedef KindLine = ({MapKind kind, NetworkLine line});
+typedef KindLine = ({ModeKind kind, NetworkLine line});
 
 KindLine networkLine(LinePaths paths) {
-  final kind = MapKind.of(paths.line.mode);
+  final kind = ModeKind.of(paths.line.mode);
   return (
     kind: kind,
     line: NetworkLine(
@@ -57,9 +57,9 @@ KindLine networkLine(LinePaths paths) {
       color: parseHexColor(paths.line.color, Colors.grey.shade600),
       lines: [for (final path in paths.paths) shapePoints(path)],
       weight: switch (kind) {
-        MapKind.metro || MapKind.train => 1,
-        MapKind.tram => 0.8,
-        MapKind.bus || MapKind.bikes => 0.6,
+        ModeKind.metro || ModeKind.train => 1,
+        ModeKind.tram => 0.8,
+        ModeKind.bus || ModeKind.bikes => 0.6,
       },
     ),
   );
@@ -85,14 +85,14 @@ final busLinePathsProvider = FutureProvider.autoDispose<List<KindLine>>((ref) as
 
 /// The lines the home map draws under its stops, those of the kinds shown: the buses (close up) under the trams, the
 /// trams under the metro and the trains (the backend's order: metro, trains, trams, buses)
-List<NetworkLine> homeNetwork(WidgetRef ref, Set<MapKind> hidden) {
+List<NetworkLine> homeNetwork(WidgetRef ref, Set<ModeKind> hidden) {
   final guided = ref.watch(guidedLinePathsProvider).value ?? const <KindLine>[];
-  final buses = hidden.contains(MapKind.bus) ? const <KindLine>[] : ref.watch(busLinePathsProvider).value ?? const <KindLine>[];
-  int rank(MapKind kind) => switch (kind) {
-        MapKind.bus || MapKind.bikes => 0,
-        MapKind.tram => 1,
-        MapKind.metro => 2,
-        MapKind.train => 3,
+  final buses = hidden.contains(ModeKind.bus) ? const <KindLine>[] : ref.watch(busLinePathsProvider).value ?? const <KindLine>[];
+  int rank(ModeKind kind) => switch (kind) {
+        ModeKind.bus || ModeKind.bikes => 0,
+        ModeKind.tram => 1,
+        ModeKind.metro => 2,
+        ModeKind.train => 3,
       };
   final shown = [
     for (final line in [...buses, ...guided])
@@ -103,7 +103,7 @@ List<NetworkLine> homeNetwork(WidgetRef ref, Set<MapKind> hidden) {
 }
 
 /// [lines] by [rank], those of the same rank in their order
-List<KindLine> _byRank(List<KindLine> lines, int Function(MapKind kind) rank) {
+List<KindLine> _byRank(List<KindLine> lines, int Function(ModeKind kind) rank) {
   final indexed = [for (final (index, line) in lines.indexed) (index: index, line: line)]
     ..sort((a, b) {
       final byRank = rank(a.line.kind).compareTo(rank(b.line.kind));

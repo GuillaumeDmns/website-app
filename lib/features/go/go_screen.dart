@@ -97,13 +97,13 @@ class _GoScreenState extends ConsumerState<GoScreen> {
     void back() => context.canPop() ? context.pop() : context.go(Routes.home);
 
     if (state == null) {
-      // The session closed itself after the arrival: back home. Only while this page is still the one shown: a button
-      // that stopped GO and opened another page ("Itinéraire retour") has the router busy with it, and going home
-      // now would win over it
+      // The session closed itself after the arrival: back where GO was launched from. Only while this page is still
+      // the one shown: a button that stopped GO and opened another page ("Itinéraire retour") has the router busy with
+      // it, and leaving now would win over it
       if (_pages != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
-            context.go(Routes.home);
+            leaveGo(GoRouter.of(context));
           }
         });
       }

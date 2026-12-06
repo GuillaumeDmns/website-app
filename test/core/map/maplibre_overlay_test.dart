@@ -117,6 +117,8 @@ void main() {
     expect([for (final layer in layers) layer.id], [
       MapLibreOverlay.accuracyLayer,
       MapLibreOverlay.closeUpPinsLayer,
+      MapLibreOverlay.metroStationsLayer,
+      MapLibreOverlay.stationsLayer,
       MapLibreOverlay.stopDotsLayer,
       MapLibreOverlay.closePinsLayer,
       MapLibreOverlay.pinsLayer,
@@ -129,31 +131,37 @@ void main() {
     final closeUp = layers[1] as SymbolStyleLayer;
     expect(closeUp.minZoom, MapPin.closeUpZoom);
     expect(closeUp.filter.toString(), contains('closeUp'));
-    expect((layers[4] as SymbolStyleLayer).minZoom, 0);
-    expect(layers[4].filter.toString(), contains('closeUp'));
+    expect((layers[6] as SymbolStyleLayer).minZoom, 0);
+    expect(layers[6].filter.toString(), contains('closeUp'));
+    // The network's stations from a town on the screen until the stops show, alone, the metro's closer
+    final metro = layers[2] as SymbolStyleLayer;
+    expect((metro.minZoom, metro.maxZoom), (PinZoom.metroStationZoom, PinZoom.stopDotZoom));
+    final stations = layers[3] as SymbolStyleLayer;
+    expect((stations.minZoom, stations.maxZoom), (PinZoom.stationZoom, PinZoom.stopDotZoom));
+    expect(stations.filter.toString(), contains('station'));
     // The stops, by the map itself as it zooms: their dots from a part of the town until their lines show, nothing
     // further out
-    final dots = layers[2] as SymbolStyleLayer;
+    final dots = layers[4] as SymbolStyleLayer;
     expect((dots.minZoom, dots.maxZoom), (PinZoom.stopDotZoom, PinZoom.stopLinesZoom));
     expect(dots.filter.toString(), contains('stopDot'));
-    final lines = layers[6] as SymbolStyleLayer;
+    final lines = layers[8] as SymbolStyleLayer;
     expect((lines.minZoom, lines.maxZoom), (PinZoom.stopLinesZoom, 24));
     expect(lines.filter.toString(), contains('stopLines'));
     // The Vélib stations around from a neighbourhood on the screen, under the stops' lines
-    final close = layers[3] as SymbolStyleLayer;
+    final close = layers[5] as SymbolStyleLayer;
     expect((close.minZoom, close.maxZoom), (PinZoom.stopLinesZoom, 24));
     expect(close.filter.toString(), contains('close'));
-    expect(layers[4].filter.toString(), contains('any'));
-    expect(layers[5], isA<SymbolStyleLayer>());
-    expect(layout(layers[5]), containsPair('icon-rotation-alignment', 'map'));
+    expect(layers[6].filter.toString(), contains('any'));
+    expect(layers[7], isA<SymbolStyleLayer>());
+    expect(layout(layers[7]), containsPair('icon-rotation-alignment', 'map'));
     // The vehicles smaller further out, where a whole line is on the screen
-    expect(layout(layers[5]), containsPair('icon-size', turnedPinSize));
-    expect(layout(layers[4]), containsPair('icon-rotation-alignment', 'viewport'));
+    expect(layout(layers[7]), containsPair('icon-size', turnedPinSize));
+    expect(layout(layers[6]), containsPair('icon-rotation-alignment', 'viewport'));
     // Images made at the screen's density and the map told so: shown at their size, no icon-size
-    expect(layout(layers[4]).containsKey('icon-size'), isFalse);
-    expect(layout(layers[4]), containsPair('icon-allow-overlap', true));
+    expect(layout(layers[6]).containsKey('icon-size'), isFalse);
+    expect(layout(layers[6]), containsPair('icon-allow-overlap', true));
     // The heading lies on the map; the circle too
-    expect(layout(layers[7]), containsPair('icon-pitch-alignment', 'map'));
+    expect(layout(layers[9]), containsPair('icon-pitch-alignment', 'map'));
     expect(layers[0].toJson()['paint'], containsPair('circle-pitch-alignment', 'map'));
   });
 

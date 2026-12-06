@@ -39,6 +39,8 @@ class MapLibreOverlay {
   static const accuracyLayer = 'overlay-accuracy';
   static const closeUpPinsLayer = 'overlay-pins-close-up';
   static const turnedPinsLayer = 'overlay-pins-turned';
+  static const stationsLayer = 'overlay-pins-stations';
+  static const metroStationsLayer = 'overlay-pins-metro-stations';
   static const stopDotsLayer = 'overlay-pins-stop-dots';
   static const closePinsLayer = 'overlay-pins-close';
   static const pinsLayer = 'overlay-pins';
@@ -231,7 +233,7 @@ class MapLibreOverlay {
     final pins = _pins;
     final features = await controller.queryRenderedFeatures(
       QueryGeometry.point(screenPoint),
-      layerIds: const [pinsLayer, turnedPinsLayer, closeUpPinsLayer, stopDotsLayer, closePinsLayer, stopLinesLayer],
+      layerIds: const [pinsLayer, turnedPinsLayer, closeUpPinsLayer, metroStationsLayer, stationsLayer, stopDotsLayer, closePinsLayer, stopLinesLayer],
     );
     MapPin? tapped;
     var top = -1;
@@ -478,6 +480,10 @@ List<StyleLayer> overlayStyleLayers() {
     // The stops: dots from afar under the other pins, their lines closer over them; nothing further out. The map
     // shows each layer at its zooms as it zooms, the stops of a view left behind gone at once. The Vélib stations
     // around close only, under the stops' lines.
+    // From further out, the stations alone (the network's, before the stops of the part shown): the metro's under the
+    // trains', closer
+    upright(MapLibreOverlay.metroStationsLayer, PinZoom.metroStation),
+    upright(MapLibreOverlay.stationsLayer, PinZoom.station),
     upright(MapLibreOverlay.stopDotsLayer, PinZoom.stopDot),
     upright(MapLibreOverlay.closePinsLayer, PinZoom.close),
     upright(MapLibreOverlay.pinsLayer, PinZoom.any),

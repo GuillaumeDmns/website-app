@@ -11,8 +11,9 @@ String formatClock(DateTime time) {
   return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }
 
-/// Short label of a departure as shown in lists: `À quai` (`À l'arrêt` for a bus, or when [mode] is unknown), `3 min`,
-/// `14:52`, `Supprimé`.
+/// Short label of a departure as shown in lists, on the app's one scale of nearness: `À quai` (`À l'arrêt` for a bus,
+/// or when [mode] is unknown) standing there or due within 30 s, `En approche` within the minute, then `3 min`, `14:52`
+/// from an hour; `Supprimé`. Within a sentence, [inSentence] lowers it (`puis à quai et 10 min`).
 String departureLabel(Departure departure, DateTime now, {TransportMode? mode}) {
   final l10n = currentL10n;
   if (departure.cancelled) {
@@ -24,13 +25,19 @@ String departureLabel(Departure departure, DateTime now, {TransportMode? mode}) 
   }
   final minutes = seconds ~/ 60;
   if (minutes < 1) {
-    return l10n.departureUnderOneMinute;
+    return l10n.departureApproaching;
   }
   if (minutes < 60) {
     return l10n.minutesShort(minutes);
   }
   return formatClock(departure.time);
 }
+
+/// [label] of [departureLabel] within a sentence: `à quai`, `en approche` (the times and minutes as they are)
+String inSentence(String label) =>
+    label.isNotEmpty && label[0] != label[0].toLowerCase() && !RegExp(r'^\d').hasMatch(label)
+        ? '${label[0].toLowerCase()}${label.substring(1)}'
+        : label;
 
 /// `250 m`, `1,2 km` (`1.2 km` in English)
 String formatDistance(int meters) =>

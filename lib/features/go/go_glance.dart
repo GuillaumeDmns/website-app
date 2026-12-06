@@ -76,7 +76,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
 
   if (progress.phase == GoPhase.arrived || step == null) {
     return GoGlance(
-      kicker: state.journey.sections.lastOrNull?.to?.name ?? '',
+      kicker: stopName(state.journey.sections.lastOrNull?.to?.name ?? ''),
       action: instruction.title,
       place: instruction.detail,
       icon: Icons.flag,
@@ -98,7 +98,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
         final later = retained.later.roundedMinutes;
         return GoGlance(
           line: line,
-          kicker: [section.from?.name ?? '', ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
+          kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
           action: retained.cancelled ? currentL10n.goCancelledShort(line?.label ?? '') : currentL10n.goMissedShort(line?.label ?? ''),
           hero: later > 0 ? '+$later' : null,
           heroUnit: later > 0 ? currentL10n.minutesUnit : null,
@@ -122,7 +122,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
       return GoGlance(
         line: line,
         icon: Icons.directions_transit,
-        kicker: [section.from?.name ?? '', ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
+        kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
         action: instruction.title,
         hero: departure.isBefore(now) && minutes == 0 ? null : (minutes == 0 ? currentL10n.now : '$minutes'),
         heroUnit: minutes == 0 ? null : currentL10n.minutesUnit,
@@ -136,7 +136,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
     case GoPhase.onBoard:
       final left = tracker.stopsLeft(progress);
       final stops = section.stops;
-      final nextStop = progress.stopIndex + 1 < stops.length ? stops[progress.stopIndex + 1].name : null;
+      final nextStop = progress.stopIndex + 1 < stops.length ? stopName(stops[progress.stopIndex + 1].name) : null;
       // The API's arrival of the vehicle followed, never moved by the delay GO measures itself
       final arrival = section.arrival;
       // The last stretch counts the minutes left, red once the stop is close: a direct train's ten minutes to its only
@@ -160,11 +160,11 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
         line: line,
         icon: Icons.directions_transit,
         kicker: currentL10n.direction(section.headsign ?? ''),
-        action: last ? currentL10n.goGetOffNext : currentL10n.goGetOffAtStop(section.to?.name ?? ''),
+        action: last ? currentL10n.goGetOffNext : currentL10n.goGetOffAtStop(stopName(section.to?.name ?? '')),
         hero: last ? (approaching ? currentL10n.goApproaching : minutes == 0 ? currentL10n.now : '$minutes') : '$left',
         heroUnit: last ? (approaching || minutes == 0 ? null : currentL10n.minutesUnit) : currentL10n.goStopsUnit(left),
         place: [
-          if (last) section.to?.name ?? '' else if (nextStop != null) currentL10n.goNextStopShort(nextStop),
+          if (last) stopName(section.to?.name ?? '') else if (nextStop != null) currentL10n.goNextStopShort(nextStop),
           currentL10n.arrivalAt(formatClock(arrival)),
         ].where((part) => part.isNotEmpty).join(' · '),
         tone: last && arrival.difference(now) <= getOffSoon ? GoTone.urgent : (issue ? GoTone.warn : GoTone.ok),
@@ -177,7 +177,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
       final nextStep = progress.step + 1 < tracker.steps.length ? tracker.steps[progress.step + 1] : null;
       final nextLine = nextStep != null && nextStep.isRide ? nextStep.section.line : null;
       final mode = section.kind == SectionKind.bike ? currentL10n.goKickerByBike : currentL10n.goKickerOnFoot;
-      final towards = section.to?.name ?? '';
+      final towards = stopName(section.to?.name ?? '');
       final meters = metersToGo(state);
 
       // Off the way: said first; recalculated only if the user asks
@@ -226,7 +226,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
       if (section.kind == SectionKind.transfer && nextLine != null) {
         return GoGlance(
           icon: Icons.transfer_within_a_station,
-          kicker: currentL10n.goKickerTransfer(section.from?.name ?? ''),
+          kicker: currentL10n.goKickerTransfer(stopName(section.from?.name ?? '')),
           action: currentL10n.goFollowLine(nextLine.label),
           hero: '$walkMinutes',
           heroUnit: currentL10n.minutesUnit,

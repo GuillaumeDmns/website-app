@@ -114,6 +114,15 @@ void main() {
 
     expect(approach(const Duration(minutes: 2)), currentL10n.departureVehicleApproaching);
     expect(approach(const Duration(seconds: 25)), isNull);
+    // "En approche" already said by the departure, within the minute
+    expect(approach(const Duration(seconds: 50)), isNull);
     expect(approach(const Duration(minutes: 2), atStop: true), isNull);
+    // A metro waiting at its terminus is there, not coming
+    final at = now.add(const Duration(minutes: 2));
+    final waiting = vehicleAt(at).copyWith(fromStopId: null, toStopId: 'IDFM:3');
+    expect(
+      vehicleApproach(Departure(time: at, realtime: true), 'IDFM:2', [waiting], now, mode: TransportMode.metro),
+      currentL10n.vehicleAtPlatform,
+    );
   });
 }

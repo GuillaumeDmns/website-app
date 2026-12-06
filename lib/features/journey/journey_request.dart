@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/api/models.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../l10n/l10n.dart';
 
 /// Start or end of a journey: the user position, a stop area or a point.
@@ -108,32 +109,32 @@ class JourneyRequest {
 
   bool get isComplete => from != null && to != null;
 
-  /// The modes the user chooses from (TER goes with Transilien, Noctilien with the buses)
-  static const choosableModes = [TransportMode.metro, TransportMode.rer, TransportMode.transilien, TransportMode.tram, TransportMode.bus];
+  /// The kinds the user chooses from, as on the map ([ModeKind.transit]: RER and Transilien are one, TER with them,
+  /// Noctilien with the buses)
+  static const choosableKinds = ModeKind.transit;
 
-  /// [mode] is allowed (all are without a choice)
-  bool allows(TransportMode mode) => modes.isEmpty || modes.contains(mode);
+  /// Journeys may use [kind] (every kind without a choice)
+  bool allows(ModeKind kind) => modes.isEmpty || kind.modes.any(modes.contains);
 
-  /// [mode] is left out of the journeys (never without a choice)
-  bool avoids(TransportMode mode) => !allows(mode);
+  /// [kind] is left out of the journeys (never without a choice)
+  bool avoids(ModeKind kind) => !allows(kind);
 
-  /// How many of the [choosableModes] journeys may use
-  int get allowedCount => choosableModes.where(allows).length;
+  /// How many of the [choosableKinds] journeys may use
+  int get allowedCount => choosableKinds.where(allows).length;
 
-  /// [mode] allowed or not; never none, and all of them is no choice
-  JourneyRequest withMode(TransportMode mode, bool allowed) {
-    final chosen = {for (final choosable in choosableModes) if (choosable == mode ? allowed : allows(choosable)) choosable};
-    if (chosen.isEmpty) {
+  /// [kind] allowed or not; never none, and all of them is no choice
+  JourneyRequest withKind(ModeKind kind, bool allowed) => withKinds({
+        for (final choosable in choosableKinds)
+          if (choosable == kind ? allowed : allows(choosable)) choosable,
+      });
+
+  /// Journeys using [kinds] only; never none (unchanged then), and all of them is no choice
+  JourneyRequest withKinds(Set<ModeKind> kinds) {
+    if (kinds.isEmpty) {
       return this;
     }
     return copyWith(
-      modes: chosen.length == choosableModes.length
-          ? <TransportMode>{}
-          : {
-              ...chosen,
-              if (chosen.contains(TransportMode.transilien)) TransportMode.ter,
-              if (chosen.contains(TransportMode.bus)) TransportMode.noctilien,
-            },
+      modes: choosableKinds.every(kinds.contains) ? <TransportMode>{} : {for (final kind in kinds) ...kind.modes},
     );
   }
 
@@ -162,11 +163,32 @@ class JourneyRequest {
         bikeShare: bikeShare ?? this.bikeShare,
       );
 
+  /// [journey] with its ends named as the user chose them ([JourneyPlace.name]): "Travail", not the address Navitia
+  /// gives its point ("20 Rue des Mathurins"), "Ma position", not Navitia's "Position"; a stop keeps the planner's
+  /// name, which is its own. Every journey of a search goes through it ([journeyPlanProvider]).
+  JourneyOption namesOf(JourneyOption journey) {
+    final sections = [...journey.sections];
+    JourneyPoint? named(JourneyPoint? point, JourneyPlace? place) =>
+        // A stop stays itself: chosen as such, or where a journey from "Ma position" starts right at a station
+        point == null || point.stopAreaId != null || place == null || place.stopAreaId != null || place.name.isEmpty
+            ? point
+            : point.copyWith(name: place.name);
+    if (sections.isNotEmpty) {
+      sections.first = sections.first.copyWith(from: named(sections.first.from, from));
+      sections.last = sections.last.copyWith(to: named(sections.last.to, to));
+    }
+    return journey.copyWith(sections: sections);
+  }
+
   /// For a link to [journey]: "Ma position" becomes where the journey starts or ends, which is what the
-  /// recipient needs (their own position would give another journey)
+  /// recipient needs (their own position would give another journey), named a point on the map: the recipient isn't there
   JourneyRequest forSharing(JourneyOption journey) {
     JourneyPlace fixed(JourneyPlace? place, JourneyPoint? point) => place != null && place.isCurrentLocation && point != null
-        ? JourneyPlace.point(name: point.name, lat: point.lat, lon: point.lon)
+        ? JourneyPlace.point(
+            name: point.name == currentL10n.myLocation ? currentL10n.pointOnMap : point.name,
+            lat: point.lat,
+            lon: point.lon,
+          )
         : place ?? const JourneyPlace.currentLocation();
     return copyWith(
       from: fixed(from, journey.sections.firstOrNull?.from),

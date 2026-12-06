@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -83,12 +84,50 @@ void main() {
       expect(parsed.datetime, isNull);
     });
 
+    test('modes chosen by the kinds of the map: RER, Transilien and TER together, Noctiliens with the buses', () {
+      const plain = JourneyRequest();
+      final noTrain = plain.withKind(ModeKind.train, false);
+      expect(noTrain.modes, {TransportMode.metro, TransportMode.tram, TransportMode.bus, TransportMode.noctilien});
+      expect(noTrain.avoids(ModeKind.train), isTrue);
+      expect(noTrain.allowedCount, 3);
+      // All of them again: no choice
+      expect(noTrain.withKind(ModeKind.train, true).modes, isEmpty);
+      // Never none
+      final metroOnly = plain.withKinds({ModeKind.metro});
+      expect(metroOnly.withKind(ModeKind.metro, false).modes, metroOnly.modes);
+      // A link of an older version with the RER alone still allows the trains
+      expect(JourneyRequest.fromQuery({'modes': 'METRO,RER'}).allows(ModeKind.train), isTrue);
+    });
+
     test('swaps start and end', () {
       final swapped = request.swapped();
 
       expect(swapped.from!.stopAreaId, 'IDFM:70003');
       expect(swapped.to!.isCurrentLocation, isTrue);
       expect(swapped.modes, request.modes);
+    });
+
+    test("a journey's ends named as the user chose them, a stop as itself", () {
+      final rideFromStop = samples.transit(DateTime.utc(2026, 10, 10, 8), 300);
+      final plan = samples.journey([
+        samples.walk(DateTime.utc(2026, 10, 10, 7, 55), 300, from: const JourneyPoint(name: 'Position', lat: 48.85, lon: 2.34)),
+        rideFromStop,
+        samples.walk(DateTime.utc(2026, 10, 10, 8, 5), 300, from: samples.point(samples.nation),
+            to: const JourneyPoint(name: '20 Rue des Mathurins', lat: 48.87, lon: 2.33)),
+      ]);
+      const toWork = JourneyRequest(
+        from: JourneyPlace.currentLocation(),
+        to: JourneyPlace.point(name: 'Travail', lat: 48.871, lon: 2.331),
+      );
+      final named = toWork.namesOf(plan);
+      expect(named.sections.first.from!.name, currentL10n.myLocation);
+      expect(named.sections.last.to!.name, 'Travail');
+      // A stop chosen keeps the planner's name; so does a journey starting at a station
+      expect(const JourneyRequest(from: JourneyPlace.stopArea(name: 'Châtelet', id: 'IDFM:70001')).namesOf(plan).sections.first.from!.name,
+          'Position');
+      expect(toWork.namesOf(samples.journey([rideFromStop])).sections.first.from!.name, rideFromStop.from!.name);
+      // Shared, "Ma position" is a point on the map: the recipient isn't there
+      expect(toWork.forSharing(named).from!.name, currentL10n.pointOnMap);
     });
 
     test('replaces my location by the journey start when shared', () {

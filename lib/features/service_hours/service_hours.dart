@@ -93,7 +93,13 @@ class StopServiceHoursSection extends ConsumerWidget {
                     for (final direction in line.directions) (line.line, direction),
                 ].indexed) ...[
                   if (index > 0) const Divider(indent: 36),
-                  ServiceDirectionTile(line: line, direction: direction, now: now, onLine: () => context.push(Routes.line(line.id))),
+                  ServiceDirectionTile(
+                    line: line,
+                    direction: direction,
+                    now: now,
+                    // The line from this stop, towards this direction's destinations
+                    onLine: () => context.push(Routes.line(line.id, at: stopAreaId, towards: direction.name)),
+                  ),
                 ],
               ],
             ),

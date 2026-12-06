@@ -42,6 +42,9 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   /// points to frame change
   List<LatLng>? _framedFit;
   bool _centeredOnUser = false;
+
+  /// The opening view framed ([MapOverlay.opening]), or the user moved the map before it came: it is not framed then
+  bool _openingDone = false;
   Timer? _centerDebounce;
 
   /// Follow camera of the overlay (GO on foot), and whether the user moved the map away from it
@@ -131,24 +134,58 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       _stopFollowing();
     }
     final controller = _controller;
+    if (_ready && controller != null && overlay.fit.isEmpty && _framedFit == null && !_openingDone && overlay.opening.length > 1) {
+      _frameOpening(controller, overlay.opening);
+    }
     if (!_ready || controller == null || overlay.fit.isEmpty || listEquals(overlay.fit, _framedFit)) {
       return;
     }
+    // A page framed: the opening view would take its place
+    _openingDone = true;
     _framedFit = overlay.fit;
     // Where the panel goes to rest: the page just changed, the sheet is on its way
     final padding = framePadding(_restingPanel, _height);
     _animating(const Duration(milliseconds: 500), padding);
     if (overlay.fit.length == 1) {
       unawaited(controller.animateCamera(
-        // Turned as the user left it (the compass puts north up)
-        CameraUpdate.position(center: _geo(overlay.fit.single), zoom: 16, bearing: _bearing.value, pitch: 0, padding: padding),
+        // North up: only a follow turns the map
+        CameraUpdate.position(center: _geo(overlay.fit.single), zoom: 16, bearing: 0, pitch: 0, padding: padding),
         animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
       ));
       return;
     }
     unawaited(controller.animateCamera(
-      CameraUpdate.bounds(_bounds(overlay.fit), bearing: _bearing.value, pitch: 0, padding: padding, maxZoom: 17),
+      CameraUpdate.bounds(_bounds(overlay.fit), bearing: 0, pitch: 0, padding: padding, maxZoom: 17),
       animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
+    ));
+  }
+
+  /// The map opens on the user and the stops closest to them ([MapOverlay.opening]), once: a stop to go to in sight,
+  /// where zoom 16 on the user alone often showed none
+  void _frameOpening(MapController controller, List<LatLng> points) {
+    _openingDone = true;
+    final padding = framePadding(_restingPanel, _height);
+    _animating(const Duration(milliseconds: 500), padding);
+    unawaited(controller.animateCamera(
+      CameraUpdate.bounds(_bounds(points), bearing: 0, pitch: 0, padding: padding, maxZoom: 17),
+      animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
+    ));
+  }
+
+  /// "Ma position": the user in the middle of the part of the map above the panel, closer when zoomed out far
+  void _toUser() {
+    final controller = _controller;
+    final user = _user;
+    if (!_ready || controller == null || user == null) {
+      return;
+    }
+    _openingDone = true;
+    const duration = Duration(milliseconds: 500);
+    final padding = framePadding(_restingPanel, _height);
+    _animating(duration, padding);
+    unawaited(controller.animateCamera(
+      CameraUpdate.position(center: _geo(user), zoom: math.max(controller.camera?.zoom ?? 16, 15), padding: padding),
+      animation: const CameraAnimation.ease(duration: duration),
     ));
   }
 
@@ -401,6 +438,14 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       // A style without one of them (another version of it) is fine as it is
       unawaited(style.layers.remove(id).catchError((Object e) => debugPrint('Map layer $id not removed: $e')));
     }
+    // Its colors left to the lines: greys, white roads, no railway references ([restyledBaseLayer])
+    style.batch(() {
+      for (final layer in style.layers.toList()) {
+        if (restyledBaseLayer(layer.toJson()) case final restyled?) {
+          layer.updateFrom(StyleLayer.fromJson(restyled));
+        }
+      }
+    });
     // The overlay's layers on this style (the map may be created again)
     _layers?.dispose();
     _layers = MapLibreOverlay(style, theme: Theme.of(context), pixelRatio: View.of(context).devicePixelRatio);
@@ -421,6 +466,10 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   }
 
   void _onCameraMoveStart(MapEventCameraMoveStart event) {
+    if (event.reason == CameraChangeReason.gesture) {
+      // Where the user takes the map, the opening view doesn't come over it
+      _openingDone = true;
+    }
     // Moving the map by hand stops following until "Recentrer"
     if (event.reason == CameraChangeReason.gesture && _following != null && !_followPaused) {
       setState(() => _followPaused = true);
@@ -563,13 +612,19 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
             listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
             builder: (context, _) => RecenterButton(bottom: panelInset(_livePanel, _height), onPressed: _recenter),
           ),
+        // Back to the user, whatever the page shows (following them, "Recentrer" does)
+        if (overlay.follow == null && user != null)
+          ListenableBuilder(
+            listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
+            builder: (context, _) => MyLocationButton(bottom: panelInset(_livePanel, _height), onPressed: _toUser),
+          ),
         // Turned by the user (not by the compass of a follow): north up again in a tap
         if (_following == null || _followPaused)
           ListenableBuilder(
             listenable: Listenable.merge([_bearing, widget.panel ?? const AlwaysStoppedAnimation(0)]),
             builder: (context, _) => CompassButton(
               bearing: _bearing.value,
-              bottom: panelInset(_livePanel, _height) + (_following != null ? RecenterButton.extent : 0),
+              bottom: panelInset(_livePanel, _height) + (_following != null || (overlay.follow == null && user != null) ? RecenterButton.extent : 0),
               onPressed: _northUp,
             ),
           ),

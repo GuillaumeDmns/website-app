@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/models.dart';
 import '../../core/platform/live_journey.dart';
+import '../../core/utils/punctuality.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_labels.dart';
@@ -73,14 +74,18 @@ Departure? findFollowed(List<Departure> candidates, Departure followed) {
 /// real time says of it (late, cancelled, only scheduled); the time left is counted by the system from its departure
 LiveDeparture departureLive(FollowedDeparture followed) {
   final departure = followed.departure;
-  final late = departure.aimedTime == null ? 0 : departure.time.difference(departure.aimedTime!).inMinutes;
+  // The board's rule: a train shown on time there is on time here, at the same minute
+  final late = movedMinutes(departure.time, departure.aimedTime, delayed: departure.delayed);
   return LiveDeparture(
     title: '${followed.line.label} · ${followed.destination}',
     status: [
-      if (departure.cancelled) currentL10n.departureCancelled else currentL10n.followLeavesAt(formatClock(departure.time)),
+      if (departure.cancelled)
+        currentL10n.departureCancelled
+      else
+        currentL10n.followLeavesAt(formatClock(shownTime(departure.time, departure.aimedTime, delayed: departure.delayed))),
       followed.stopName,
       ?platformLabel(followed.line, departure.platform),
-      if (!departure.cancelled && late >= 1) currentL10n.goMinutesLate(late),
+      if (!departure.cancelled && late > 0) currentL10n.goMinutesLate(late),
       if (!departure.cancelled && !departure.realtime) currentL10n.goScheduled,
     ].join(' · '),
     departureAt: departure.time,

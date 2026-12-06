@@ -6,7 +6,8 @@ import 'package:latlong2/latlong.dart';
 import '../../app/routes.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
-import '../../core/telemetry/telemetry.dart';
+import '../../app/shell.dart';
+import '../../core/map/map_overlay.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_preferences.dart';
@@ -17,31 +18,57 @@ final mapPlaceProvider = FutureProvider.autoDispose.family<PlaceResult?, LatLng>
   (ref, position) => ref.mobilityApi.reverse(position.latitude, position.longitude),
 );
 
-/// Long press on the map: the point's address, and going there, leaving from there or the departures around
-void showMapPlaceSheet(BuildContext context, LatLng position) {
-  // About 1 m: the same point gives the same address
-  final point = LatLng(double.parse(position.latitude.toStringAsFixed(5)), double.parse(position.longitude.toStringAsFixed(5)));
-  Telemetry.current?.feature('map');
-  showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    showDragHandle: true,
-    builder: (sheetContext) => MapPlaceSheet(
-      position: point,
-      onOpen: (location) {
-        Navigator.pop(sheetContext);
-        context.push(location);
-      },
-    ),
-  );
+/// Long press on the map: the point opens as a page of the panel (an object is a page, a sheet is for an action), the
+/// map above framed on it, its pin where the finger was
+void openMapPlace(BuildContext context, LatLng position) => context.push(Routes.place(position.latitude, position.longitude));
+
+/// A point of the map: its address, and going there, leaving from there or the departures around
+class MapPlaceScreen extends ConsumerWidget {
+  const MapPlaceScreen({super.key, required this.position});
+
+  final LatLng position;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final address = ref.watch(mapPlaceProvider(position));
+    return MapOverlayScope(
+      overlay: MapOverlay(
+        pins: [
+          MapPin(
+            point: position,
+            color: theme.colorScheme.error,
+            icon: Icons.place,
+            size: 30,
+            label: address.value?.name ?? context.l10n.pointOnMap,
+          ),
+        ],
+        fit: [position],
+      ),
+      child: ListView(
+        controller: PanelScrollScope.of(context),
+        padding: const EdgeInsets.fromLTRB(4, 8, 16, 24),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+              Expanded(child: MapPlaceSheet(position: position, onOpen: (location) => context.push(location))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
+/// The address of a point and what to do from there, in [MapPlaceScreen]
 class MapPlaceSheet extends ConsumerWidget {
   const MapPlaceSheet({super.key, required this.position, required this.onOpen});
 
   final LatLng position;
 
-  /// Opens a location of the app (the sheet closes first)
+  /// Opens a location of the app
   final ValueChanged<String> onOpen;
 
   @override
@@ -55,8 +82,9 @@ class MapPlaceSheet extends ConsumerWidget {
     String journey(JourneyRequest request) => Routes.journey(ref.read(journeyPreferencesProvider).apply(request));
 
     return SafeArea(
+      top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

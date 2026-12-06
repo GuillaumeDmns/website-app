@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/utils/colors.dart';
+import '../../../core/utils/punctuality.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/line_badge.dart';
 import '../../../core/widgets/size_reporter.dart';
@@ -48,8 +49,9 @@ class GoRideCard extends ConsumerWidget {
     final minutes = onBoard ? minutesLeft(arrival.difference(now)) : math.max(1, (section.duration / 60).round());
     // Its time past, not there yet: the API didn't know the train late, no figure made up
     final approaching = onBoard && arrival.isBefore(now);
-    final to = section.to?.name ?? '';
-    final nextStop = progress.stopIndex + 1 < stops.length ? stops[progress.stopIndex + 1].name : null;
+    // Stops without their towns, as the walk's card and the journey's detail
+    final to = stopName(section.to?.name ?? '');
+    final nextStop = progress.stopIndex + 1 < stops.length ? stopName(stops[progress.stopIndex + 1].name) : null;
 
     final glance = live && onBoard ? goGlance(state, now) : null;
     final header = glance != null && glance.tone != GoTone.ok
@@ -67,10 +69,10 @@ class GoRideCard extends ConsumerWidget {
             live: live,
             done: done,
           );
-    // Late as the API says it of the departure followed, nothing otherwise
+    // Late as the API says it of the departure followed, nothing otherwise; by the app's one rule of delays, as the
+    // departures listed
     final vehicle = state.currentVehicle;
-    final aimed = vehicle?.aimedTime;
-    final late = vehicle == null || aimed == null ? 0 : (vehicle.time.difference(aimed).inSeconds / 60).round();
+    final late = vehicle == null ? 0 : movedMinutes(vehicle.time, vehicle.aimedTime, delayed: vehicle.delayed);
     return GoCardFrame(
       children: [
         SizeReporter(
@@ -82,7 +84,7 @@ class GoRideCard extends ConsumerWidget {
               if (!live && !done) ...[const SizedBox(height: 12), GoHereButton(card: card)],
               if (live && onBoard && progress.issue == GoIssue.offRoute) ...[const SizedBox(height: 12), GoOffRouteActions(state: state)],
               if (live && onBoard && state.locationOff) ...[const SizedBox(height: 12), GoNoGpsLine(locationOff: state.locationOff)],
-              if (onBoard && late >= 1) ...[
+              if (onBoard && late > 0) ...[
                 const SizedBox(height: 12),
                 GoContextLine(icon: Icons.schedule, text: context.l10n.goMinutesLate(late), color: context.colors.warning),
               ],
@@ -144,7 +146,7 @@ class _StopsRail extends StatelessWidget {
         );
 
     return Semantics(
-      label: context.l10n.goGetOffInAt(state.tracker.stopsLeft(progress), stops[last].name),
+      label: context.l10n.goGetOffInAt(state.tracker.stopsLeft(progress), stopName(stops[last].name)),
       excludeSemantics: onBoard,
       child: TweenAnimationBuilder<double>(
         // From one fix or tick to the next, a glide; at the next stretch the user starts where they are
@@ -160,7 +162,7 @@ class _StopsRail extends StatelessWidget {
                 child: k < 0
                     ? _StopRow.folded(context.l10n.stopsCount(folded))
                     : _StopRow(
-                        name: stops[k].name,
+                        name: stopName(stops[k].name),
                         // Where to get off: the ride's arrival (a stop's time is its departure)
                         time: k == last ? step.section.arrival : step.stopTime(k),
                         color: color,

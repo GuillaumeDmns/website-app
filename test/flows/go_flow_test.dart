@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
@@ -222,6 +223,26 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('"Terminer" goes back to the page GO was launched from', (tester) async {
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(
+          () => _FollowedJourney(followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)))),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+    ]);
+    // A stop's page, GO opened over it by its bar
+    await tapOn(tester, find.text('Châtelet'));
+    expect(find.byType(StopScreen), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.go).first);
+    expect(find.byType(GoScreen), findsOneWidget);
+
+    await tapOn(tester, find.byTooltip(currentL10n.goStop));
+    await tapOn(tester, find.text(currentL10n.finish));
+    expect(find.byType(GoScreen), findsNothing);
+    expect(find.byType(StopScreen), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the dots over the cards: the one going on said to screen readers, the others visible (3:1)', (tester) async {
     await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)));
 
@@ -326,6 +347,25 @@ void main() {
     // Up to the arrival, which offers "Je suis arrivé"
     await swipe(tester, cards: 3);
     expect(find.text(currentL10n.goImArrived), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("waiting for a departure the real time doesn't follow: \"horaire prévu\", never \"À l'heure\"", (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (_) {
+      final now = DateTime.now();
+      return FakeResponse([
+        for (final minutes in [7, 12, 17])
+          ride(now.add(Duration(minutes: minutes))).copyWith.departure(realtime: false).toJson(),
+      ]);
+    });
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)),
+        backend: backend);
+
+    final card = find.byType(GoDeparturesCard);
+    expect(find.descendant(of: card, matching: find.textContaining(currentL10n.goOnTime, findRichText: true)), findsNothing);
+    expect(find.descendant(of: card, matching: find.textContaining(currentL10n.goScheduled, findRichText: true)), findsWidgets);
 
     await closeApp(tester);
   });
@@ -440,6 +480,32 @@ void main() {
     final header = tester.widget<AnimatedContainer>(find.ancestor(of: find.text(currentL10n.goGetOffNext), matching: find.byType(AnimatedContainer)).first);
     expect((header.decoration as BoxDecoration?)?.color, AppColors.light.cancelled);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('on board and at the arrival, the stops and the destination without their towns', (tester) async {
+    // As the planner names them: "Gare Saint-Lazare (Paris)", "42 Rue de Maubeuge (Paris)"
+    final towns = journey([
+      transit(inMinutes(0), 480, from: chatelet.copyWith(name: 'Châtelet (Paris)'), to: nation.copyWith(name: 'Nation (Paris)'),
+          via: [gareDeLyon.copyWith(name: 'Gare de Lyon (Paris)')]),
+      walk(inMinutes(8), 180, from: point(nation), to: const JourneyPoint(name: '42 Rue de Maubeuge (Paris)', lat: 48.8475, lon: 2.4)),
+    ]);
+    GoState state(GoProgress progress) => GoState(
+          tracker: GoTracker(towns),
+          request: const JourneyRequest(),
+          progress: progress.copyWith(lastFixAt: DateTime.now()),
+          startedAt: now,
+          plannedArrival: towns.arrival,
+        );
+    await openGo(tester, state(const GoProgress(step: 0, phase: GoPhase.onBoard, stopIndex: 0)));
+    expect(find.text(currentL10n.goStopsTo(2, 'Nation')), findsOneWidget);
+    expect(find.text(currentL10n.goNextStop('Gare de Lyon')), findsOneWidget);
+    expect(find.textContaining('(Paris)', findRichText: true), findsNothing);
+    await closeApp(tester);
+
+    await openGo(tester, state(const GoProgress(step: 3, phase: GoPhase.arrived)));
+    expect(find.textContaining('42 Rue de Maubeuge', findRichText: true), findsWidgets);
+    expect(find.textContaining('(Paris)', findRichText: true), findsNothing);
     await closeApp(tester);
   });
 

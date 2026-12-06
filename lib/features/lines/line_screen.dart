@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -33,10 +35,26 @@ final lineDetailProvider = FutureProvider.autoDispose.family<LineDetail, String>
   (ref, lineId) => ref.mobilityApi.line(lineId),
 );
 
+/// A line's page, opened with where the user comes from ([Routes.line]): it opens on the direction of [direction] (else
+/// the one going [towards]), with the [vehicle] open or [follow]ed; those two are kept in its address while open, so
+/// that going back to the page opens them again
 class LineScreen extends ConsumerStatefulWidget {
-  const LineScreen({super.key, required this.lineId});
+  const LineScreen({super.key, required this.lineId, this.at, this.direction, this.towards, this.vehicle, this.follow = false});
 
   final String lineId;
+
+  /// The stop the user comes from (its timetable there, its row put forward: L1)
+  final String? at;
+
+  /// GTFS direction id to open on
+  final int? direction;
+
+  /// A destination to open on, when the direction isn't known (a departure's)
+  final String? towards;
+
+  /// The vehicle whose sheet is open, or followed with [follow]
+  final String? vehicle;
+  final bool follow;
 
   @override
   ConsumerState<LineScreen> createState() => _LineScreenState();
@@ -64,11 +82,14 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   /// The sheet is fitted to the follow card anew (a vehicle just followed)
   bool _newFollow = false;
 
-  void _follow(Vehicle vehicle) => setState(() {
-        _followed = vehicle.id;
-        _followedSeen = vehicle;
-        _newFollow = true;
-      });
+  void _follow(Vehicle vehicle) {
+    setState(() {
+      _followed = vehicle.id;
+      _followedSeen = vehicle;
+      _newFollow = true;
+    });
+    _keepInAddress(vehicle: vehicle.id, follow: true);
+  }
 
   void _stopFollowing() {
     setState(() {
@@ -76,6 +97,72 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       _followedSeen = null;
     });
     PanelSheetScope.unfit(context);
+    _keepInAddress();
+  }
+
+  /// The page's address with the vehicle open or followed (none: neither), the rest of where the user came from kept:
+  /// going back to the page opens them again ([_reopen]). The same page, its state kept.
+  void _keepInAddress({String? vehicle, bool follow = false}) {
+    if (!mounted || (widget.vehicle == vehicle && widget.follow == follow)) {
+      return;
+    }
+    GoRouter.of(context).replace(Routes.line(
+      widget.lineId,
+      at: widget.at,
+      direction: widget.direction,
+      towards: widget.towards,
+      vehicle: vehicle,
+      follow: follow,
+    ));
+  }
+
+  /// Where the user came from applied once, the line known: the direction (or the destination) it opens on
+  bool _contextApplied = false;
+
+  void _applyContext(LineDetail detail) {
+    if (_contextApplied) {
+      return;
+    }
+    _contextApplied = true;
+    final directions = detail.directions;
+    var index = widget.direction == null ? -1 : directions.indexWhere((direction) => direction.directionId == widget.direction);
+    final towards = widget.towards;
+    if (index < 0 && towards != null) {
+      index = directions.indexWhere((direction) => direction.branches.any((branch) => branch.headsign == towards));
+    }
+    if (index < 0) {
+      return;
+    }
+    _direction = index;
+    // Its destination too when the direction has several
+    if (towards != null &&
+        directions[index].branches.any((branch) => branch.headsign == towards) &&
+        directions[index].branches.map((branch) => branch.headsign).toSet().length > 1) {
+      _destination = towards;
+    }
+  }
+
+  /// The vehicle of the address opened again once it is fetched, while the page is the one shown: opened from
+  /// elsewhere with it, or back from a page its sheet opened (a stop)
+  bool _reopening = false;
+
+  void _reopen(LineSummary line, List<({Vehicle vehicle, double progress})> vehicles) {
+    final id = widget.vehicle;
+    if (id == null || _reopening || _opened != null || _followed != null || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return;
+    }
+    final vehicle = vehicles.where((entry) => entry.vehicle.id == id).firstOrNull?.vehicle;
+    if (vehicle == null) {
+      return;
+    }
+    _reopening = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _reopening = false;
+      if (!mounted || _opened != null || _followed != null) {
+        return;
+      }
+      widget.follow ? _follow(vehicle) : unawaited(_open(line, vehicle));
+    });
   }
 
   /// The vehicle followed among [vehicles]: by its id, else the same one in a new fetch (its id then taken); null
@@ -114,12 +201,20 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     }
   }
 
-  /// Opens [vehicle]'s sheet, the vehicle selected on the map while it is open
+  /// Opens [vehicle]'s sheet, the vehicle selected on the map while it is open and kept in the page's address: closed
+  /// to open another page (a stop of it), going back opens it again
   Future<void> _open(LineSummary line, Vehicle vehicle) async {
     setState(() => _opened = vehicle.id);
-    await showVehicleSheet(context, line: line, vehicle: vehicle, onFollow: () => _follow(vehicle));
+    if (_followed == null) {
+      _keepInAddress(vehicle: vehicle.id);
+    }
+    final left = await showVehicleSheet(context, line: line, vehicle: vehicle, onFollow: () => _follow(vehicle));
     if (mounted && _opened == vehicle.id) {
       setState(() => _opened = null);
+      // Closed here (not followed, no page opened from it): out of the address
+      if (left != true && _followed == null) {
+        _keepInAddress();
+      }
     }
   }
 
@@ -147,11 +242,25 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   Widget build(BuildContext context) {
     final detail = ref.watch(lineDetailProvider(widget.lineId));
     final value = detail.value;
+    if (value != null) {
+      _applyContext(value);
+    }
 
-    // The vehicles move every second: only the map and the stop list follow them, the rest of the page is kept
-    return Consumer(
+    // The vehicles move every second: only the map and the stop list follow them, the rest of the page is kept. Back
+    // while a vehicle is followed stops following it and stays on the line
+    return PopScope(
+      canPop: _followed == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _followed != null) {
+          _stopFollowing();
+        }
+      },
+      child: Consumer(
       builder: (context, ref, content) {
         final (:vehicles, :now) = _vehicles(ref, value);
+        if (value != null) {
+          _reopen(value.line, vehicles);
+        }
         return MapOverlayScope(
           overlay: value == null
               ? MapOverlay.empty
@@ -165,6 +274,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         page: true,
         data: (detail) => _content(context, detail),
       ),
+    ),
     );
   }
 

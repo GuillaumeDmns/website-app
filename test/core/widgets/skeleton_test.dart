@@ -51,4 +51,30 @@ void main() {
     await tester.pump();
     expect(find.text(currentL10n.updatedSecondsAgo(40)), findsOneWidget);
   });
+
+  testWidgets('a block of several fetches is as fresh as the oldest of them', (tester) async {
+    final clock = StreamController<DateTime>();
+    addTearDown(clock.close);
+    Widget app(List<AsyncValue<int>> values) => ProviderScope(
+          overrides: [nowProvider.overrideWith((ref) => clock.stream)],
+          child: MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('fr'),
+            home: Scaffold(body: UpdatedAgo<int>.all(values: values)),
+          ),
+        );
+    // Nothing before any data
+    await tester.pumpWidget(app(const [AsyncValue.loading(), AsyncValue.loading()]));
+    expect(find.byType(Text), findsNothing);
+
+    await tester.pumpWidget(app(const [AsyncValue.data(1), AsyncValue.loading()]));
+    clock.add(DateTime.now().add(const Duration(seconds: 45)));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(currentL10n.updatedSecondsAgo(40)), findsOneWidget);
+    // The second one fresh, the first one still 45 s old: the block is
+    await tester.pumpWidget(app(const [AsyncValue.data(1), AsyncValue.data(2)]));
+    expect(find.text(currentL10n.updatedSecondsAgo(40)), findsOneWidget);
+  });
 }

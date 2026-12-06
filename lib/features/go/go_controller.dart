@@ -543,9 +543,11 @@ class GoController extends Notifier<GoState?> {
         state = state?.copyWith(recalculating: false, error: () => currentL10n.goNoJourneyFound);
         return;
       }
+      final again = request.copyWith(from: JourneyPlace.point(name: currentL10n.myLocation, lat: position.latitude, lon: position.longitude));
       _begin(
-        journey,
-        request.copyWith(from: JourneyPlace.point(name: currentL10n.myLocation, lat: position.latitude, lon: position.longitude)),
+        // Its ends named as the user chose them, as a search's
+        again.namesOf(journey),
+        again,
         muted: current.muted,
         keepAwake: current.keepAwake,
         plannedArrival: current.plannedArrival,

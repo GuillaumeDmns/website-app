@@ -70,32 +70,48 @@ class _SkeletonCardsState extends State<SkeletonCards> with SingleTickerProvider
   }
 }
 
-/// How fresh real-time data is: "à l'instant", "il y a 40 s", "il y a 2 min", from when [value] last brought new data
+/// How fresh real-time data is: "à l'instant", "il y a 40 s", "il y a 2 min", from when [value] last brought new data;
+/// on every block of real-time data. [UpdatedAgo.all]: a block of several, as old as the oldest of them.
 class UpdatedAgo<T> extends ConsumerStatefulWidget {
-  const UpdatedAgo({super.key, required this.value});
+  const UpdatedAgo({super.key, required AsyncValue<T> this.value}) : values = const [];
 
-  final AsyncValue<T> value;
+  /// A block made of several fetches (the departures of the favorite stops): the oldest one's age
+  const UpdatedAgo.all({super.key, required this.values}) : value = null;
+
+  final AsyncValue<T>? value;
+  final List<AsyncValue<T>> values;
+
+  List<AsyncValue<T>> get _all => switch (value) {
+    final value? => [value],
+    null => values,
+  };
 
   @override
   ConsumerState<UpdatedAgo<T>> createState() => _UpdatedAgoState<T>();
 }
 
 class _UpdatedAgoState<T> extends ConsumerState<UpdatedAgo<T>> {
-  DateTime? _at;
-  Object? _data;
+  /// Per value, the data last seen and when it came
+  final _at = <int, DateTime>{};
+  final _data = <int, Object?>{};
 
-  void _note() {
-    final data = widget.value.value;
-    if (data != null && !identical(data, _data)) {
-      _data = data;
-      _at = DateTime.now();
+  /// When the oldest data shown came, null before any
+  DateTime? _note() {
+    final values = widget._all;
+    for (final (index, value) in values.indexed) {
+      final data = value.value;
+      if (data != null && !identical(data, _data[index])) {
+        _data[index] = data;
+        _at[index] = DateTime.now();
+      }
     }
+    final times = [for (var index = 0; index < values.length; index++) ?_at[index]];
+    return times.isEmpty ? null : times.reduce((a, b) => a.isBefore(b) ? a : b);
   }
 
   @override
   Widget build(BuildContext context) {
-    _note();
-    final at = _at;
+    final at = _note();
     if (at == null) {
       return const SizedBox.shrink();
     }

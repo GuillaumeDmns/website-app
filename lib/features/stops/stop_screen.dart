@@ -143,7 +143,8 @@ class _StopContent extends ConsumerWidget {
               children: [
                 for (final line in detail.lines.where((line) => !line.replacement))
                   InkWell(
-                    onTap: () => context.push(Routes.line(line.id)),
+                    // The line opened from this stop
+                    onTap: () => context.push(Routes.line(line.id, at: detail.id)),
                     child: closedLines.contains(line.id)
                         // Not stopping here now: faded, crossed
                         ? Tooltip(
@@ -183,7 +184,7 @@ class _StopContent extends ConsumerWidget {
                   Text(context.l10n.stopReplacementLines, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
                   for (final line in detail.lines.where((line) => line.replacement))
                     InkWell(
-                      onTap: () => context.push(Routes.line(line.id)),
+                      onTap: () => context.push(Routes.line(line.id, at: detail.id)),
                       child: Tooltip(message: line.label, child: LineBadge(line, size: 22)),
                     ),
                 ],
@@ -352,10 +353,11 @@ class _DepartureList extends ConsumerWidget {
           realtimeAvailable: departures.realtimeAvailable,
           showBadge: showBadge,
           approach: switch (row.departures.firstOrNull) {
-            final first? => vehicleApproach(first, stop.id, vehicles[row.line.id] ?? const [], now),
+            final first? => vehicleApproach(first, stop.id, vehicles[row.line.id] ?? const [], now, mode: row.line.mode),
             null => null,
           },
-          onTap: () => context.push(Routes.line(row.line.id)),
+          // The line from this stop, towards this row's destination
+          onTap: () => context.push(Routes.line(row.line.id, at: stop.id, towards: row.destination)),
           onLongPress: follow(row, row.destination, row.departures.firstOrNull),
         );
 
@@ -401,7 +403,7 @@ class _DepartureList extends ConsumerWidget {
             _LineHeader(
               line: group.first.line,
               frequency: frequencyOf(group.first.line),
-              onTap: () => context.push(Routes.line(group.first.line.id)),
+              onTap: () => context.push(Routes.line(group.first.line.id, at: stop.id)),
             ),
             for (final (index, row) in group.indexed) ...[
               if (index > 0) const Divider(indent: 48),
@@ -427,16 +429,21 @@ class _DepartureList extends ConsumerWidget {
 }
 
 /// Where the vehicle of [departure] from [stopId] is, among [vehicles] of its line: `en approche` when its next stop
-/// is this one, `à 2 arrêts d'ici` further; null when standing there already or about to (the departure says `À quai`,
-/// the same 30 s as `departureLabel`) or not found (the vehicle expected at the stop within 90 s of the departure)
-String? vehicleApproach(Departure departure, String stopId, List<Vehicle> vehicles, DateTime now) {
-  if ((departure.atStop ?? false) || departure.time.difference(now).inSeconds <= 30) {
+/// is this one, `à 2 arrêts d'ici` further, `à quai` (`à l'arrêt` for a bus, [mode]) when it stands there already
+/// (a metro waiting at its terminus); null when the departure itself says it is there or coming (`À quai`,
+/// `En approche`: within the minute, as `departureLabel`) or not found (the vehicle expected at the stop within 90 s of
+/// the departure)
+String? vehicleApproach(Departure departure, String stopId, List<Vehicle> vehicles, DateTime now, {TransportMode? mode}) {
+  if ((departure.atStop ?? false) || departure.time.difference(now).inSeconds < 60) {
     return null;
   }
   for (final vehicle in vehicles) {
     final index = vehicle.calls.indexWhere(
       (call) => call.stopId == stopId && call.expectedAt.difference(departure.time).inSeconds.abs() <= 90,
     );
+    if (index == 0 && (vehicle.fromStopId == null || (vehicle.progress >= 1 && vehicle.toStopId == stopId))) {
+      return mode == null ? currentL10n.vehicleAtStop : atStopLabel(mode);
+    }
     if (index >= 0) {
       return index == 0 ? currentL10n.departureVehicleApproaching : currentL10n.departureVehicleAway(index);
     }
