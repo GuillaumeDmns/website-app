@@ -340,6 +340,7 @@ class MapOverlay {
     this.network = const [],
     this.fit = const [],
     this.follow,
+    this.opening = const [],
   });
 
   static const empty = MapOverlay();
@@ -356,7 +357,12 @@ class MapOverlay {
   /// Instead of framing [fit], the camera follows the user (until they move the map themselves)
   final MapFollow? follow;
 
-  MapOverlay withFollow(MapFollow? follow) => MapOverlay(pins: pins, paths: paths, network: network, fit: fit, follow: follow);
+  /// Points framed once, when the map opens on the user (the home page: the user and the stops closest to them), unless
+  /// the user moved the map or a page framed something first
+  final List<LatLng> opening;
+
+  MapOverlay withFollow(MapFollow? follow) =>
+      MapOverlay(pins: pins, paths: paths, network: network, fit: fit, follow: follow, opening: opening);
 }
 
 /// A position of the user and how sure it is: the accuracy (m) of the fix it comes from, null when unknown

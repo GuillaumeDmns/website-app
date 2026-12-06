@@ -75,16 +75,17 @@ void main() {
   testWidgets('the user stays in the middle of the part of the map above the sheet as it moves', (tester) async {
     await pumpApp(tester, standardBackend());
 
-    // Not behind the sheet's edge: in the middle of the half above it
-    expect(onScreen(tester).dy, closeTo(915 * 0.5 / 2, 4));
-    expect(onScreen(tester).dx, closeTo(412 / 2, 4));
+    // Not behind the sheet's edge: in the half above it, with the stops closest to them (the map opens on them all)
+    final opened = onScreen(tester);
+    expect(opened.dy, inExclusiveRange(40, 915 * 0.5 - 40));
+    expect(opened.dx, inExclusiveRange(40, 412 - 40));
 
-    // Lowered by its list: the map shows more, the user still in the middle of it
+    // Lowered by its list: the map shows more, what was in the middle of the part above still in its middle
     await tester.drag(find.text(currentL10n.homeSearchHint), const Offset(0, 300));
     await settle(tester);
     final top = sheetTop(tester);
     expect(top, greaterThan(915 * 0.6));
-    expect(onScreen(tester).dy, closeTo(top / 2, 4));
+    expect(onScreen(tester).dy, closeTo(opened.dy + (top - 915 * 0.5) / 2, 4));
 
     await closeApp(tester);
   });

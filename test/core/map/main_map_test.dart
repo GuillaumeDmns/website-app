@@ -353,4 +353,61 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('"Ma position" always brings the map back to the user, but while following them', (tester) async {
+    final container = await pumpMap(tester);
+    // Centered on the user at the first fix, then moved away by hand
+    await animate(tester);
+    await tester.drag(find.byType(FlutterMap), const Offset(150, 150));
+    await animate(tester);
+    expect(camera(tester).latLngToScreenOffset(user).dy, isNot(closeTo(250, 4)));
+
+    await tester.tap(find.byTooltip(currentL10n.myLocation));
+    await animate(tester);
+    // In the middle of the 500 px left above the panel
+    expect(camera(tester).latLngToScreenOffset(user).dy, closeTo(250, 4));
+    expect(camera(tester).latLngToScreenOffset(user).dx, closeTo(200, 4));
+
+    // Following the user: none ("Recentrer" once they move the map)
+    container.read(mapOverlaysProvider.notifier).set('/', const MapOverlay(follow: MapFollow(position: user, bearing: 90)));
+    await animate(tester);
+    expect(find.byTooltip(currentL10n.myLocation), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the map opens on the user and the stops closest to them, once, unless moved or framed first', (tester) async {
+    final container = await pumpMap(tester);
+    const stops = [LatLng(48.8620, 2.3470), LatLng(48.8584, 2.3530)];
+    container.read(mapOverlaysProvider.notifier).set('/', const MapOverlay(opening: [user, ...stops]));
+    await animate(tester);
+    final map = tester.getRect(find.byType(FlutterMap));
+    // All of them in sight above the panel
+    for (final point in [user, ...stops]) {
+      final at = camera(tester).latLngToScreenOffset(point);
+      expect(map.contains(at) && at.dy < 500, isTrue, reason: '$point at $at');
+    }
+
+    // Once: moved by hand, the map stays where it was taken
+    await tester.drag(find.byType(FlutterMap), const Offset(150, 150));
+    await animate(tester);
+    final moved = camera(tester).center;
+    container.read(mapOverlaysProvider.notifier).set('/', const MapOverlay(opening: [user, LatLng(48.87, 2.36)]));
+    await animate(tester);
+    expect(camera(tester).center, moved);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('north up again when a page frames something: only a follow turns the map', (tester) async {
+    final container = await pumpMap(tester);
+    container.read(mapOverlaysProvider.notifier).set('/', const MapOverlay(follow: MapFollow(position: user, bearing: 90)));
+    await animate(tester);
+    expect(camera(tester).rotation % 360, isNot(closeTo(0, 0.5)));
+    container.read(mapOverlaysProvider.notifier).set('/', const MapOverlay(fit: [LatLng(48.8600, 2.3500)]));
+    await animate(tester);
+    expect(camera(tester).rotation % 360, closeTo(0, 0.5));
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

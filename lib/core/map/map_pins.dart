@@ -208,6 +208,29 @@ class RecenterButton extends StatelessWidget {
       );
 }
 
+/// The map shows the user where they are, whatever it shows: like any map, a tap brings it back to them (when it
+/// doesn't follow them, see [RecenterButton])
+class MyLocationButton extends StatelessWidget {
+  const MyLocationButton({super.key, required this.bottom, required this.onPressed});
+
+  final double bottom;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.bottomRight,
+        child: Padding(
+          padding: EdgeInsets.only(right: 16, bottom: bottom + 16),
+          child: FloatingActionButton.small(
+            heroTag: null,
+            tooltip: context.l10n.myLocation,
+            onPressed: onPressed,
+            child: const Icon(Icons.my_location),
+          ),
+        ),
+      );
+}
+
 /// The map turned by the user: a needle pointing north, like Google Maps' compass, a tap puts north up again; nothing
 /// while north is up
 class CompassButton extends StatelessWidget {

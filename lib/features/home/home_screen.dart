@@ -64,7 +64,11 @@ class HomeScreen extends ConsumerWidget {
       // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
       // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top. Under them the
       // lines of the kinds shown: metro, trains and trams at every zoom, buses close up.
-      overlay: MapOverlay(network: homeNetwork(ref, hidden), paths: [
+      overlay: MapOverlay(
+          network: homeNetwork(ref, hidden),
+          // The map opens on the user (within 100 m) and the stops closest to them
+          opening: openingView(isUser ? LatLng(key.lat, key.lon) : null, stops),
+          paths: [
         if (searched != null)
           MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
       ], pins: [
@@ -191,6 +195,18 @@ class HomeScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Stops the map opens on, with the user
+const _openingStops = 3;
+
+/// What the map shows when it opens on [user]: them and the [_openingStops] stops closest to them (of [stops], the
+/// departures around, closest first); nothing without a position or a stop
+List<LatLng> openingView(LatLng? user, List<StopDepartures> stops) {
+  if (user == null || stops.isEmpty) {
+    return const [];
+  }
+  return [user, for (final departures in stops.take(_openingStops)) LatLng(departures.stop.lat, departures.stop.lon)];
 }
 
 /// The place the user likely heads to now and the daily trip there, both or none (see [_Suggestion]): computed with
