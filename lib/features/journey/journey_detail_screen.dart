@@ -15,6 +15,7 @@ import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../go/go_controller.dart';
+import '../go/go_tracker.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
 import 'journey_retime.dart';
@@ -107,8 +108,44 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
       _focused = null;
     }
     final now = ref.watch(nowProvider).value ?? DateTime.now();
-    final retimed = retimeJourney(planned, lookup: watchRides(ref, now), now: now, choices: _choices);
+    // GO follows this trip (started from here, or another departure of it): the detail shows the departures GO
+    // follows, and a departure chosen here is chosen in GO; its button takes GO up again rather than starting it over
+    // (only what it needs of GO's state: not rebuilt at each fix)
+    final go = ref.watch(goControllerProvider.select((state) => state == null
+        ? null
+        : (journey: state.journey, tracker: state.tracker, step: state.progress.step, onBoard: state.progress.phase == GoPhase.onBoard)));
+    final followed = go != null && sameTrip(go.journey, planned) ? go : null;
+    final RetimedJourney retimed;
+    if (followed == null) {
+      retimed = retimeJourney(planned, lookup: watchRides(ref, now), now: now, choices: _choices);
+    } else {
+      // Its rides from the one GO waits for on: the one on board, and those before, as GO has them
+      final steps = followed.tracker.steps;
+      final step = followed.step + (followed.onBoard ? 1 : 0);
+      final from = step < steps.length ? steps[step].sectionIndex : followed.journey.sections.length;
+      final sections = followed.journey.sections;
+      retimed = retimeJourney(followed.journey, lookup: watchRides(ref, now), now: now, from: from, choices: {
+        // GO's own departures, kept (found again in the lists for their real time), not the first ones catchable
+        for (var index = from; index < sections.length; index++)
+          if (sections[index].kind == SectionKind.transit)
+            index: Ride(
+              departure: Departure(time: sections[index].departure, realtime: false),
+              destination: sections[index].headsign ?? '',
+              arrivalAt: sections[index].arrival,
+            ),
+      });
+    }
     final journey = retimed.journey;
+    void choose(int index, Ride ride) {
+      if (followed == null) {
+        _choose(index, ride);
+        return;
+      }
+      final step = followed.tracker.steps.indexWhere((step) => step.sectionIndex == index);
+      if (step >= 0) {
+        ref.read(goControllerProvider.notifier).choose(step, ride, byUser: true);
+      }
+    }
 
     return MapOverlayScope(
       overlay: journeyOverlay(
@@ -120,10 +157,13 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
       // Citymapper's big green GO stays at hand at the bottom, whatever is scrolled
       child: Column(
         children: [
-          Expanded(child: _content(context, journey, retimed, planned, request, back, now)),
+          Expanded(child: _content(context, journey, retimed, planned, request, back, now, choose)),
           _GoFooter(
+            resume: followed != null,
             onGo: () {
-              ref.read(goControllerProvider.notifier).start(journey, request);
+              if (followed == null) {
+                ref.read(goControllerProvider.notifier).start(journey, request);
+              }
               context.push(Routes.go);
             },
           ),
@@ -133,7 +173,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
   }
 
   Widget _content(BuildContext context, JourneyOption journey, RetimedJourney retimed, JourneyOption planned, JourneyRequest? request,
-      VoidCallback back, DateTime now) {
+      VoidCallback back, DateTime now, void Function(int index, Ride ride) choose) {
     final theme = Theme.of(context);
     return ListView(
         controller: PanelScrollScope.of(context),
@@ -205,7 +245,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                       isFirst: index == 0,
                       ride: retimed.rides[index],
                       waitAfter: _waitsAfterMove(journey, index + 1) ? journey.sections[index + 1].duration : null,
-                      onChoose: (ride) => _choose(index, ride),
+                      onChoose: (ride) => choose(index, ride),
                       focused: _focused == index,
                       onFocus: (focus) => _focus(index, focus),
                     ),
@@ -254,11 +294,13 @@ Color _endColor(BuildContext context, JourneyOption journey) {
   return Theme.of(context).colorScheme.onSurface;
 }
 
-/// At the bottom of the detail, whatever is scrolled: the big green GO, all the width
+/// At the bottom of the detail, whatever is scrolled: the big green GO, all the width; "Reprendre GO" while GO
+/// follows this trip, which it opens as it is
 class _GoFooter extends StatelessWidget {
-  const _GoFooter({required this.onGo});
+  const _GoFooter({required this.onGo, this.resume = false});
 
   final VoidCallback onGo;
+  final bool resume;
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +317,7 @@ class _GoFooter extends StatelessWidget {
           child: FilledButton.icon(
             style: FilledButton.styleFrom(textStyle: theme.textTheme.titleMedium?.copyWith(fontSize: 16, letterSpacing: 0.5)),
             icon: const Icon(Icons.navigation, size: 22),
-            label: Text(context.l10n.go),
+            label: Text(resume ? context.l10n.goResume : context.l10n.go),
             onPressed: () {
               HapticFeedback.mediumImpact();
               onGo();
