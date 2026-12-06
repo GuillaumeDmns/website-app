@@ -195,6 +195,7 @@
   "co2": "{grams} g CO₂",
   "journeyShareTitle": "Journey {from} → {to}",
   "go": "GO",
+  "goResume": "Resume GO",
   "waitFor": "Wait {duration}",
   "sectionBike": "Bike",
   "sectionCar": "Car",

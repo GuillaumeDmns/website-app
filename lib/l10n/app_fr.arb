@@ -542,6 +542,7 @@
     }
   },
   "go": "GO",
+  "goResume": "Reprendre GO",
   "waitFor": "Attendre {duration}",
   "@waitFor": {
     "placeholders": {
