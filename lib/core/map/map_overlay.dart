@@ -458,7 +458,12 @@ class _MapOverlayScopeState extends ConsumerState<MapOverlayScope> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final before = _location;
     _location = GoRouterState.of(context).uri.toString();
+    // The same page at another address (its parameters replaced: a line's vehicle opened): its overlay moves there
+    if (before != null && before != _location) {
+      Future.microtask(() => _overlays.remove(before));
+    }
     _publish();
   }
 

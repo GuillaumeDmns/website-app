@@ -1,0 +1,144 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/app/router.dart';
+import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/core/widgets/line_badge.dart';
+import 'package:website_app/features/lines/line_screen.dart';
+import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
+import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
+import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/l10n/l10n.dart';
+
+import '../support/samples.dart';
+import '../support/standard_backend.dart';
+import '../support/test_app.dart';
+
+/// Where the user comes from travels with them: a line opened from a stop and a vehicle, Back opening again what was
+/// left (F5)
+void main() {
+  test("a line's address carries where the user comes from, nothing when there is nothing", () {
+    expect(Routes.line('C01371'), '/lines/C01371');
+    expect(
+      Uri.parse(Routes.line('C01371', at: 'IDFM:70001', direction: 1, vehicle: 'v1', follow: true)).queryParameters,
+      {'at': 'IDFM:70001', 'dir': '1', 'vehicle': 'v1', 'follow': '1'},
+    );
+    // Following needs a vehicle
+    expect(Routes.line('C01371', follow: true), '/lines/C01371');
+  });
+
+  Vehicle moving(DateTime now) => Vehicle(
+        id: 'moving',
+        destination: 'Nation',
+        direction: 0,
+        branch: 0,
+        fromStopId: chatelet.id,
+        toStopId: gareDeLyon.id,
+        toStopName: 'Gare de Lyon',
+        progress: 0.5,
+        expectedAt: now.add(const Duration(seconds: 60)),
+        calls: [
+          VehicleCall(stopId: gareDeLyon.id, stopName: 'Gare de Lyon', expectedAt: now.add(const Duration(seconds: 60))),
+          VehicleCall(stopId: nation.id, stopName: 'Nation', expectedAt: now.add(const Duration(minutes: 3))),
+        ],
+      );
+
+  String location(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerLocationProvider);
+
+  testWidgets("a departure of a stop opens its line from there, the way it goes", (tester) async {
+    await pumpApp(tester, standardBackend());
+    await tapOn(tester, find.text('Châtelet'));
+    expect(find.byType(StopScreen), findsOneWidget);
+
+    // The metro 1 towards Nation
+    await tapOn(tester, find.descendant(of: find.byType(LineDeparturesRow), matching: find.text('Nation')).first);
+    expect(find.byType(LineScreen), findsOneWidget);
+    expect(Uri.parse(location(tester)).queryParameters, {'at': chatelet.id, 'to': 'Nation'});
+    // Opened on that direction, not both ways
+    final filter = tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>));
+    expect(filter.selected, {0});
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the vehicle open stays in the address: back from one of its stops, its sheet again', (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(
+      tester,
+      find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+      ),
+    );
+    expect(Uri.parse(location(tester)).queryParameters, {'at': chatelet.id});
+
+    await tapOn(tester, find.byType(LineVehicleMark));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(Uri.parse(location(tester)).queryParameters['vehicle'], 'moving');
+
+    // One of its stops, then back: the vehicle again
+    await tapOn(tester, find.descendant(of: find.byType(BottomSheet), matching: find.text('Gare de Lyon')).last);
+    expect(find.byType(StopScreen), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(LineScreen), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // Closed here: out of the address, nothing opens again
+    await tapOn(tester, find.byTooltip(currentL10n.close));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(Uri.parse(location(tester)).queryParameters.containsKey('vehicle'), isFalse);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('Back while a vehicle is followed stops following it and stays on the line', (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(
+      tester,
+      find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+      ),
+    );
+    await tapOn(tester, find.byType(LineVehicleMark));
+    await tapOn(tester, find.text(currentL10n.vehicleFollow));
+    expect(find.byType(VehicleFollowCard), findsOneWidget);
+    expect(Uri.parse(location(tester)).queryParameters, containsPair('follow', '1'));
+
+    // The system's Back
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(LineScreen), findsOneWidget);
+    expect(find.byType(VehicleFollowCard), findsNothing);
+    expect(Uri.parse(location(tester)).queryParameters.containsKey('follow'), isFalse);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a line opened with a vehicle followed in its address follows it at once', (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
+    await pumpApp(tester, backend);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    // A link, a page reloaded
+    unawaited(container.read(routerProvider).push(Routes.line(metro1.id, vehicle: 'moving', follow: true)));
+    await settle(tester);
+    expect(find.byType(VehicleFollowCard), findsOneWidget);
+
+    await closeApp(tester);
+  });
+}

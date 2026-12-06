@@ -17,6 +17,7 @@ import '../go_trace.dart';
 import '../go_tracker.dart';
 import '../go_vehicle_match.dart';
 import '../../journey/journey_labels.dart';
+import 'go_top_bar.dart';
 import 'go_card_parts.dart';
 
 /// The arrival: the summary, then the way back, saving the trip, finishing (it closes itself after a while)
@@ -73,7 +74,8 @@ class GoArrivalCard extends ConsumerWidget {
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             onPressed: () {
               ref.read(goControllerProvider.notifier).stop();
-              context.go(Routes.home);
+              // Back where GO was launched from
+              leaveGo(GoRouter.of(context));
             },
             child: Text(context.l10n.finish),
           ),

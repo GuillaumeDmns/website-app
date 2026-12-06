@@ -143,7 +143,8 @@ class _StopContent extends ConsumerWidget {
               children: [
                 for (final line in detail.lines.where((line) => !line.replacement))
                   InkWell(
-                    onTap: () => context.push(Routes.line(line.id)),
+                    // The line opened from this stop
+                    onTap: () => context.push(Routes.line(line.id, at: detail.id)),
                     child: closedLines.contains(line.id)
                         // Not stopping here now: faded, crossed
                         ? Tooltip(
@@ -183,7 +184,7 @@ class _StopContent extends ConsumerWidget {
                   Text(context.l10n.stopReplacementLines, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
                   for (final line in detail.lines.where((line) => line.replacement))
                     InkWell(
-                      onTap: () => context.push(Routes.line(line.id)),
+                      onTap: () => context.push(Routes.line(line.id, at: detail.id)),
                       child: Tooltip(message: line.label, child: LineBadge(line, size: 22)),
                     ),
                 ],
@@ -355,7 +356,8 @@ class _DepartureList extends ConsumerWidget {
             final first? => vehicleApproach(first, stop.id, vehicles[row.line.id] ?? const [], now, mode: row.line.mode),
             null => null,
           },
-          onTap: () => context.push(Routes.line(row.line.id)),
+          // The line from this stop, towards this row's destination
+          onTap: () => context.push(Routes.line(row.line.id, at: stop.id, towards: row.destination)),
           onLongPress: follow(row, row.destination, row.departures.firstOrNull),
         );
 
@@ -401,7 +403,7 @@ class _DepartureList extends ConsumerWidget {
             _LineHeader(
               line: group.first.line,
               frequency: frequencyOf(group.first.line),
-              onTap: () => context.push(Routes.line(group.first.line.id)),
+              onTap: () => context.push(Routes.line(group.first.line.id, at: stop.id)),
             ),
             for (final (index, row) in group.indexed) ...[
               if (index > 0) const Divider(indent: 48),

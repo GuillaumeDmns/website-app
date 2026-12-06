@@ -212,6 +212,10 @@ Future<void> confirmGoStop(BuildContext context, WidgetRef ref) async {
   );
   if (stop == true) {
     ref.read(goControllerProvider.notifier).stop();
-    router.go(Routes.home);
+    leaveGo(router);
   }
 }
+
+/// GO over: its page leaves for the one GO was launched from (a journey's detail, a daily trip, the page under GO's
+/// bar), home when it was opened alone (a link, the app's start)
+void leaveGo(GoRouter router) => router.canPop() ? router.pop() : router.go(Routes.home);

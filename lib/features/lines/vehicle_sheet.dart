@@ -17,9 +17,11 @@ import '../../app/theme.dart';
 /// Mission of a vehicle: the stops it served with their real times (folded), its next stops with their times, kept up
 /// to date while open
 /// [onFollow]: "Suivre", the map keeping the vehicle in view
-Future<void> showVehicleSheet(BuildContext context, {required LineSummary line, required Vehicle vehicle, VoidCallback? onFollow}) {
+/// True when it was closed to open another page (a stop of the vehicle, its line): the page under it keeps it to open
+/// it again when the user comes back ([LineScreen])
+Future<bool?> showVehicleSheet(BuildContext context, {required LineSummary line, required Vehicle vehicle, VoidCallback? onFollow}) {
   final router = GoRouter.of(context);
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<bool>(
     context: context,
     // Above the whole app, not inside the panel or the bottom sheet
     useRootNavigator: true,
@@ -227,7 +229,7 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
     final notFound = vehicle == null && run == null && !runAsync.isLoading;
 
     void openStop(String stopId) {
-      Navigator.pop(context);
+      Navigator.pop(context, true);
       widget.router.push(Routes.stop(stopId));
     }
 
@@ -277,9 +279,16 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                     IconButton(
                       tooltip: context.l10n.vehicleSeeLine,
                       icon: const Icon(Icons.route),
+                      // The line opened with where the user is: the stop, the vehicle's direction, the vehicle open
                       onPressed: () {
-                        Navigator.pop(context);
-                        widget.router.push(Routes.line(widget.line.id));
+                        Navigator.pop(context, true);
+                        widget.router.push(Routes.line(
+                          widget.line.id,
+                          at: widget.query.stop,
+                          direction: vehicle?.direction,
+                          towards: vehicle == null ? widget.destination : null,
+                          vehicle: vehicle?.id,
+                        ));
                       },
                     ),
                   IconButton(

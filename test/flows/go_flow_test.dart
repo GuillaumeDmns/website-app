@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
@@ -218,6 +219,26 @@ void main() {
     final context = tester.element(find.text(currentL10n.finish));
     expect(finish.style?.foregroundColor?.resolve({}), Theme.of(context).colorScheme.error);
     await tapOn(tester, find.text(currentL10n.continueAction));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('"Terminer" goes back to the page GO was launched from', (tester) async {
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(
+          () => _FollowedJourney(followed(const GoProgress(step: 0, phase: GoPhase.moving, along: 40), position: LatLng(chatelet.lat, chatelet.lon)))),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+    ]);
+    // A stop's page, GO opened over it by its bar
+    await tapOn(tester, find.text('Châtelet'));
+    expect(find.byType(StopScreen), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.go).first);
+    expect(find.byType(GoScreen), findsOneWidget);
+
+    await tapOn(tester, find.byTooltip(currentL10n.goStop));
+    await tapOn(tester, find.text(currentL10n.finish));
+    expect(find.byType(GoScreen), findsNothing);
+    expect(find.byType(StopScreen), findsOneWidget);
 
     await closeApp(tester);
   });

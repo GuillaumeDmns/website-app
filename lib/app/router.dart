@@ -168,7 +168,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _route(
             path: '/lines/:lineId',
-            builder: (context, state) => LineScreen(lineId: state.pathParameters['lineId']!),
+            builder: (context, state) {
+              final query = state.uri.queryParameters;
+              return LineScreen(
+                lineId: state.pathParameters['lineId']!,
+                at: query['at'],
+                direction: int.tryParse(query['dir'] ?? ''),
+                towards: query['to'],
+                vehicle: query['vehicle'],
+                follow: query['follow'] == '1',
+              );
+            },
           ),
         ],
       ),
