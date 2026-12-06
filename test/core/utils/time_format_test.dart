@@ -23,7 +23,14 @@ void main() {
       expect(departureLabel(at(const Duration(minutes: 5), atStop: true), now, mode: TransportMode.tram), 'À quai');
       expect(departureLabel(at(const Duration(seconds: 20)), now, mode: TransportMode.bus), "À l'arrêt");
       expect(departureLabel(at(const Duration(seconds: 20)), now), "À l'arrêt");
-      expect(departureLabel(at(const Duration(seconds: 45)), now), '< 1 min');
+      // One scale: À quai, then En approche within the minute, then the minutes
+      expect(departureLabel(at(const Duration(seconds: 45)), now), 'En approche');
+      expect(departureLabel(at(const Duration(seconds: 65)), now), '1 min');
+      expect(inSentence('À quai'), 'à quai');
+      expect(inSentence("À l'arrêt"), "à l'arrêt");
+      expect(inSentence('En approche'), 'en approche');
+      expect(inSentence('3 min'), '3 min');
+      expect(inSentence('09:15'), '09:15');
       expect(departureLabel(at(const Duration(minutes: 3, seconds: 50)), now), '3 min');
       expect(departureLabel(at(const Duration(minutes: 75)), now), '09:15');
       expect(departureLabel(at(const Duration(minutes: 3), status: DepartureStatus.cancelled), now), 'Supprimé');

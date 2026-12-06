@@ -15,7 +15,7 @@
   "@departureAtPlatform": {
     "description": "The vehicle is at the platform (metro, train, tram)"
   },
-  "departureUnderOneMinute": "< 1 min",
+  "departureApproaching": "En approche",
   "minutesShort": "{minutes} min",
   "@minutesShort": {
     "placeholders": {

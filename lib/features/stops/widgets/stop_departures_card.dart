@@ -83,14 +83,28 @@ class StopDeparturesCard extends StatelessWidget {
 }
 
 /// `puis 12 et 47 min`: the departures after the first one (cancelled ones left out), at most [count]; null without
-/// any. Minutes are counted once (`12 et 47 min`), other labels said whole (`puis 58 min et 14:05`).
+/// any. On the app's scale of nearness ([departureLabel]), lowered within the sentence (`puis à quai et 10 min`), the
+/// minutes counted once (`12 et 47 min`), other labels said whole (`puis 58 min et 14:05`), and the same one twice
+/// said once (`puis 2 min ×2`).
 String? followingDepartures(List<Departure> departures, DateTime now, {TransportMode? mode, int count = 2}) {
   final labels = [
     for (final departure in departures.skip(1).where((departure) => !departure.cancelled).take(count))
-      departureLabel(departure, now, mode: mode),
+      inSentence(departureLabel(departure, now, mode: mode)),
   ];
   if (labels.isEmpty) {
     return null;
+  }
+  // The same label in a row once, how many times beside it
+  final counted = <(String, int)>[];
+  for (final label in labels) {
+    if (counted.isNotEmpty && counted.last.$1 == label) {
+      counted.last = (label, counted.last.$2 + 1);
+    } else {
+      counted.add((label, 1));
+    }
+  }
+  if (counted.length == 1 && counted.single.$2 > 1) {
+    return currentL10n.thenDepartures('${counted.single.$1} ×${counted.single.$2}');
   }
   final unit = RegExp(r'^(\d+)[\s\u00a0]*min$');
   final allMinutes = labels.every(unit.hasMatch);
