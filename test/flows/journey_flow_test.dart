@@ -194,8 +194,10 @@ void main() {
 
     // The header: the duration and the arrival, when to leave, the transfers and the fare
     expect(find.textContaining(RegExp(r'·.1.corresp\..·.2,50'), findRichText: true), findsOneWidget);
-    // An address with its town beside it, a stop by its name alone
-    expect(find.textContaining('3 Avenue Léon de Bertalot Courbevoie', findRichText: true), findsOneWidget);
+    // Its start as the user chose it, "Ma position", not the address the planner gives its point; a stop by its name
+    // alone
+    expect(find.textContaining(currentL10n.myLocation, findRichText: true), findsWidgets);
+    expect(find.textContaining('Bertalot', findRichText: true), findsNothing);
     expect(find.text(currentL10n.getOffAt('Gare de Lyon')), findsOneWidget);
     expect(find.textContaining('(Paris)'), findsNothing);
     // On foot, then the transfer and its wait on one line: no row of its own for the wait

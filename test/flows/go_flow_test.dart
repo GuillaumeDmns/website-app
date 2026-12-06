@@ -462,6 +462,32 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('on board and at the arrival, the stops and the destination without their towns', (tester) async {
+    // As the planner names them: "Gare Saint-Lazare (Paris)", "42 Rue de Maubeuge (Paris)"
+    final towns = journey([
+      transit(inMinutes(0), 480, from: chatelet.copyWith(name: 'Châtelet (Paris)'), to: nation.copyWith(name: 'Nation (Paris)'),
+          via: [gareDeLyon.copyWith(name: 'Gare de Lyon (Paris)')]),
+      walk(inMinutes(8), 180, from: point(nation), to: const JourneyPoint(name: '42 Rue de Maubeuge (Paris)', lat: 48.8475, lon: 2.4)),
+    ]);
+    GoState state(GoProgress progress) => GoState(
+          tracker: GoTracker(towns),
+          request: const JourneyRequest(),
+          progress: progress.copyWith(lastFixAt: DateTime.now()),
+          startedAt: now,
+          plannedArrival: towns.arrival,
+        );
+    await openGo(tester, state(const GoProgress(step: 0, phase: GoPhase.onBoard, stopIndex: 0)));
+    expect(find.text(currentL10n.goStopsTo(2, 'Nation')), findsOneWidget);
+    expect(find.text(currentL10n.goNextStop('Gare de Lyon')), findsOneWidget);
+    expect(find.textContaining('(Paris)', findRichText: true), findsNothing);
+    await closeApp(tester);
+
+    await openGo(tester, state(const GoProgress(step: 3, phase: GoPhase.arrived)));
+    expect(find.textContaining('42 Rue de Maubeuge', findRichText: true), findsWidgets);
+    expect(find.textContaining('(Paris)', findRichText: true), findsNothing);
+    await closeApp(tester);
+  });
+
   testWidgets('on board, the API\'s times only: a delay GO measures itself moves none of them', (tester) async {
     // GO measures the metro 5 min late: the card still says the API's arrival
     final measured = followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0, shift: Duration(minutes: 5)));

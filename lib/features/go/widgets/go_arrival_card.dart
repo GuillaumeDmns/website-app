@@ -16,6 +16,7 @@ import '../go_state.dart';
 import '../go_trace.dart';
 import '../go_tracker.dart';
 import '../go_vehicle_match.dart';
+import '../../journey/journey_labels.dart';
 import 'go_card_parts.dart';
 
 /// The arrival: the summary, then the way back, saving the trip, finishing (it closes itself after a while)
@@ -31,7 +32,8 @@ class GoArrivalCard extends ConsumerWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final progress = state.progress;
     final arrived = progress.phase == GoPhase.arrived;
-    final destination = state.journey.sections.lastOrNull?.to?.name ?? '';
+    // Without its town, as everywhere in GO
+    final destination = stopName(state.journey.sections.lastOrNull?.to?.name ?? '');
     final eta = state.tracker.eta(progress, state.currentVehicle);
 
     final content = Column(
@@ -184,7 +186,7 @@ class _TakenQuestionsState extends ConsumerState<_TakenQuestions> {
               context.l10n.goWhichTrain(
                 mode?.isRail == true ? context.l10n.goTrainWord : context.l10n.goVehicleWord,
                 section.line?.name ?? '',
-                section.from?.name ?? '',
+                stopName(section.from?.name ?? ''),
               ),
               style: theme.textTheme.titleSmall,
             ),

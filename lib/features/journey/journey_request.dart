@@ -163,11 +163,32 @@ class JourneyRequest {
         bikeShare: bikeShare ?? this.bikeShare,
       );
 
+  /// [journey] with its ends named as the user chose them ([JourneyPlace.name]): "Travail", not the address Navitia
+  /// gives its point ("20 Rue des Mathurins"), "Ma position", not Navitia's "Position"; a stop keeps the planner's
+  /// name, which is its own. Every journey of a search goes through it ([journeyPlanProvider]).
+  JourneyOption namesOf(JourneyOption journey) {
+    final sections = [...journey.sections];
+    JourneyPoint? named(JourneyPoint? point, JourneyPlace? place) =>
+        // A stop stays itself: chosen as such, or where a journey from "Ma position" starts right at a station
+        point == null || point.stopAreaId != null || place == null || place.stopAreaId != null || place.name.isEmpty
+            ? point
+            : point.copyWith(name: place.name);
+    if (sections.isNotEmpty) {
+      sections.first = sections.first.copyWith(from: named(sections.first.from, from));
+      sections.last = sections.last.copyWith(to: named(sections.last.to, to));
+    }
+    return journey.copyWith(sections: sections);
+  }
+
   /// For a link to [journey]: "Ma position" becomes where the journey starts or ends, which is what the
-  /// recipient needs (their own position would give another journey)
+  /// recipient needs (their own position would give another journey), named a point on the map: the recipient isn't there
   JourneyRequest forSharing(JourneyOption journey) {
     JourneyPlace fixed(JourneyPlace? place, JourneyPoint? point) => place != null && place.isCurrentLocation && point != null
-        ? JourneyPlace.point(name: point.name, lat: point.lat, lon: point.lon)
+        ? JourneyPlace.point(
+            name: point.name == currentL10n.myLocation ? currentL10n.pointOnMap : point.name,
+            lat: point.lat,
+            lon: point.lon,
+          )
         : place ?? const JourneyPlace.currentLocation();
     return copyWith(
       from: fixed(from, journey.sections.firstOrNull?.from),

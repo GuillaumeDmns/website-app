@@ -7,6 +7,7 @@ import '../../core/api/models.dart';
 import '../../core/utils/geo.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
+import '../journey/journey_labels.dart';
 import 'go_vehicle_match.dart' show sameVehicleDeparture;
 
 /// Step followed in GO mode: a ride (wait at the stop, then on board) or a move (walk, transfer, bike…).
@@ -660,7 +661,10 @@ class GoTracker {
       current = _arrive(current, input.now);
     }
     if (current.phase == GoPhase.arrived && !current.fired.contains('arrived')) {
-      alerts.add(GoAlert(id: 'arrived', title: currentL10n.goArrived, body: journey.sections.lastOrNull?.to?.name));
+      alerts.add(GoAlert(id: 'arrived', title: currentL10n.goArrived, body: switch (journey.sections.lastOrNull?.to?.name) {
+        final name? => stopName(name),
+        null => null,
+      }));
     }
 
     _platformAlert(current, input, alerts);
@@ -1300,7 +1304,7 @@ class GoTracker {
     }
     current = current.copyWith(stopIndex: index);
 
-    final alightName = ride.section.to?.name ?? '';
+    final alightName = stopName(ride.section.to?.name ?? '');
     final left = withStops ? last - current.stopIndex : 1;
     final untilArrival = shiftedArrival.difference(now);
     // Get ready once the stop before has been left and the arrival is near (without the stops: two minutes before it)

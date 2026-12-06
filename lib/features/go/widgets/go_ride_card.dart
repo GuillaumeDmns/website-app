@@ -49,8 +49,9 @@ class GoRideCard extends ConsumerWidget {
     final minutes = onBoard ? minutesLeft(arrival.difference(now)) : math.max(1, (section.duration / 60).round());
     // Its time past, not there yet: the API didn't know the train late, no figure made up
     final approaching = onBoard && arrival.isBefore(now);
-    final to = section.to?.name ?? '';
-    final nextStop = progress.stopIndex + 1 < stops.length ? stops[progress.stopIndex + 1].name : null;
+    // Stops without their towns, as the walk's card and the journey's detail
+    final to = stopName(section.to?.name ?? '');
+    final nextStop = progress.stopIndex + 1 < stops.length ? stopName(stops[progress.stopIndex + 1].name) : null;
 
     final glance = live && onBoard ? goGlance(state, now) : null;
     final header = glance != null && glance.tone != GoTone.ok
@@ -145,7 +146,7 @@ class _StopsRail extends StatelessWidget {
         );
 
     return Semantics(
-      label: context.l10n.goGetOffInAt(state.tracker.stopsLeft(progress), stops[last].name),
+      label: context.l10n.goGetOffInAt(state.tracker.stopsLeft(progress), stopName(stops[last].name)),
       excludeSemantics: onBoard,
       child: TweenAnimationBuilder<double>(
         // From one fix or tick to the next, a glide; at the next stretch the user starts where they are
@@ -161,7 +162,7 @@ class _StopsRail extends StatelessWidget {
                 child: k < 0
                     ? _StopRow.folded(context.l10n.stopsCount(folded))
                     : _StopRow(
-                        name: stops[k].name,
+                        name: stopName(stops[k].name),
                         // Where to get off: the ride's arrival (a stop's time is its departure)
                         time: k == last ? step.section.arrival : step.stopTime(k),
                         color: color,

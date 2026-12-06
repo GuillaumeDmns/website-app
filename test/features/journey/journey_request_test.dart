@@ -107,6 +107,29 @@ void main() {
       expect(swapped.modes, request.modes);
     });
 
+    test("a journey's ends named as the user chose them, a stop as itself", () {
+      final rideFromStop = samples.transit(DateTime.utc(2026, 10, 10, 8), 300);
+      final plan = samples.journey([
+        samples.walk(DateTime.utc(2026, 10, 10, 7, 55), 300, from: const JourneyPoint(name: 'Position', lat: 48.85, lon: 2.34)),
+        rideFromStop,
+        samples.walk(DateTime.utc(2026, 10, 10, 8, 5), 300, from: samples.point(samples.nation),
+            to: const JourneyPoint(name: '20 Rue des Mathurins', lat: 48.87, lon: 2.33)),
+      ]);
+      const toWork = JourneyRequest(
+        from: JourneyPlace.currentLocation(),
+        to: JourneyPlace.point(name: 'Travail', lat: 48.871, lon: 2.331),
+      );
+      final named = toWork.namesOf(plan);
+      expect(named.sections.first.from!.name, currentL10n.myLocation);
+      expect(named.sections.last.to!.name, 'Travail');
+      // A stop chosen keeps the planner's name; so does a journey starting at a station
+      expect(const JourneyRequest(from: JourneyPlace.stopArea(name: 'Châtelet', id: 'IDFM:70001')).namesOf(plan).sections.first.from!.name,
+          'Position');
+      expect(toWork.namesOf(samples.journey([rideFromStop])).sections.first.from!.name, rideFromStop.from!.name);
+      // Shared, "Ma position" is a point on the map: the recipient isn't there
+      expect(toWork.forSharing(named).from!.name, currentL10n.pointOnMap);
+    });
+
     test('replaces my location by the journey start when shared', () {
       final journey = samples.journey([samples.walk(DateTime.utc(2026, 10, 10, 8), 300)]);
 
