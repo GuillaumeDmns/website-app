@@ -528,6 +528,31 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('"GO se trompe" given up, then back: the page before, no broken tree', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 0, phase: GoPhase.moving)));
+
+    await tapOn(tester, find.byTooltip(currentL10n.goFlagWrong));
+    expect(find.text(currentL10n.goFlagNoteHint), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'note');
+    await tapOn(tester, find.widgetWithText(TextButton, 'Annuler'));
+    expect(find.text(currentL10n.goFlagNoteHint), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Marked, with its note
+    await tapOn(tester, find.byTooltip(currentL10n.goFlagWrong));
+    await tester.enterText(find.byType(TextField), 'wrong train');
+    await tapOn(tester, find.text(currentL10n.goFlagMark));
+    expect(find.text(currentL10n.goFlagNoteHint), findsNothing);
+    expect(find.textContaining(currentL10n.goFlagged('').split('(').first.trim()), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(GoScreen), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets('arrived: the summary, the way back', (tester) async {
     await openGo(tester, followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: inMinutes(17))));
 
