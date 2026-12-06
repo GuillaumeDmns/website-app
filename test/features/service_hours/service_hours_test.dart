@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/service_hours/service_hours.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -58,5 +59,38 @@ void main() {
     expect(serviceStatus(direction, DateTime.utc(2026, 10, 14, 22, 30)), (text: 'Dernier départ dans 45 min', warning: true));
     expect(serviceStatus(direction, DateTime.utc(2026, 10, 14, 23, 20)), (text: "Plus de départ aujourd'hui", warning: true));
     expect(serviceStatus(direction, DateTime.utc(2026, 10, 14, 2)).text, startsWith('Premier départ à '));
+  });
+
+  test("tells a night bus's first departure tonight, never a frequency over a hole in the service", () {
+    // N52 at Place de Belgique, Friday 5 December 2026, as the backend sends it since the service day ends after
+    // midnight (before: 00:14 – 23:34, last night's buses and tonight's first one)
+    final n52 = ServiceDirection.fromJson({
+      'name': 'Cormeilles-en-Parisis',
+      'first': '2026-12-05T22:34:00Z',
+      'last': '2026-12-06T04:02:00Z',
+      'frequencies': [
+        {'period': 'EVENING', 'start': '2026-12-05T22:34:00Z', 'end': '2026-12-05T23:00:00Z', 'departures': 2, 'minMinutes': 20, 'maxMinutes': 20},
+        {'period': 'NIGHT', 'start': '2026-12-05T23:00:00Z', 'end': '2026-12-06T04:02:00Z', 'departures': 15, 'minMinutes': 20, 'maxMinutes': 40},
+      ],
+    });
+    // 18:00 and 22:52: not "no more departures today", nor "every 20 min" 42 min before the first one
+    expect(serviceStatus(n52, DateTime.utc(2026, 12, 5, 17)).text, 'Premier départ à ${formatClock(DateTime.utc(2026, 12, 5, 22, 34))}');
+    expect(serviceStatus(n52, DateTime.utc(2026, 12, 5, 21, 52)).text, startsWith('Premier départ à '));
+    // 0:30, after midnight: tonight's service
+    expect(serviceStatus(n52, DateTime.utc(2026, 12, 5, 23, 30)), (text: 'En ce moment ${frequencyLabel(n52.frequencies.last)}', warning: false));
+
+    // A bus every 20 min until 21:00, then one at 23:34: nothing told at 22:52 within the hole
+    final evening = ServiceDirection.fromJson({
+      'name': 'La Défense',
+      'first': '2026-12-05T05:00:00Z',
+      'last': '2026-12-05T22:34:00Z',
+      'frequencies': [
+        {'period': 'EVENING', 'start': '2026-12-05T19:00:00Z', 'end': '2026-12-05T20:00:00Z', 'departures': 4, 'minMinutes': 20, 'maxMinutes': 20},
+        {'period': 'EVENING', 'start': '2026-12-05T22:34:00Z', 'end': '2026-12-05T22:34:00Z', 'departures': 1},
+      ],
+    });
+    expect(serviceStatus(evening, DateTime.utc(2026, 12, 5, 19, 30)).text, 'En ce moment ${frequencyLabel(evening.frequencies.first)}');
+    expect(serviceStatus(evening, DateTime.utc(2026, 12, 5, 21, 52)).text, 'Dernier départ dans ${formatDuration(42 * 60)}');
+    expect(evening.frequencyAt(DateTime.utc(2026, 12, 5, 21, 0)), isNull);
   });
 }

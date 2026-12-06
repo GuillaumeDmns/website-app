@@ -16,6 +16,7 @@ import '../traffic/traffic_providers.dart';
 import '../stops/widgets/stop_departures_card.dart';
 import 'favorites_controller.dart';
 import '../../app/theme.dart';
+import '../traffic/disruption_widgets.dart';
 
 /// Runs a favorite change and shows the result in a snackbar. The messenger is resolved before running the action:
 /// the widget that started it may be gone when it ends.
@@ -389,15 +390,15 @@ class FavoriteLinesSection extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   _TrafficState(
-                                    icon: severity == DisruptionSeverity.blocking ? Icons.block : Icons.warning_rounded,
-                                    text: severity == DisruptionSeverity.blocking ? context.l10n.trafficInterrupted : context.l10n.trafficDisrupted,
-                                    color: severity == DisruptionSeverity.blocking ? colors.cancelled : colors.warning,
+                                    icon: severityIcon(severity),
+                                    text: severityLabel(severity),
+                                    color: severityColor(severity, theme.colorScheme),
                                   ),
                                   if (titles.isNotEmpty)
                                     Text(titles.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                                 ],
                               ),
-                            _ => _TrafficState(icon: Icons.check_circle, text: context.l10n.trafficNormal, color: colors.live),
+                            _ => _TrafficState(icon: Icons.check_circle, text: severityLabel(null), color: colors.live),
                           },
                         ),
                         Icon(Icons.chevron_right, color: colors.muted),

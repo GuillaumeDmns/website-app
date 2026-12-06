@@ -153,7 +153,9 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       builder: (context, ref, content) {
         final (:vehicles, :now) = _vehicles(ref, value);
         return MapOverlayScope(
-          overlay: value == null ? MapOverlay.empty : _overlay(value, vehicles, now),
+          overlay: value == null
+              ? MapOverlay.empty
+              : _overlay(value, vehicles, now, ref.watch(lineClosedStopsProvider(widget.lineId)).value ?? const <String>{}),
           child: content!,
         );
       },
@@ -210,8 +212,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   }
 
   /// The whole line by default: every branch and every vehicle. A filter draws what it leaves out faded, the camera
-  /// framing what it keeps.
-  MapOverlay _overlay(LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles, DateTime now) {
+  /// framing what it keeps; a section [closed] by a disruption (its stops not served) is drawn grey, its stops faded.
+  MapOverlay _overlay(LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles, DateTime now, Set<String> closed) {
     final line = detail.line;
     final color = parseHexColor(line.color, Colors.grey);
     List<LatLng> points(LineBranch branch) => _pathOf(branch).line.points;
@@ -265,6 +267,17 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       for (final branch in _direction == null ? [for (final direction in detail.directions) ...direction.branches] : shown)
         for (final stop in branch.stops) stop.id: stop,
     };
+    // Where the line doesn't run now: from the last stop served before closed ones to the first after (the path's end
+    // past a closed terminus)
+    final cut = closed.isEmpty
+        ? const <List<LatLng>>[]
+        : [
+            for (final branch in shown)
+              ..._pathOf(branch).partsOff({
+                for (final stop in branch.stops)
+                  if (!closed.contains(stop.id)) stop.id,
+              }),
+          ];
     return MapOverlay(
       // The branches as one path each way they are drawn: their edges under all of them, where they part or meet
       paths: ride != null
@@ -293,6 +306,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   color: color,
                   width: 6,
                 ),
+              if (cut.isNotEmpty)
+                MapPath(points: cut.first, parts: cut.skip(1).toList(), color: Theme.of(context).colorScheme.outline, width: 6),
             ],
       pins: [
         for (final stop in stops.values)
@@ -302,11 +317,13 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             size: 8,
             // Following a vehicle, its stops ahead only shown fully, those it served faded like the part it ran, the
             // others like the rest of the line
-            opacity: ride == null || ride.stopsAhead.contains(stop.id)
-                ? 1
-                : ride.stopsDone.contains(stop.id)
-                    ? 0.45
-                    : 0.25,
+            opacity: closed.contains(stop.id)
+                ? 0.35
+                : ride == null || ride.stopsAhead.contains(stop.id)
+                    ? 1
+                    : ride.stopsDone.contains(stop.id)
+                        ? 0.45
+                        : 0.25,
             label: stop.name,
             onTap: () => context.push(Routes.stop(stop.id)),
           ),

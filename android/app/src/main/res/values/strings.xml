@@ -19,7 +19,7 @@
     <string name="traffic_widget_title">My lines</string>
     <string name="traffic_widget_normal">Normal service</string>
     <string name="traffic_widget_disrupted">Disrupted</string>
-    <string name="traffic_widget_interrupted">Interrupted</string>
+    <string name="traffic_widget_interrupted">Major disruption</string>
     <string name="traffic_widget_loading">Loading…</string>
     <string name="traffic_widget_open_app">Open the app to show your lines</string>
     <!-- GO -->

@@ -15,7 +15,7 @@
     <string name="traffic_widget_title">Mes lignes</string>
     <string name="traffic_widget_normal">Trafic normal</string>
     <string name="traffic_widget_disrupted">Trafic perturbé</string>
-    <string name="traffic_widget_interrupted">Trafic interrompu</string>
+    <string name="traffic_widget_interrupted">Perturbation majeure</string>
     <string name="traffic_widget_loading">Chargement…</string>
     <string name="traffic_widget_open_app">Ouvrez l\'app pour afficher vos lignes</string>
     <string name="journey_channel">Trajet en cours</string>

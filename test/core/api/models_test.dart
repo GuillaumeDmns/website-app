@@ -210,9 +210,12 @@ void main() {
       'delaySeconds': 60,
       'calls': [
         {'stopId': 'IDFM:70002', 'stopName': 'Gare de Lyon', 'expectedAt': '2026-10-10T08:01:00Z', 'delaySeconds': 60, 'platform': 'A'},
+        // Not in the real time yet: estimated from the line's usual rides
+        {'stopId': 'IDFM:70003', 'stopName': 'Nation', 'expectedAt': '2026-10-10T08:04:00Z', 'estimated': true},
       ],
     });
-    expect(vehicle.calls.single.platform, 'A');
+    expect(vehicle.calls.first.platform, 'A');
+    expect([for (final call in vehicle.calls) call.estimated], [false, true]);
     expect(vehicle.stale, isFalse);
     expect(Vehicle.fromJson({...vehicle.toJson(), 'calls': [], 'stale': true}).stale, isTrue);
 

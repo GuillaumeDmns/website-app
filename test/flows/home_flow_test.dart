@@ -244,8 +244,8 @@ void main() {
     await tester.dragUntilVisible(find.text(currentL10n.myLines), find.byType(CustomScrollView), const Offset(0, -200));
     await settle(tester);
     // The métro 1 is interrupted in the standard backend's traffic, the RER A runs normally
-    expect(find.text(currentL10n.trafficInterrupted), findsOneWidget);
-    expect(find.text(currentL10n.trafficNormal), findsOneWidget);
+    expect(find.text(currentL10n.severityBlocking), findsOneWidget);
+    expect(find.text(currentL10n.severityNormal), findsOneWidget);
 
     await closeApp(tester);
   });
