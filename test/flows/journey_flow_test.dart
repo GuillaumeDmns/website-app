@@ -98,6 +98,40 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('GO following another trip: the detail\'s GO replaces it only once confirmed', (tester) async {
+    final go = _FollowingGo();
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(() => go),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+    ]);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    // GO on the second option (the RER A), then back to the results and the first one (the metro)
+    await tapOn(tester, find.byType(JourneyCard).last);
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    final followed = go.state!.journey;
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    await tapOn(tester, find.byType(JourneyCard).first);
+
+    // Not the same trip: "GO", asking first; given up, GO goes on with its own
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    expect(find.text(currentL10n.goReplaceQuestion), findsOneWidget);
+    await tapOn(tester, find.widgetWithText(TextButton, 'Annuler'));
+    expect(go.starts, 1);
+    expect(go.state!.journey, followed);
+    expect(find.byType(GoScreen), findsNothing);
+
+    // Replaced
+    await tapOn(tester, find.widgetWithText(FilledButton, currentL10n.go));
+    await tapOn(tester, find.text(currentL10n.goReplace));
+    expect(go.starts, 2);
+    expect(go.state!.journey.rides.single.line?.id, isNot(followed.rides.single.line?.id));
+    expect(find.byType(GoScreen), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the results tell the options apart on their cards, a disrupted line in clear', (tester) async {
     final backend = standardBackend();
     backend.on('GET', '/api/v2/journeys', (_) {
