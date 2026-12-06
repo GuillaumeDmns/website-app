@@ -53,6 +53,11 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// A fixed [height] holding text (a row), grown with the system's text size as its text grows. Not
+/// `textScaler.scale(height)`, which grows it as a font of that size: Android 14+ scales fonts nonlinearly, large ones
+/// far less than small ones (×1.8: 12 → 21.6, 48 → about 52), and the text overflowed the row
+double scaledHeight(BuildContext context, double height) => height * MediaQuery.textScalerOf(context).scale(12) / 12;
+
 /// Material's minimum touch target, dp
 const minTapTarget = 48.0;
 
