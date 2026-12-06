@@ -146,6 +146,27 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets("notifications allowed in the system's prompt over GO: the notice goes at once", (tester) async {
+    final checks = _SystemChecks(GoSystemIssue.notificationsOff);
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(() => _FollowedJourney(followed(const GoProgress(step: 0, phase: GoPhase.moving)))),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+      goSystemChecksProvider.overrideWithValue(checks),
+    ]);
+    await tapOn(tester, find.text(currentL10n.go).first);
+    expect(find.text(currentL10n.goNotificationsOff), findsOneWidget);
+
+    // The prompt GO's start asks over the app: the app is inactive under it, never hidden, then back
+    checks.allow();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(find.text(currentL10n.goNotificationsOff), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets('walking too slowly for the metro: the card says to hurry, not the turn (listed under it, named on the map)',
       (tester) async {
     // The metro in 4 min, a little more than 3 min of walk left, the turn 20 m ahead
@@ -715,6 +736,9 @@ class _SystemChecks extends GoSystemChecks {
 
   @override
   Future<GoSystemIssue?> issue() async => _issue;
+
+  /// Granted outside the app's own fix (the prompt GO's start asks)
+  void allow() => _issue = null;
 
   @override
   Future<void> fix(GoSystemIssue issue) async {
