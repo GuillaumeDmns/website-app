@@ -90,6 +90,11 @@ class GoDeparturesCard extends ConsumerWidget {
           TextSpan(text: formatClock(vehicle.aimedTime!), style: struck),
           TextSpan(text: ' ${formatClock(departure)}', style: colored(RetimedClock.colorOf(context, moved))),
         ],
+      // Only scheduled: no real time to say it is on time
+      final vehicle when !vehicle.realtime => [
+          TextSpan(text: '${formatClock(shown)} '),
+          TextSpan(text: context.l10n.goScheduled, style: colored(colors.muted)),
+        ],
       // On time: its planned time, as the departures listed under it
       _ => [TextSpan(text: '${formatClock(shown)} '), TextSpan(text: context.l10n.goOnTime, style: colored(colors.live))],
     };

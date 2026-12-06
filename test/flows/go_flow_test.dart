@@ -330,6 +330,25 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets("waiting for a departure the real time doesn't follow: \"horaire prévu\", never \"À l'heure\"", (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (_) {
+      final now = DateTime.now();
+      return FakeResponse([
+        for (final minutes in [7, 12, 17])
+          ride(now.add(Duration(minutes: minutes))).copyWith.departure(realtime: false).toJson(),
+      ]);
+    });
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)),
+        backend: backend);
+
+    final card = find.byType(GoDeparturesCard);
+    expect(find.descendant(of: card, matching: find.textContaining(currentL10n.goOnTime, findRichText: true)), findsNothing);
+    expect(find.descendant(of: card, matching: find.textContaining(currentL10n.goScheduled, findRichText: true)), findsWidgets);
+
+    await closeApp(tester);
+  });
+
   testWidgets('waiting: the departure followed in the header, the departures to choose, where to board', (tester) async {
     final container =
         await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)));

@@ -66,6 +66,16 @@ void main() {
     expect(late.status, contains(currentL10n.goMinutesLate(4)));
     expect(late.tone, LiveJourneyTone.caution);
 
+    // The board's rule: 50 s late is on time, at the planned minute, as the board showed it (not "1 min de retard")
+    final planned = DateTime(2026, 12, 6, 18, 56).toUtc();
+    final seconds = departureLive(followedTrain(departure(planned.add(const Duration(seconds: 50)), aimed: planned)));
+    expect(seconds.status, startsWith(currentL10n.followLeavesAt('18:56')));
+    expect(seconds.status, isNot(contains(currentL10n.goMinutesLate(1))));
+    // Later: the new time, and the minutes the two clocks differ by
+    final moved = departureLive(followedTrain(departure(planned.add(const Duration(minutes: 2, seconds: 50)), aimed: planned)));
+    expect(moved.status, startsWith(currentL10n.followLeavesAt('18:58')));
+    expect(moved.status, contains(currentL10n.goMinutesLate(2)));
+
     final cancelled = departureLive(followedTrain(departure(time, status: DepartureStatus.cancelled)));
     expect(cancelled.cancelled, isTrue);
     expect(cancelled.status, startsWith(currentL10n.departureCancelled));

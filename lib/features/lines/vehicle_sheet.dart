@@ -211,7 +211,11 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
         shownPast.any((call) => call.time != null && RetimedClock.moved(call.time!, _PastRow.plannedOf(call)) != 0);
     final name = vehicle?.name ?? run?.name;
     final subtitle = [widget.line.label, ?name].join(' · ');
-    final delay = vehicle?.delaySeconds ?? calls.firstOrNull?.delaySeconds;
+    // Its delay as its next stop's clocks differ (the app's one rule, as its rows below)
+    final delay = switch ((vehicle?.delaySeconds ?? calls.firstOrNull?.delaySeconds, vehicle?.expectedAt ?? calls.firstOrNull?.expectedAt)) {
+      (final seconds?, final at?) => movedMinutes(at, at.subtract(Duration(seconds: seconds))),
+      _ => 0,
+    };
     // On a line of its own, the subtitle having no room left on a phone: a short train, when it left its last stop as
     // measured
     final details = [
@@ -253,9 +257,9 @@ class _VehicleSheetState extends ConsumerState<_VehicleSheet> {
                             Flexible(
                               child: Text(subtitle, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis),
                             ),
-                            if (_DelayLabel.shown(delay)) ...[
+                            if (delay != 0) ...[
                               const SizedBox(width: 8),
-                              Flexible(child: _DelayLabel(delay!)),
+                              Flexible(child: _DelayLabel(delay)),
                             ],
                           ],
                         ),
@@ -642,16 +646,13 @@ class _CallRow extends StatelessWidget {
 
 /// `3 min de retard` or `2 min d'avance`, in words (a sign beside a time reads as a sum to make), from [shownOffset] off
 class _DelayLabel extends StatelessWidget {
-  const _DelayLabel(this.seconds);
+  const _DelayLabel(this.minutes);
 
-  final int seconds;
-
-  static bool shown(int? seconds) =>
-      seconds != null && (showsLate(Duration(seconds: seconds)) || showsEarly(Duration(seconds: seconds)));
+  /// Late above 0, early below ([movedMinutes])
+  final int minutes;
 
   @override
   Widget build(BuildContext context) {
-    final minutes = (seconds / 60).round();
     return Text(
       minutes > 0 ? context.l10n.goMinutesLate(minutes) : context.l10n.goMinutesEarly(-minutes),
       maxLines: 1,

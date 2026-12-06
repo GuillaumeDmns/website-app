@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/utils/colors.dart';
+import '../../../core/utils/punctuality.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/line_badge.dart';
 import '../../../core/widgets/size_reporter.dart';
@@ -67,10 +68,10 @@ class GoRideCard extends ConsumerWidget {
             live: live,
             done: done,
           );
-    // Late as the API says it of the departure followed, nothing otherwise
+    // Late as the API says it of the departure followed, nothing otherwise; by the app's one rule of delays, as the
+    // departures listed
     final vehicle = state.currentVehicle;
-    final aimed = vehicle?.aimedTime;
-    final late = vehicle == null || aimed == null ? 0 : (vehicle.time.difference(aimed).inSeconds / 60).round();
+    final late = vehicle == null ? 0 : movedMinutes(vehicle.time, vehicle.aimedTime, delayed: vehicle.delayed);
     return GoCardFrame(
       children: [
         SizeReporter(
@@ -82,7 +83,7 @@ class GoRideCard extends ConsumerWidget {
               if (!live && !done) ...[const SizedBox(height: 12), GoHereButton(card: card)],
               if (live && onBoard && progress.issue == GoIssue.offRoute) ...[const SizedBox(height: 12), GoOffRouteActions(state: state)],
               if (live && onBoard && state.locationOff) ...[const SizedBox(height: 12), GoNoGpsLine(locationOff: state.locationOff)],
-              if (onBoard && late >= 1) ...[
+              if (onBoard && late > 0) ...[
                 const SizedBox(height: 12),
                 GoContextLine(icon: Icons.schedule, text: context.l10n.goMinutesLate(late), color: context.colors.warning),
               ],
