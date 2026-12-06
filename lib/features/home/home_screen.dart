@@ -29,6 +29,7 @@ import '../traffic/traffic_providers.dart';
 import 'line_paths.dart';
 import 'map_stops.dart';
 import 'nearby_departures.dart';
+import '../../core/utils/mode_kind.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -54,10 +55,10 @@ class HomeScreen extends ConsumerWidget {
     final searched = !isUser && !tooFar ? LatLng(key.lat, key.lon) : null;
     final scheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(mapHiddenKindsProvider);
-    final transitShown = MapKind.values.any((kind) => kind != MapKind.bikes && !hidden.contains(kind));
+    final transitShown = ModeKind.values.any((kind) => kind != ModeKind.bikes && !hidden.contains(kind));
     // The list may show what the map hides ("Tout afficher" under it)
     final listed = ref.watch(nearbyHiddenKindsProvider);
-    final transitListed = MapKind.values.any((kind) => kind != MapKind.bikes && !listed.contains(kind));
+    final transitListed = ModeKind.values.any((kind) => kind != ModeKind.bikes && !listed.contains(kind));
     final theme = Theme.of(context);
 
     return MapOverlayScope(
@@ -72,7 +73,7 @@ class HomeScreen extends ConsumerWidget {
         if (searched != null)
           MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
       ], pins: [
-        if (!hidden.contains(MapKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
+        if (!hidden.contains(ModeKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
         if (transitShown)
           ...stopPins(
             context,
@@ -182,7 +183,7 @@ class HomeScreen extends ConsumerWidget {
                   child: transitListed ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
                 ),
               ),
-              if (!listed.contains(MapKind.bikes))
+              if (!listed.contains(ModeKind.bikes))
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),

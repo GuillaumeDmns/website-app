@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/go/go_controller.dart';
@@ -373,27 +374,41 @@ void main() {
     await tapOn(tester, find.text(currentL10n.goThere));
 
     List<String>? modes() => (backend.requestsTo('/api/v2/journeys').last.queryParameters['modes'] as String?)?.split(',');
-    FilterChip chip(TransportMode mode) => tester.widget(find.widgetWithText(FilterChip, mode.label));
-    // "Éviter": a tap on a mode leaves it out, whatever the others
+    FilterChip chip(ModeKind kind) => tester.widget(find.widgetWithText(FilterChip, kind.label));
+    Future<void> tapKind(ModeKind kind) => tapOn(tester, find.widgetWithText(FilterChip, kind.label));
+    // "Éviter": the kinds of the map (RER and Transilien one "RER · Train"), a tap leaving one out, whatever the others
     expect(find.text(currentL10n.avoidModes), findsOneWidget);
-    await tapOn(tester, find.widgetWithText(FilterChip, TransportMode.bus.label));
+    expect([for (final kind in ModeKind.transit) find.widgetWithText(FilterChip, kind.label).evaluate().length], [1, 1, 1, 1]);
+    await tapKind(ModeKind.bus);
     expect(modes(), unorderedEquals(['METRO', 'RER', 'TRANSILIEN', 'TER', 'TRAM']));
-    expect(chip(TransportMode.bus).selected, isTrue);
-    await tapOn(tester, find.widgetWithText(FilterChip, TransportMode.tram.label));
+    expect(chip(ModeKind.bus).selected, isTrue);
+    await tapKind(ModeKind.tram);
     expect(modes(), unorderedEquals(['METRO', 'RER', 'TRANSILIEN', 'TER']));
     // Another tap brings it back, down to no choice at all
-    await tapOn(tester, find.widgetWithText(FilterChip, TransportMode.bus.label));
+    await tapKind(ModeKind.bus);
     expect(modes(), unorderedEquals(['METRO', 'RER', 'TRANSILIEN', 'TER', 'BUS', 'NOCTILIEN']));
-    await tapOn(tester, find.widgetWithText(FilterChip, TransportMode.tram.label));
+    await tapKind(ModeKind.tram);
     expect(modes(), isNull);
-    expect(chip(TransportMode.tram).selected, isFalse);
-    // Everything can't be avoided: the last mode left has no tap
-    for (final mode in [TransportMode.rer, TransportMode.transilien, TransportMode.tram, TransportMode.bus]) {
-      await tapOn(tester, find.widgetWithText(FilterChip, mode.label));
+    expect(chip(ModeKind.tram).selected, isFalse);
+    // The trains are one: RER, Transilien and TER avoided together
+    await tapKind(ModeKind.train);
+    expect(modes(), unorderedEquals(['METRO', 'TRAM', 'BUS', 'NOCTILIEN']));
+    // Everything can't be avoided: the last kind left has no tap
+    for (final kind in [ModeKind.tram, ModeKind.bus]) {
+      await tapKind(kind);
     }
     expect(modes(), ['METRO']);
-    expect(chip(TransportMode.metro).onSelected, isNull);
-    await tapOn(tester, find.widgetWithText(FilterChip, TransportMode.bus.label));
+    expect(chip(ModeKind.metro).onSelected, isNull);
+    await tapKind(ModeKind.bus);
+
+    // The options sheet: the same kinds, those avoided unchosen; the trains chosen again there
+    await tapOn(tester, find.byTooltip(currentL10n.options));
+    final sheet = find.byType(BottomSheet);
+    FilterChip option(ModeKind kind) => tester.widget(find.descendant(of: sheet, matching: find.widgetWithText(FilterChip, kind.label)));
+    expect([for (final kind in ModeKind.transit) option(kind).selected], [true, false, false, true]);
+    await tapOn(tester, find.descendant(of: sheet, matching: find.widgetWithText(FilterChip, ModeKind.train.label)));
+    await tapOn(tester, find.text(currentL10n.apply));
+    expect(modes(), unorderedEquals(['METRO', 'RER', 'TRANSILIEN', 'TER', 'BUS', 'NOCTILIEN']));
 
     await tapOn(tester, find.widgetWithText(FilterChip, currentL10n.journeyBikeShare));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['bikeShare'], isTrue);

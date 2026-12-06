@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -81,6 +82,21 @@ void main() {
       expect(parsed.modes, {TransportMode.metro});
       expect(parsed.walkingSpeed, WalkingSpeed.normal);
       expect(parsed.datetime, isNull);
+    });
+
+    test('modes chosen by the kinds of the map: RER, Transilien and TER together, Noctiliens with the buses', () {
+      const plain = JourneyRequest();
+      final noTrain = plain.withKind(ModeKind.train, false);
+      expect(noTrain.modes, {TransportMode.metro, TransportMode.tram, TransportMode.bus, TransportMode.noctilien});
+      expect(noTrain.avoids(ModeKind.train), isTrue);
+      expect(noTrain.allowedCount, 3);
+      // All of them again: no choice
+      expect(noTrain.withKind(ModeKind.train, true).modes, isEmpty);
+      // Never none
+      final metroOnly = plain.withKinds({ModeKind.metro});
+      expect(metroOnly.withKind(ModeKind.metro, false).modes, metroOnly.modes);
+      // A link of an older version with the RER alone still allows the trains
+      expect(JourneyRequest.fromQuery({'modes': 'METRO,RER'}).allows(ModeKind.train), isTrue);
     });
 
     test('swaps start and end', () {

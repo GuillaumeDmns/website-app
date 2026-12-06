@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/api/models.dart';
+import '../../../core/utils/mode_kind.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_preferences.dart';
 import '../journey_request.dart';
@@ -28,15 +28,10 @@ class _JourneyOptionsSheet extends ConsumerStatefulWidget {
 }
 
 class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
-  static const _modes = [
-    TransportMode.metro,
-    TransportMode.rer,
-    TransportMode.transilien,
-    TransportMode.tram,
-    TransportMode.bus,
-  ];
+  /// The kinds as on the map and in "Éviter" ([ModeKind])
+  static const _kinds = JourneyRequest.choosableKinds;
 
-  late Set<TransportMode> _selected = widget.request.modes.isEmpty ? _modes.toSet() : {...widget.request.modes};
+  late Set<ModeKind> _selected = {for (final kind in _kinds) if (widget.request.allows(kind)) kind};
   late bool _wheelchair = widget.request.wheelchair;
   late WalkingSpeed _walkingSpeed = widget.request.walkingSpeed;
   late bool _bikeShare = widget.request.bikeShare;
@@ -61,13 +56,13 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final mode in _modes)
+                for (final kind in _kinds)
                   FilterChip(
-                    label: Text(mode.label),
-                    selected: _selected.contains(mode),
+                    label: Text(kind.label),
+                    selected: _selected.contains(kind),
                     onSelected: (selected) => setState(() {
                       final next = {..._selected};
-                      selected ? next.add(mode) : next.remove(mode);
+                      selected ? next.add(kind) : next.remove(kind);
                       // At least one mode
                       if (next.isNotEmpty) {
                         _selected = next;
@@ -114,10 +109,10 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () {
-                // Every mode selected = no filter
-                final modes = _selected.length == _modes.length ? <TransportMode>{} : _withLinkedModes(_selected);
+                // Every kind selected = no filter
                 final request = widget.request
-                    .copyWith(modes: modes, wheelchair: _wheelchair, walkingSpeed: _walkingSpeed, bikeShare: _bikeShare);
+                    .withKinds(_selected)
+                    .copyWith(wheelchair: _wheelchair, walkingSpeed: _walkingSpeed, bikeShare: _bikeShare);
                 if (_remember) {
                   ref.read(journeyPreferencesProvider.notifier).save(request);
                 }
@@ -130,11 +125,4 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
       ),
     );
   }
-
-  /// TER goes with Transilien, Noctilien with bus
-  static Set<TransportMode> _withLinkedModes(Set<TransportMode> modes) => {
-        ...modes,
-        if (modes.contains(TransportMode.transilien)) TransportMode.ter,
-        if (modes.contains(TransportMode.bus)) TransportMode.noctilien,
-      };
 }

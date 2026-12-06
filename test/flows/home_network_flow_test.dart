@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/map/map_view.dart';
 import 'package:website_app/features/home/nearby_departures.dart';
@@ -43,9 +44,9 @@ void main() {
     expect(backend.requestsTo('/api/v2/line-paths/bus'), hasLength(1));
 
     // The metro and the buses hidden: their lines gone; asked once in all
-    Finder chip(MapKind kind) => find.descendant(of: find.byType(MapKindChips), matching: find.text(kind.label));
-    await tapOn(tester, chip(MapKind.metro));
-    await tapOn(tester, chip(MapKind.bus));
+    Finder chip(ModeKind kind) => find.descendant(of: find.byType(MapKindChips), matching: find.text(kind.label));
+    await tapOn(tester, chip(ModeKind.metro));
+    await tapOn(tester, chip(ModeKind.bus));
     expect(drawn(), [rerA.id]);
     expect(backend.requestsTo('/api/v2/line-paths'), hasLength(1));
 

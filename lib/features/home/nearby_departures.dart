@@ -15,6 +15,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/map/map_view.dart';
 import 'map_stops.dart';
 import '../../core/storage/local_store.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
@@ -46,45 +47,12 @@ final nearbyDeparturesProvider = FutureProvider.autoDispose.family<List<StopDepa
   return ref.mobilityApi.nearbyDepartures(key.lat, key.lon, radius: nearbyRadius);
 });
 
-/// A kind of transport the map and the departures around show, each on its own: metro, trains (RER, Transilien, TER),
-/// trams, buses (and Noctiliens), Vélib
-enum MapKind {
-  metro,
-  train,
-  tram,
-  bus,
-  bikes;
-
-  String get label => switch (this) {
-    metro => currentL10n.modeMetro,
-    train => currentL10n.filterTrain,
-    tram => currentL10n.filterTram,
-    bus => currentL10n.filterBus,
-    bikes => 'Vélib',
-  };
-
-  /// Its name within a sentence: `Tram et bus masqués` (the names of the trains and of Vélib as they are)
-  String get inSentence => switch (this) {
-    metro => currentL10n.mapKindMetroInSentence,
-    tram => currentL10n.mapKindTramInSentence,
-    bus => currentL10n.mapKindBusInSentence,
-    train || bikes => label,
-  };
-
-  static MapKind of(TransportMode mode) => switch (mode) {
-    TransportMode.metro => metro,
-    TransportMode.rer || TransportMode.transilien || TransportMode.ter => train,
-    TransportMode.tram => tram,
-    TransportMode.bus || TransportMode.noctilien => bus,
-  };
-}
-
 /// The kinds hidden from the map and the departures around (none: everything shown), kept on the device
-class MapKindsController extends Notifier<Set<MapKind>> {
+class MapKindsController extends Notifier<Set<ModeKind>> {
   static const _key = 'map_hidden_kinds';
 
   @override
-  Set<MapKind> build() {
+  Set<ModeKind> build() {
     _load();
     return const {};
   }
@@ -92,19 +60,19 @@ class MapKindsController extends Notifier<Set<MapKind>> {
   Future<void> _load() async {
     final json = await ref.read(localStoreProvider).readJson(_key);
     if (json is List) {
-      final hidden = {for (final name in json) ...MapKind.values.where((kind) => kind.name == name)};
+      final hidden = {for (final name in json) ...ModeKind.values.where((kind) => kind.name == name)};
       // Never all of them: something is always shown
-      if (hidden.length < MapKind.values.length) {
+      if (hidden.length < ModeKind.values.length) {
         state = hidden;
       }
     }
   }
 
   /// [kind] shown or hidden; the last one shown stays
-  void toggle(MapKind kind) {
+  void toggle(ModeKind kind) {
     final hidden = {...state};
     if (!hidden.remove(kind)) {
-      if (hidden.length == MapKind.values.length - 1) {
+      if (hidden.length == ModeKind.values.length - 1) {
         return;
       }
       hidden.add(kind);
@@ -114,40 +82,40 @@ class MapKindsController extends Notifier<Set<MapKind>> {
 
   void showAll() => _save(const {});
 
-  void _save(Set<MapKind> hidden) {
+  void _save(Set<ModeKind> hidden) {
     state = hidden;
     unawaited(ref.read(localStoreProvider).writeJson(_key, [for (final kind in hidden) kind.name]));
   }
 }
 
 /// The kinds of transport hidden from the map and the departures around
-final mapHiddenKindsProvider = NotifierProvider<MapKindsController, Set<MapKind>>(MapKindsController.new);
+final mapHiddenKindsProvider = NotifierProvider<MapKindsController, Set<ModeKind>>(MapKindsController.new);
 
 /// The kinds hidden over the map that the departures around show anyway: "Tout afficher" under them shows them all in
 /// the list only, the map keeping its own choice; until that choice changes (the list follows the map again then)
-class NearbyAllKindsController extends Notifier<Set<MapKind>?> {
+class NearbyAllKindsController extends Notifier<Set<ModeKind>?> {
   @override
-  Set<MapKind>? build() => null;
+  Set<ModeKind>? build() => null;
 
   /// The list shows every kind while the map hides [hidden]
-  void showAll(Set<MapKind> hidden) => state = hidden;
+  void showAll(Set<ModeKind> hidden) => state = hidden;
 
   /// The list hides what the map hides again
   void followMap() => state = null;
 }
 
-final nearbyAllKindsProvider = NotifierProvider<NearbyAllKindsController, Set<MapKind>?>(NearbyAllKindsController.new);
+final nearbyAllKindsProvider = NotifierProvider<NearbyAllKindsController, Set<ModeKind>?>(NearbyAllKindsController.new);
 
 /// The kinds the departures around leave out: those hidden over the map, unless the list was asked to show them all
 /// ([NearbyAllKindsController]) since they were hidden
-final nearbyHiddenKindsProvider = Provider<Set<MapKind>>((ref) {
+final nearbyHiddenKindsProvider = Provider<Set<ModeKind>>((ref) {
   final hidden = ref.watch(mapHiddenKindsProvider);
   final all = ref.watch(nearbyAllKindsProvider);
   return all != null && setEquals(all, hidden) ? const {} : hidden;
 });
 
 /// Whether a line of [mode] is shown, given the kinds [hidden]
-bool kindShown(Set<MapKind> hidden, TransportMode mode) => !hidden.contains(MapKind.of(mode));
+bool kindShown(Set<ModeKind> hidden, TransportMode mode) => !hidden.contains(ModeKind.of(mode));
 
 /// Over the map of the home page, like Google Maps' layers: a chip per kind of transport, all shown at first; a tap
 /// crosses one out and hides its stops, its departures around and the Vélib stations; another tap brings it back; the
@@ -167,7 +135,7 @@ class MapKindChips extends ConsumerWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final kind in MapKind.values)
+          for (final kind in ModeKind.values)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: FilterChip(
@@ -187,7 +155,7 @@ class MapKindChips extends ConsumerWidget {
                 elevation: 2,
                 pressElevation: 2,
                 // The last one shown stays
-                onSelected: !hidden.contains(kind) && hidden.length == MapKind.values.length - 1
+                onSelected: !hidden.contains(kind) && hidden.length == ModeKind.values.length - 1
                     ? null
                     : (_) => ref.read(mapHiddenKindsProvider.notifier).toggle(kind),
               ),
@@ -248,9 +216,9 @@ class HiddenKindsLine extends ConsumerWidget {
 }
 
 /// The kinds [hidden] in a sentence, in the chips' order: `Tram et bus`, `Métro, tram et bus`
-String hiddenKindsPhrase(Set<MapKind> hidden) {
+String hiddenKindsPhrase(Set<ModeKind> hidden) {
   final names = [
-    for (final (index, kind) in MapKind.values.where(hidden.contains).indexed)
+    for (final (index, kind) in ModeKind.values.where(hidden.contains).indexed)
       index == 0 ? kind.label : kind.inSentence,
   ];
   return names.length == 1

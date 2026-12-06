@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/api/models.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../l10n/l10n.dart';
 
 /// Start or end of a journey: the user position, a stop area or a point.
@@ -108,32 +109,32 @@ class JourneyRequest {
 
   bool get isComplete => from != null && to != null;
 
-  /// The modes the user chooses from (TER goes with Transilien, Noctilien with the buses)
-  static const choosableModes = [TransportMode.metro, TransportMode.rer, TransportMode.transilien, TransportMode.tram, TransportMode.bus];
+  /// The kinds the user chooses from, as on the map ([ModeKind.transit]: RER and Transilien are one, TER with them,
+  /// Noctilien with the buses)
+  static const choosableKinds = ModeKind.transit;
 
-  /// [mode] is allowed (all are without a choice)
-  bool allows(TransportMode mode) => modes.isEmpty || modes.contains(mode);
+  /// Journeys may use [kind] (every kind without a choice)
+  bool allows(ModeKind kind) => modes.isEmpty || kind.modes.any(modes.contains);
 
-  /// [mode] is left out of the journeys (never without a choice)
-  bool avoids(TransportMode mode) => !allows(mode);
+  /// [kind] is left out of the journeys (never without a choice)
+  bool avoids(ModeKind kind) => !allows(kind);
 
-  /// How many of the [choosableModes] journeys may use
-  int get allowedCount => choosableModes.where(allows).length;
+  /// How many of the [choosableKinds] journeys may use
+  int get allowedCount => choosableKinds.where(allows).length;
 
-  /// [mode] allowed or not; never none, and all of them is no choice
-  JourneyRequest withMode(TransportMode mode, bool allowed) {
-    final chosen = {for (final choosable in choosableModes) if (choosable == mode ? allowed : allows(choosable)) choosable};
-    if (chosen.isEmpty) {
+  /// [kind] allowed or not; never none, and all of them is no choice
+  JourneyRequest withKind(ModeKind kind, bool allowed) => withKinds({
+        for (final choosable in choosableKinds)
+          if (choosable == kind ? allowed : allows(choosable)) choosable,
+      });
+
+  /// Journeys using [kinds] only; never none (unchanged then), and all of them is no choice
+  JourneyRequest withKinds(Set<ModeKind> kinds) {
+    if (kinds.isEmpty) {
       return this;
     }
     return copyWith(
-      modes: chosen.length == choosableModes.length
-          ? <TransportMode>{}
-          : {
-              ...chosen,
-              if (chosen.contains(TransportMode.transilien)) TransportMode.ter,
-              if (chosen.contains(TransportMode.bus)) TransportMode.noctilien,
-            },
+      modes: choosableKinds.every(kinds.contains) ? <TransportMode>{} : {for (final kind in kinds) ...kind.modes},
     );
   }
 
