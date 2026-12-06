@@ -401,6 +401,14 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       // A style without one of them (another version of it) is fine as it is
       unawaited(style.layers.remove(id).catchError((Object e) => debugPrint('Map layer $id not removed: $e')));
     }
+    // Its colors left to the lines: greys, white roads, no railway references ([restyledBaseLayer])
+    style.batch(() {
+      for (final layer in style.layers.toList()) {
+        if (restyledBaseLayer(layer.toJson()) case final restyled?) {
+          layer.updateFrom(StyleLayer.fromJson(restyled));
+        }
+      }
+    });
     // The overlay's layers on this style (the map may be created again)
     _layers?.dispose();
     _layers = MapLibreOverlay(style, theme: Theme.of(context), pixelRatio: View.of(context).devicePixelRatio);
