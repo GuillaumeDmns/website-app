@@ -91,7 +91,7 @@ class _RideDepartureListState extends State<RideDepartureList> {
     if (!mounted || selected == null || !_scroll.hasClients || (last != null && sameRide(last, selected))) {
       return;
     }
-    final index = _selectedIndex(widget.rides, selected);
+    final index = _selectedIndex(distinctRides(widget.rides), selected);
     if (index < 0) {
       return;
     }
@@ -108,7 +108,7 @@ class _RideDepartureListState extends State<RideDepartureList> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final rides = widget.rides;
+    final rides = distinctRides(widget.rides);
     final selected = widget.selected;
     final selectedIndex = _selectedIndex(rides, selected);
     // Compact: a second line only for destinations that differ (the direction is said above the list)
@@ -175,6 +175,27 @@ class _RideDepartureListState extends State<RideDepartureList> {
       ),
     );
   }
+}
+
+/// [rides] with each vehicle once: the same vehicle ([sameRide]: its train number, else its scheduled time) to the same
+/// destination, arriving at the same minute from the same platform, is the first one listed. The real time sometimes
+/// gives a train twice at a stop, its expected times a minute apart (the line L's POPE 135930 at Bécon, 30 November
+/// 2026), which showed two identical rows. A vehicle listed twice because its line serves two stops of a stop area
+/// arrives elsewhere or at another time: both stay. Display only: GO follows the departures as received.
+List<Ride> distinctRides(List<Ride> rides) {
+  String? minute(DateTime? time) => time?.toUtc().toIso8601String().substring(0, 16);
+  final kept = <Ride>[];
+  for (final ride in rides) {
+    final twice = kept.any((other) =>
+        sameRide(other, ride) &&
+        other.destination == ride.destination &&
+        minute(other.arrivalAt) == minute(ride.arrivalAt) &&
+        other.departure.platform == ride.departure.platform);
+    if (!twice) {
+      kept.add(ride);
+    }
+  }
+  return kept.length == rides.length ? rides : kept;
 }
 
 /// The row of [selected], raised: the departure itself, else the first one like it (a line serving two stops of a stop

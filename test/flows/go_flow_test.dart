@@ -355,6 +355,25 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('waiting: a train the real time gives twice at the stop is listed once', (tester) async {
+    // The same train (its number), its expected times a minute apart, the same arrival (the line L at Bécon, 30/11)
+    final backend = standardBackend();
+    final arrival = inMinutes(18);
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+          ride(inMinutes(10), trainNumber: '135930').copyWith(arrivalAt: arrival).toJson(),
+          ride(inMinutes(10).add(const Duration(seconds: 65)), aimed: inMinutes(10), trainNumber: '135930').copyWith(arrivalAt: arrival).toJson(),
+          ride(inMinutes(15), trainNumber: '135932').toJson(),
+        ]));
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)),
+        backend: backend);
+
+    final list = find.byType(RideDepartureList);
+    expect(find.descendant(of: list, matching: find.textContaining(formatClock(arrival), findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.textContaining(formatClock(inMinutes(23)), findRichText: true)), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('on board: the stops left on a rail, the next one, where to get off, its alerts switched off', (tester) async {
     final container = await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)));
 
