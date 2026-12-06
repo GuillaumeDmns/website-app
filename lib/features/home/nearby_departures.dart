@@ -239,17 +239,19 @@ class NearbyDeparturesList extends ConsumerWidget {
                 child: StopDeparturesCard(
                   departures: departures,
                   now: now,
-                  // A long press saves the stop (or takes it out) without opening it
+                  // A long press saves the stop (or takes it out, "Annuler" putting it back) without opening it
                   onLongPress: () {
                     final favorites = ref.read(favoritesProvider.notifier);
-                    final saved = favorites.stopFavorite(departures.stop.id) != null;
+                    final saved = favorites.stopFavorite(departures.stop.id);
                     HapticFeedback.mediumImpact();
+                    if (saved != null) {
+                      removeFavorite(context, favorites, saved, context.l10n.favoriteStopRemoved(departures.stop.name));
+                      return;
+                    }
                     runFavoriteAction(
                       context,
                       () => favorites.toggleStop(departures.stop),
-                      success: saved
-                          ? context.l10n.favoriteStopRemoved(departures.stop.name)
-                          : context.l10n.favoriteSaved(departures.stop.name),
+                      success: context.l10n.favoriteSaved(departures.stop.name),
                     );
                   },
                 ),

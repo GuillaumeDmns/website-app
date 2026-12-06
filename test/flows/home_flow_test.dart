@@ -124,6 +124,26 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a long press on a saved stop around takes it out, "Annuler" puts it back', (tester) async {
+    final store = await pumpApp(tester, standardBackend());
+    final card = find.descendant(of: find.byType(NearbyDeparturesList), matching: find.text('Châtelet'));
+
+    await tester.longPress(card.first);
+    await settle(tester);
+    expect(store.values['favorites'], contains('IDFM:70001'));
+
+    // Taken out in one gesture (its card now under "Mes arrêts"): put back in one tap
+    await scrollTo(tester, card);
+    await tester.longPress(card.first);
+    await settle(tester);
+    expect(find.text(currentL10n.favoriteStopRemoved('Châtelet')), findsOneWidget);
+    expect(store.values['favorites'], isNot(contains('IDFM:70001')));
+    await tapOn(tester, find.text(currentL10n.undo));
+    expect(store.values['favorites'], contains('IDFM:70001'));
+
+    await closeApp(tester);
+  });
+
   final work = Favorite(id: -1, kind: FavoriteKind.work, label: 'Bureau', lat: nation.lat, lon: nation.lon);
 
   testWidgets('the work pill searches from where the user is, not from where the trip saved there starts', (tester) async {
