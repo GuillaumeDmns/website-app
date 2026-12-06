@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:website_app/app/router.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/lines/widgets/line_stop_tile.dart';

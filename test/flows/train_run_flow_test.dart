@@ -76,6 +76,35 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets("the stops the real time doesn't give yet come with their estimated times, in italics", (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+    // A metro 1 at its terminus: the RATP gives that stop alone, the backend adds the line's next ones
+    backend.get('/api/v2/lines/C01742/run', VehicleRun(
+      id: 'RATP:1',
+      destination: 'Nation',
+      next: [
+        VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: at(2)),
+        VehicleCall(stopId: gareDeLyon.id, stopName: 'Gare de Lyon', expectedAt: at(5), estimated: true),
+        VehicleCall(stopId: nation.id, stopName: 'Nation', expectedAt: at(8), estimated: true),
+      ],
+    ).toJson());
+    await pumpApp(tester, backend);
+
+    await openTheTrain(tester);
+
+    expect(inSheet(find.text('Nation')), findsWidgets);
+    TextStyle? styleOf(DateTime time) {
+      final text = tester.widget<Text>(inSheet(find.text(formatClock(time))).first);
+      return text.style;
+    }
+    expect(styleOf(at(2))?.fontStyle, isNot(FontStyle.italic));
+    expect(styleOf(at(5))?.fontStyle, FontStyle.italic);
+    expect(styleOf(at(8))?.fontStyle, FontStyle.italic);
+    await closeApp(tester);
+  });
+
   testWidgets("large text (×1.8, Android's nonlinear scaling): the times of its stops hold in their rows", (tester) async {
     final backend = standardBackend();
     final now = DateTime.now().toUtc();

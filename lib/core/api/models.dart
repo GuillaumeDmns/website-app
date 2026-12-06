@@ -797,6 +797,9 @@ abstract class VehicleCall with _$VehicleCall {
     DateTime? departureAt,
     int? delaySeconds,
     String? platform,
+
+    /// A stop the real time doesn't give yet, its time estimated from the line's usual rides
+    @Default(false) bool estimated,
   }) = _VehicleCall;
 
   factory VehicleCall.fromJson(Map<String, dynamic> json) => _$VehicleCallFromJson(json);

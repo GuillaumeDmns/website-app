@@ -571,10 +571,13 @@ class _CallRow extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
+                      // Estimated from the usual rides, not the real time: in italics, not raised
                       child: RetimedClock(
                         time: call.expectedAt,
                         planned: plannedOf(call),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: call.estimated
+                            ? TextStyle(fontStyle: FontStyle.italic, color: context.colors.muted)
+                            : const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                     if (until != null)
@@ -582,7 +585,10 @@ class _CallRow extends StatelessWidget {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(until, maxLines: 1, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.live)),
+                        child: Text(until, maxLines: 1, style: theme.textTheme.bodySmall?.copyWith(
+                          color: call.estimated ? context.colors.muted : context.colors.live,
+                          fontStyle: call.estimated ? FontStyle.italic : null,
+                        )),
                       ),
                   ],
                 ),
