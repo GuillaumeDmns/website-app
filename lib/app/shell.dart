@@ -92,7 +92,7 @@ class _WideLayout extends StatelessWidget {
           const Expanded(
             child: Stack(
               children: [
-                Positioned.fill(child: MainMap(onLongPress: showMapPlaceSheet)),
+                Positioned.fill(child: MainMap(onLongPress: openMapPlace)),
                 Positioned(
                   top: 12,
                   left: 12,
@@ -351,7 +351,7 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
                 statusBarIconBrightness: Brightness.dark,
                 statusBarBrightness: Brightness.light,
               ),
-              child: MainMap(panel: _panel, onLongPress: showMapPlaceSheet),
+              child: MainMap(panel: _panel, onLongPress: openMapPlace),
             ),
           ),
           const Positioned(

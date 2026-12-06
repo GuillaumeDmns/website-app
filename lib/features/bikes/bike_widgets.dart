@@ -8,7 +8,6 @@ import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
-import '../../core/telemetry/telemetry.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
@@ -28,15 +27,15 @@ final nearbyBikesProvider = FutureProvider.autoDispose.family<List<BikeStation>,
 const velibColor = Color(0xFF4CAF50);
 
 /// Map pins of Vélib stations: the bikes available, faded when none can be taken; at the zooms of [zoom] (those around,
-/// on the home map, close only: [PinZoom.close])
-List<MapPin> bikeStationPins(BuildContext context, List<BikeStation> stations, {PinZoom zoom = PinZoom.any}) => [
+/// on the home map, close only: [PinZoom.close]); a tap opens a station's page, but the one [opened]
+List<MapPin> bikeStationPins(BuildContext context, List<BikeStation> stations, {PinZoom zoom = PinZoom.any, String? opened}) => [
       for (final station in stations)
         MapPin(
           point: LatLng(station.lat, station.lon),
           color: velibColor,
           label: context.l10n.bikePinLabel(station.name, station.bikes),
           childSize: const Size(44, 24),
-          onTap: () => showBikeStationSheet(context, station),
+          onTap: station.id == opened ? null : () => openBikeStation(context, station),
           image: 'bike-${station.renting && station.bikes > 0}-${station.bikes}',
           zoom: zoom,
           child: _BikePin(station: station),
@@ -127,7 +126,7 @@ class BikeStationTile extends StatelessWidget {
       title: Text(station.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Padding(padding: const EdgeInsets.only(top: 2), child: BikeCounts(station: station)),
       trailing: station.distance == null ? null : Text(formatDistance(station.distance!)),
-      onTap: onTap ?? () => showBikeStationSheet(context, station),
+      onTap: onTap ?? () => openBikeStation(context, station),
     );
   }
 }
@@ -160,93 +159,73 @@ class NearbyBikesSection extends ConsumerWidget {
   }
 }
 
-Future<void> showBikeStationSheet(BuildContext context, BikeStation station) {
-  final router = GoRouter.of(context);
-  Telemetry.current?.feature('bikes');
-  return showModalBottomSheet<void>(
-    context: context,
-    // Above the whole app, not inside the panel or the bottom sheet
-    useRootNavigator: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (context) => Consumer(
-      builder: (context, ref, _) {
-        final theme = Theme.of(context);
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(context.l10n.bikeStation, style: theme.textTheme.labelLarge?.copyWith(fontSize: 13, color: velibColor)),
-                const SizedBox(height: 2),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Expanded(child: Text(station.name, style: theme.textTheme.titleLarge?.copyWith(fontSize: 22, height: 1.25))),
-                    if (station.distance case final distance?) ...[
-                      const SizedBox(width: 8),
-                      Text(formatDistance(distance), style: theme.textTheme.bodySmall?.copyWith(fontSize: 14)),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 16),
-                // Three figures read at a glance
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final (index, (icon, color, value, label)) in [
-                      (Icons.pedal_bike, velibColor, station.mechanical, context.l10n.bikesMechanicalCount(station.mechanical)),
-                      (Icons.electric_bike, Colors.blue.shade600, station.electric, context.l10n.bikesElectricCount(station.electric)),
-                      (Icons.local_parking, Colors.indigo.shade400, station.docks, context.l10n.bikeDocksCount(station.docks)),
-                    ].indexed) ...[
-                      if (index > 0) const SizedBox(width: 8),
-                      Expanded(child: _SheetCount(icon: icon, color: color, value: value, label: label)),
-                    ],
-                  ],
-                ),
-                if (!station.renting || !station.returning)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      !station.renting && !station.returning
-                          ? context.l10n.bikeStationClosed
-                          : !station.renting
-                              ? context.l10n.bikeNoRenting
-                              : context.l10n.bikeNoReturning,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                  ),
-                if (station.reportedAt != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(context.l10n.updatedAt(formatClock(station.reportedAt!)),
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  icon: const Icon(Icons.directions),
-                  label: Text(context.l10n.goThere),
-                  onPressed: () {
-                    Navigator.pop(context);
-                    router.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest(
-                      from: const JourneyPlace.currentLocation(),
-                      to: JourneyPlace.point(name: context.l10n.bikeStationNamed(station.name), lat: station.lat, lon: station.lon),
-                    ))));
-                  },
-                ),
-              ],
+/// Opens [station] as a page of the panel, like a stop: the map above framed on it (an object is a page, a sheet is
+/// for an action)
+void openBikeStation(BuildContext context, BikeStation station) => context.push(Routes.bikeStation(station), extra: station);
+
+/// What a station page shows: its bikes and free docks in three figures, whether it rents and takes bikes back, when
+/// it said so, and "Y aller"
+class BikeStationDetails extends ConsumerWidget {
+  const BikeStationDetails({super.key, required this.station});
+
+  final BikeStation station;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Three figures read at a glance
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, (icon, color, value, label)) in [
+              (Icons.pedal_bike, velibColor, station.mechanical, context.l10n.bikesMechanicalCount(station.mechanical)),
+              (Icons.electric_bike, Colors.blue.shade600, station.electric, context.l10n.bikesElectricCount(station.electric)),
+              (Icons.local_parking, Colors.indigo.shade400, station.docks, context.l10n.bikeDocksCount(station.docks)),
+            ].indexed) ...[
+              if (index > 0) const SizedBox(width: 8),
+              Expanded(child: _SheetCount(icon: icon, color: color, value: value, label: label)),
+            ],
+          ],
+        ),
+        if (!station.renting || !station.returning)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              !station.renting && !station.returning
+                  ? context.l10n.bikeStationClosed
+                  : !station.renting
+                      ? context.l10n.bikeNoRenting
+                      : context.l10n.bikeNoReturning,
+              style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        );
-      },
-    ),
-  );
+        if (station.reportedAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(context.l10n.updatedAt(formatClock(station.reportedAt!)),
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            icon: const Icon(Icons.directions),
+            label: Text(context.l10n.goThere),
+            onPressed: () => context.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest(
+              from: const JourneyPlace.currentLocation(),
+              to: JourneyPlace.point(name: context.l10n.bikeStationNamed(station.name), lat: station.lat, lon: station.lon),
+            )))),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-/// A figure of the station sheet: its icon, the number in large, what it counts
+/// A figure of the station page: its icon, the number in large, what it counts
 class _SheetCount extends StatelessWidget {
   const _SheetCount({required this.icon, required this.color, required this.value, required this.label});
 

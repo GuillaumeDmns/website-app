@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/features/bikes/bike_station_screen.dart';
+import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/platform/live_journey.dart';
@@ -261,14 +264,47 @@ void main() {
     await settle(tester);
 
     expect(backend.requestsTo('/api/v2/places/reverse'), hasLength(1));
+    // A page of the panel, not a sheet over the map: the map above framed on the point, its pin there
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final location = container.read(routerLocationProvider);
+    expect(Uri.parse(location).path, Routes.placePath);
+    final overlay = container.read(mapOverlaysProvider)[location]!;
+    expect(overlay.fit, hasLength(1));
+    expect(overlay.pins.single.point, overlay.fit.single);
+    expect(find.byType(BottomSheet), findsNothing);
     final sheet = find.byType(MapPlaceSheet);
     expect(find.descendant(of: sheet, matching: find.text('2 Rue Jean Lantier 75001 Paris')), findsOneWidget);
     await tapOn(tester, find.descendant(of: sheet, matching: find.text(currentL10n.goThere)));
 
-    // The journey there, from the user's position
+    // The journey there, from the user's position; back, the point's page again
     expect(find.byType(MapPlaceSheet), findsNothing);
     expect(find.text('2 Rue Jean Lantier 75001 Paris'), findsWidgets);
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['to'], startsWith('48.'));
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    expect(find.byType(MapPlaceScreen), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a Vélib station opens as a page, like a stop: the map framed on it, its counts, "Y aller"', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    // The sheet raised, down to the stations around
+    await tester.drag(find.text(currentL10n.homeSearchHint), const Offset(0, -700));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Châtelet - Rivoli'), 200, scrollable: find.byType(Scrollable).first);
+    await tapOn(tester, find.text('Châtelet - Rivoli'));
+
+    expect(find.byType(BikeStationScreen), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final location = container.read(routerLocationProvider);
+    expect(location, startsWith('${Routes.bikesPath}/'));
+    expect(container.read(mapOverlaysProvider)[location]!.fit, hasLength(1));
+    expect(find.text(currentL10n.goThere), findsOneWidget);
+    // Back home
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    expect(find.byType(BikeStationScreen), findsNothing);
 
     await closeApp(tester);
   });

@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/map/map_overlay.dart';
+import '../core/api/models.dart';
+import '../features/bikes/bike_station_screen.dart';
+import '../features/map_place/map_place_sheet.dart';
 import '../features/about/about_screen.dart';
 import '../features/about/privacy_screen.dart';
 import '../features/auth/account_screen.dart';
@@ -127,6 +130,27 @@ final routerProvider = Provider<GoRouter>((ref) {
               return AroundScreen(
                 position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
                 name: query['name'] ?? currentL10n.place,
+              );
+            },
+          ),
+          _route(
+            path: '${Routes.bikesPath}/:id',
+            builder: (context, state) {
+              final query = state.uri.queryParameters;
+              return BikeStationScreen(
+                id: state.pathParameters['id']!,
+                position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
+                name: query['name'] ?? '',
+                initial: state.extra is BikeStation ? state.extra! as BikeStation : null,
+              );
+            },
+          ),
+          _route(
+            path: Routes.placePath,
+            builder: (context, state) {
+              final query = state.uri.queryParameters;
+              return MapPlaceScreen(
+                position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
               );
             },
           ),

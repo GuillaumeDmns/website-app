@@ -61,6 +61,21 @@ abstract final class Routes {
 
   static String line(String lineId) => '/lines/${Uri.encodeComponent(lineId)}';
 
+  /// A Vélib station's page; its place and name in the address, so that it opens from a link (its live counts asked
+  /// around that place)
+  static String bikeStation(BikeStation station) => Uri(
+        path: '$bikesPath/${Uri.encodeComponent(station.id)}',
+        queryParameters: {'lat': '${station.lat}', 'lon': '${station.lon}', 'name': station.name},
+      ).toString();
+
+  static const bikesPath = '/bikes';
+
+  /// A point of the map (its long press), to about 1 m: the same point gives the same address
+  static String place(double lat, double lon) =>
+      Uri(path: placePath, queryParameters: {'lat': lat.toStringAsFixed(5), 'lon': lon.toStringAsFixed(5)}).toString();
+
+  static const placePath = '/place';
+
   static String around(double lat, double lon, String name) =>
       Uri(path: aroundPath, queryParameters: {'lat': '$lat', 'lon': '$lon', 'name': name}).toString();
 }
