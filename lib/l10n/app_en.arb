@@ -517,6 +517,8 @@
   "goEntranceNamed": "Entrance {code} – {name}",
   "goAlightAlert": "Alert me when to get off",
   "goTransferWalk": "Transfer · {duration} on foot",
+  "transferWait": "Transfer · {duration} wait",
+  "@transferWait": {"placeholders": {"duration": {"type": "String"}}},
   "goCancelledStatus": "Cancelled",
   "goUnderAMinute": "< 1 min",
   "goCardNow": "in progress",

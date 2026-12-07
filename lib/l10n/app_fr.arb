@@ -1336,6 +1336,8 @@
   "goAlightAlert": "Alerter quand descendre",
   "goTransferWalk": "Correspondance · {duration} à pied",
   "@goTransferWalk": {"placeholders": {"duration": {"type": "String"}}},
+  "transferWait": "Correspondance · {duration} d'attente",
+  "@transferWait": {"placeholders": {"duration": {"type": "String"}}},
   "goCancelledStatus": "Supprimé",
   "goUnderAMinute": "< 1 min",
   "goCardNow": "en cours",

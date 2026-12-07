@@ -255,6 +255,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                       isFirst: index == 0,
                       ride: retimed.rides[index],
                       waitAfter: _waitsAfterMove(journey, index + 1) ? journey.sections[index + 1].duration : null,
+                      afterRide: index > 0 && journey.sections[index - 1].kind == SectionKind.transit,
                       onChoose: (ride) => choose(index, ride),
                       focused: _focused == index,
                       onFocus: (focus) => _focus(index, focus),

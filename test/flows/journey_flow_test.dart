@@ -214,6 +214,45 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a transfer is always said, without a walk too; the platform a ride gets in at where it gets off', (tester) async {
+    final backend = standardBackend();
+    DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = inMinutes(2);
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      // As Navitia gives the L then the RER A at La Défense: the ride, a wait, the next ride, no walk between
+      return FakeResponse(JourneyPlan(journeys: [
+        journey([
+          walk(start, 300),
+          transit(at(5), 420, to: gareDeLyon),
+          wait(at(12), 420),
+          transit(at(19), 360, line: rerA, from: gareDeLyon),
+        ]).copyWith(transfers: 1),
+      ]).toJson());
+    });
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+          for (final minutes in [7, 21])
+            Ride(
+              departure: departure(inMinutes(minutes), platform: '1'),
+              destination: 'Nation',
+              arrivalAt: inMinutes(minutes + 7),
+              arrivalSource: ArrivalSource.realtime,
+              arrivalPlatform: '2',
+            ).toJson(),
+        ]));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.byType(JourneyCard));
+
+    expect(find.textContaining(RegExp(r"^Correspondance · \d+.min.d'attente$")), findsOneWidget);
+    expect(find.textContaining('Attendre'), findsNothing);
+    // Gets in at platform 2 there, said once, where it gets off
+    expect(find.textContaining('${currentL10n.getOffAt('Gare de Lyon')} · ${currentL10n.goQuay('2')}', findRichText: true), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('large text (×1.8): the home page, the results and the detail hold', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.8;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
