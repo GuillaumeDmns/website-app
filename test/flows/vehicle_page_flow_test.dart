@@ -159,6 +159,32 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the vehicle moved along between two fetches: its row says where it goes now', (tester) async {
+    final backend = standardBackend();
+    withTheTrain(backend);
+    final now = DateTime.now().toUtc();
+    // Fetched before it reached Châtelet, which it has left since
+    backend.get('/api/v2/lines/C01742/vehicles', [
+      Vehicle(
+        id: 'SNCF:154101', name: 'UPAC', destination: 'Fontenay-sous-Bois', direction: 0, branch: 0,
+        fromStopId: 'IDFM:70011', toStopId: chatelet.id, toStopName: 'Châtelet', progress: 0.9,
+        expectedAt: now.subtract(const Duration(minutes: 2)),
+        calls: [
+          VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: now.subtract(const Duration(minutes: 2))),
+          VehicleCall(stopId: gareDeLyon.id, stopName: 'Gare de Lyon', expectedAt: now.add(const Duration(minutes: 3))),
+        ],
+      ).toJson(),
+    ]);
+    await pumpApp(tester, backend);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.vehicle(rerA.id, vehicle: 'SNCF:154101'));
+    await settle(tester);
+
+    expect(find.textContaining(currentL10n.rideOnTheWay('Gare de Lyon', '')), findsOneWidget);
+    expect(find.textContaining(currentL10n.rideOnTheWay('Châtelet', '')), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets('notified: a bell on its departure, the bar over the map still shown with the sheet raised', (tester) async {
     final live = FakeLiveJourney();
     final backend = standardBackend();

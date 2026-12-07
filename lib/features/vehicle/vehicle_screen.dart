@@ -170,7 +170,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
               )
             : _following && !_allStops && placed != null
                 ? _followContent(context, line, placed, ride, fetched?.fetchedAt, now)
-                : _content(context, line, run, vehicle, ride, color, now, waiting: waiting, placed: placed != null),
+                : _content(context, line, run, placed?.vehicle ?? vehicle, ride, color, now, waiting: waiting, placed: placed != null),
       ),
     );
   }
