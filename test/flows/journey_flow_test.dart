@@ -89,7 +89,7 @@ void main() {
         findsWidgets);
 
     // Another departure chosen here is chosen in GO (its metro ride, step 1), not in the detail alone
-    final rows = find.descendant(of: find.descendant(of: find.byType(RideDepartureList), matching: find.byType(ListView)), matching: find.byType(InkWell));
+    final rows = find.descendant(of: find.byType(RideDepartureList), matching: find.byType(InkWell));
     await tapOn(tester, rows.last);
     expect(go.chosen, [1]);
 

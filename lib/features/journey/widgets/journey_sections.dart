@@ -425,7 +425,6 @@ class _RideDepartures extends ConsumerWidget {
         earliest: plan.earliest,
         compact: true,
         onSelect: onChoose,
-        onAllDepartures: () => context.push(Routes.stop(plan.key.from)),
       ),
     );
   }

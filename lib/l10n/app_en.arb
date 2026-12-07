@@ -261,6 +261,7 @@
   "apply": "Apply",
   "locationUnavailableChooseStart": "Location unavailable: choose a starting point",
   "allDepartures": "All departures",
+  "fewerDepartures": "Fewer departures",
   "now": "now",
   "goApproaching": "Approaching",
   "goArrived": "You have arrived",
