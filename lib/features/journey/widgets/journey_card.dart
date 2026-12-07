@@ -139,7 +139,11 @@ class JourneyCard extends ConsumerWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    TextSpan(text: ' ·\u00a0${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}'),
+                    // The order of the list, read here
+                    TextSpan(
+                      text: ' ·\u00a0${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}',
+                      style: TextStyle(color: scheme.onSurface),
+                    ),
                   ]),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.muted,

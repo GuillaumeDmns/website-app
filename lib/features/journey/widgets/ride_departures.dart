@@ -250,8 +250,12 @@ class _RideRow extends StatelessWidget {
     final minutes = arrival?.difference(departure.time).roundedMinutes;
     const figures = [FontFeature.tabularFigures()];
     final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-    // Over an hour ahead, the time left would be the clock time of the row once more
-    final countdown = !compact || departure.cancelled || departure.atStop == true || departure.time.difference(now).inMinutes < 60;
+    // The minutes left in large figures only for what the real time says, soon: in the journey detail, a timetable's
+    // or a later departure's would be the clock time of the row once more, read as live
+    final countdown = !compact ||
+        departure.cancelled ||
+        departure.atStop == true ||
+        (departure.realtime && departure.time.difference(now) < const Duration(minutes: 15));
 
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),

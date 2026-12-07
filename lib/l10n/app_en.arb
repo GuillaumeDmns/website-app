@@ -255,6 +255,7 @@
   "leaveIn": "Leave in {duration}",
   "departureAtTime": "Departure at {time}",
   "@departureAtTime": {"placeholders": {"time": {"type": "String"}}},
+  "journeysByArrival": "By arrival time",
   "walkingSpeed": "Walking speed",
   "walkingSpeedKept": "Kept for your next journeys",
   "apply": "Apply",

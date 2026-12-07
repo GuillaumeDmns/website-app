@@ -693,6 +693,7 @@
   },
   "departureAtTime": "Départ à {time}",
   "@departureAtTime": {"placeholders": {"time": {"type": "String"}}},
+  "journeysByArrival": "Par heure d'arrivée",
   "walkingSpeed": "Vitesse de marche",
   "walkingSpeedKept": "Gardée pour vos prochains trajets",
   "apply": "Appliquer",

@@ -15,6 +15,7 @@ import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
+import 'journey_retime.dart';
 import 'widgets/journey_card.dart';
 import 'station_accesses.dart';
 import 'widgets/journey_map.dart';
@@ -72,10 +73,17 @@ class JourneyScreen extends ConsumerWidget {
         ? LatLng(place.lat!, place.lon!)
         : null;
     final journeys = plan?.value?.journeys ?? const <JourneyOption>[];
+    // Each option as its detail shows it, the same duration and arrival: its rides on their real departures (the
+    // detail's lists, shared with it), then in the order they arrive
+    final lookup = watchRides(ref, now);
+    final retimed = [for (final journey in journeys) retimeJourney(journey, lookup: lookup, now: now).journey];
+    final options = [
+      for (final option in byArrival(retimed)) (index: option.index, planned: journeys[option.index], shown: option.journey),
+    ];
     final selectedIndex = ref
         .watch(_selectedOptionProvider(request))
         .clamp(0, journeys.isEmpty ? 0 : journeys.length - 1);
-    final selectedJourney = journeys.isEmpty ? null : journeys[selectedIndex];
+    final selectedJourney = journeys.isEmpty ? null : retimed[selectedIndex];
 
     return MapOverlayScope(
       overlay: selectedJourney != null
@@ -131,6 +139,7 @@ class JourneyScreen extends ConsumerWidget {
                     onRetry: () => ref.invalidate(journeyPlanProvider(request)),
                     data: (plan) => _Results(
                       plan: plan,
+                      options: options,
                       now: now,
                       selectedIndex: selectedIndex,
                       onSelect: (index) => ref.read(_selectedOptionProvider(request).notifier).select(index),
@@ -457,6 +466,7 @@ class _AvoidChip extends StatelessWidget {
 class _Results extends StatelessWidget {
   const _Results({
     required this.plan,
+    required this.options,
     required this.now,
     required this.selectedIndex,
     required this.onSelect,
@@ -466,6 +476,9 @@ class _Results extends StatelessWidget {
   });
 
   final JourneyPlan plan;
+
+  /// The plan's options retimed and in the order they arrive, with their index in the plan
+  final List<({int index, JourneyOption planned, JourneyOption shown})> options;
   final DateTime now;
   final int selectedIndex;
 
@@ -520,18 +533,25 @@ class _Results extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, journey) in plan.journeys.indexed) ...[
+        // How they are sorted, which the durations don't say
+        if (options.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
+            child: Text(context.l10n.journeysByArrival, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+          ),
+        for (final (:index, :planned, :shown) in options) ...[
           const SizedBox(height: 8),
           // Like Citymapper, a tap opens the option, its detail showing it on the map; next to the map (wide layout),
           // hovering shows it there first
           JourneyCard(
-            journey: journey,
+            journey: shown,
             now: now,
             selected: wide && index == selectedIndex,
             // What sets it apart from the others: nothing to say of a single option
-            tag: plan.journeys.length > 1 ? journeyTag(journey) : null,
+            tag: plan.journeys.length > 1 ? journeyTag(planned) : null,
             showFare: fares,
-            onTap: () => onOpen(journey),
+            // As planned: the detail retimes it the same way
+            onTap: () => onOpen(planned),
             onHover: () => onSelect(index),
           ),
         ],

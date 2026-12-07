@@ -116,7 +116,21 @@ void main() {
       expect(find.text('Nation'), findsNothing);
       expect(find.text(currentL10n.minutesShort(8).replaceAll(' ', '\u00a0')), findsNWidgets(2));
       expect(find.text(currentL10n.minutesShort(5).replaceAll(' ', '\u00a0')), findsOneWidget);
-      expect(find.byType(DepartureTime), findsNWidgets(3));
+      // The minutes left in large figures for the departure within a quarter of an hour only
+      expect(find.byType(DepartureTime), findsOneWidget);
+    });
+
+    testWidgets('the minutes left in large figures only with real time, within a quarter of an hour', (tester) async {
+      final rides = [
+        ride(inMinutes(4)),
+        ride(inMinutes(9)).copyWith(departure: departure(inMinutes(9), realtime: false)),
+        ride(inMinutes(14)),
+        ride(inMinutes(24)),
+      ];
+      await pump(tester, RideDepartureList(rides: rides, now: now, selected: rides.first, compact: true, onSelect: (_) {}));
+      // A timetable's 9 min and a live 24 min are their clock times alone, on the left
+      expect(find.byType(DepartureTime), findsNWidgets(2));
+      expect(find.text(formatClock(rides[1].departure.time)), findsOneWidget);
     });
 
     testWidgets('destinations that differ are told, with their mission', (tester) async {

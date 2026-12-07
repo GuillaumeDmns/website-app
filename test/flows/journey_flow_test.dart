@@ -41,10 +41,10 @@ void main() {
     expect(request.queryParameters['to'], 'IDFM:70001');
     expect(find.byType(JourneyCard), findsNWidgets(2));
     // Each option in two lines: when to leave and the arrival, not the times twice nor its first ride's departures
-    // (the detail's), which the results no longer ask
+    // (the detail's), which the results ask to say what the detail will: the options retimed on them
     expect(find.textContaining(RegExp(r'·.arrivée.\d\d:\d\d$'), findRichText: true), findsNWidgets(2));
     expect(find.textContaining(' → '), findsNothing);
-    expect(backend.requestsTo('/api/v2/lines/C01371/rides'), isEmpty);
+    expect(backend.requestsTo('/api/v2/lines/C01371/rides'), isNotEmpty);
     // No category titles: what the planner says of an option is on its card
     expect(find.descendant(of: find.byType(JourneyCard).first, matching: find.text(currentL10n.journeyBest)), findsOneWidget);
     expect(find.text(currentL10n.journeyRapid), findsNothing);
@@ -148,6 +148,8 @@ void main() {
         journey([walk(start, 300), transit(at(9), 1200, line: rerA)]).copyWith(type: 'rapid', tags: ['walking', 'ecologic'], fare: 250),
       ]).toJson());
     });
+    // No real time: the options as planned
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
     await pumpApp(tester, backend);
     await tapOn(tester, find.text('Châtelet'));
     await tapOn(tester, find.text(currentL10n.goThere));
@@ -437,6 +439,44 @@ void main() {
     await tapOn(tester, find.byTooltip(currentL10n.back));
     await tapOn(tester, find.text(currentL10n.goThere));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['walkingSpeed'], 'SLOW');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the results say what the detail will: options retimed on their departures, in the order they arrive',
+      (tester) async {
+    final backend = standardBackend();
+    DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = inMinutes(1);
+      return FakeResponse(JourneyPlan(journeys: [
+        // Planned on a metro in 3 min, arriving in 15 min; the RER arriving in 16 min
+        journey([walk(start, 120), transit(inMinutes(3), 720, to: gareDeLyon)]).copyWith(tags: ['asap']),
+        journey([walk(start, 120), transit(inMinutes(3), 780, line: rerA, to: gareDeLyon)]),
+      ]).toJson());
+    });
+    // The metro's next departure is in 9 min after all: it arrives in 21 min, the RER first
+    backend.on('GET', '/api/v2/lines/*/rides', (request) => FakeResponse([
+          if (request.uri.path.contains(metro1.id))
+            ride(inMinutes(9), ride: const Duration(minutes: 12)).toJson()
+          else
+            ride(inMinutes(3), ride: const Duration(minutes: 13)).toJson(),
+        ]));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    expect(find.text(currentL10n.journeysByArrival), findsOneWidget);
+    final cards = find.byType(JourneyCard);
+    expect(tester.widget<JourneyCard>(cards.at(0)).journey.rides.single.line, rerA);
+    final metro = tester.widget<JourneyCard>(cards.at(1)).journey;
+    expect(metro.arrival.difference(inMinutes(21)).inMinutes.abs(), lessThanOrEqualTo(1));
+    final arrival = formatClock(metro.arrival);
+    expect(find.descendant(of: cards.at(1), matching: find.textContaining(arrival, findRichText: true)), findsOneWidget);
+
+    // The detail says the same arrival
+    await tapOn(tester, cards.at(1));
+    expect(find.textContaining(currentL10n.arrivalAt(arrival), findRichText: true), findsWidgets);
 
     await closeApp(tester);
   });
