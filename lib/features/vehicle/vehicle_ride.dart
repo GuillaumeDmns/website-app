@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
@@ -305,7 +306,7 @@ class _VehicleRideState extends State<VehicleRide> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
   }
 
-  /// Scrolled once to the vehicle, a few stops above it, when the stops served before would hide it
+  /// Scrolled once to the vehicle when the stops served before would push it under the list's fold
   void _openOnPosition({required int served}) {
     if (_opened || !widget.openAtPosition || widget.window != null || widget.ride.at == null) {
       return;
@@ -316,10 +317,22 @@ class _VehicleRideState extends State<VehicleRide> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _position.currentContext;
-      if (!mounted || target == null || Scrollable.maybeOf(target) == null) {
+      final render = target?.findRenderObject();
+      final scrollable = target == null ? null : Scrollable.maybeOf(target);
+      final viewport = render == null ? null : RenderAbstractViewport.maybeOf(render);
+      if (!mounted || render == null || scrollable == null || viewport == null) {
         return;
       }
-      Scrollable.ensureVisible(target, alignment: 0.3);
+      // Only when it is under the list's fold, then down to 80 % of its view: when it shows already, nothing moves (the
+      // page's header and actions stay)
+      final position = scrollable.position;
+      if (viewport.getOffsetToReveal(render, 1).offset <= position.pixels) {
+        return;
+      }
+      final reveal = viewport.getOffsetToReveal(render, 0.8).offset;
+      if (reveal > position.pixels) {
+        position.jumpTo(math.min(reveal, position.maxScrollExtent));
+      }
     });
   }
 }

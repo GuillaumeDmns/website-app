@@ -237,7 +237,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       ];
       // Its next stops, on to the user's when it is close
       final origin = ride.stops.indexWhere((stop) => stop.stopId == widget.at && !stop.served) - ride.firstAhead;
-      final count = origin >= 0 && origin < 6 ? origin + 1 : 3;
+      final count = origin >= 0 && origin < 6 ? math.max(3, origin + 1) : 3;
       final fit = [if (place != null) place.point, ...next.take(count)];
       if (fit.isNotEmpty) {
         _fit = fit;
@@ -562,22 +562,26 @@ class _Actions extends ConsumerWidget {
     // GO's journey has the one live notification
     final goRunning = ref.watch(goControllerProvider.select((state) => state != null));
     final notificationsOff = (notified || canNotify) && ref.watch(goSystemIssueProvider).value == GoSystemIssue.notificationsOff;
+    // Side by side, as wide as their words (the theme's filled buttons take the whole width)
+    const compact = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(0, 40)));
     final buttons = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         if (following)
-          FilledButton.tonalIcon(icon: const Icon(Icons.location_disabled), label: Text(l10n.vehicleFollowStop), onPressed: onStopFollowing)
+          FilledButton.tonalIcon(style: compact, icon: const Icon(Icons.location_disabled), label: Text(l10n.vehicleFollowStop), onPressed: onStopFollowing)
         else if (onFollow != null)
-          FilledButton.tonalIcon(icon: const Icon(Icons.my_location), label: Text(l10n.vehicleFollow), onPressed: onFollow),
+          FilledButton.tonalIcon(style: compact, icon: const Icon(Icons.my_location), label: Text(l10n.vehicleFollow), onPressed: onFollow),
         if (notified)
           OutlinedButton.icon(
+            style: compact,
             icon: const Icon(Icons.notifications_off_outlined),
             label: Text(l10n.vehicleNotifyStop),
             onPressed: ref.read(departureFollowProvider.notifier).stop,
           )
         else if (canNotify)
           OutlinedButton.icon(
+            style: compact,
             icon: const Icon(Icons.notifications_none),
             label: Text(l10n.vehicleNotify),
             onPressed: goRunning
@@ -587,7 +591,7 @@ class _Actions extends ConsumerWidget {
                     ref.read(departureFollowProvider.notifier).follow(notify);
                   },
           ),
-        OutlinedButton.icon(icon: const Icon(Icons.route), label: Text(l10n.vehicleLine), onPressed: onLine),
+        OutlinedButton.icon(style: compact, icon: const Icon(Icons.route), label: Text(l10n.vehicleLine), onPressed: onLine),
       ],
     );
     return Column(
