@@ -150,11 +150,12 @@ void main() {
     expect(find.descendant(of: find.byType(TrafficSummaryCard), matching: find.textContaining('perturbée')), findsOneWidget);
     await tapOn(tester, find.byType(TrafficSummaryCard));
     expect(find.textContaining('Métro 1 : trafic interrompu'), findsWidgets);
-    // Bus lines are folded
+    // Bus lines under their own title, the ones around the user
     expect(find.textContaining('ligne de bus perturbée'), findsOneWidget);
-    // The RER A in works: the works sign on its badge, not a severity dot, and said so to a screen reader
-    await scrollTo(tester, find.byType(WorksSign));
-    expect(find.byType(WorksSign), findsOneWidget);
+    // The RER A in works: the works sign on its badge, not a severity dot, and said so to a screen reader (the
+    // legend has the other one)
+    await scrollTo(tester, find.byType(TrafficLegend));
+    expect(find.byType(WorksSign), findsNWidgets(2));
     expect(find.ancestor(of: find.byType(WorksSign), matching: find.byWidgetPredicate(
         (widget) => widget is Tooltip && (widget.message ?? '').endsWith('travaux'))), findsOneWidget);
 

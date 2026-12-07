@@ -459,6 +459,20 @@
     }
   },
   "severityWorks": "Travaux",
+  "linesCount": "{count, plural, =0{aucune} =1{1 ligne} other{{count} lignes}}",
+  "@linesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trafficFilterAround": "Autour de moi",
+  "trafficFilterMine": "Mes lignes",
+  "trafficFilterAll": "Toutes",
+  "trafficAroundNone": "Aucune ligne de bus perturbée à moins de 500 m",
+  "trafficMineNone": "Aucune de vos lignes de bus n'est perturbée",
+  "trafficMineHint": "Mettez une ligne ou un arrêt en favori pour voir ici le trafic de ses bus",
   "lineSeverity": "{line} : {severity}",
   "@lineSeverity": {
     "placeholders": {
