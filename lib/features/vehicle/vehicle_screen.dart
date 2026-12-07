@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +14,6 @@ import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/punctuality.dart';
-import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/line_badge.dart';
@@ -165,7 +166,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                 data: (_) => const SizedBox.shrink(),
               )
             : _following && !_allStops && placed != null
-                ? _followContent(context, line, placed, fetched?.fetchedAt, now)
+                ? _followContent(context, line, placed, ride, fetched?.fetchedAt, now)
                 : _content(context, line, run, vehicle, ride, color, now, waiting: waiting, placed: placed != null),
       ),
     );
@@ -275,7 +276,24 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       ],
       fit: _fit ?? const [],
     );
-    return _following && place != null ? overlay.withFollow(MapFollow.overhead(place.point)) : overlay;
+    if (!_following || place == null) {
+      return overlay;
+    }
+    // The vehicle and its next stop: in the middle between them, as far out as the stretch they are on is long (wider
+    // for a train than for a bus); "Recentrer" with its pictogram
+    final stretch = path!.alongOf(placed!.vehicle, placed.progress);
+    final next = stretch == null ? place.point : path.line.pointAt(stretch.to);
+    final size = MediaQuery.sizeOf(context);
+    return overlay.withFollow(MapFollow.overhead(
+      LatLng((place.point.latitude + next.latitude) / 2, (place.point.longitude + next.longitude) / 2),
+      zoom: followZoom(
+        stretch == null ? 0 : stretch.to - stretch.from,
+        place.point.latitude,
+        pixels: math.min(size.width, size.height * 0.5) * 0.6,
+        mode: line.mode,
+      ),
+      icon: modeIcon(line.mode),
+    ));
   }
 
   /// Its departure from the stop the user comes from, to be told of it in a notification ("Me notifier", the departure
@@ -451,7 +469,14 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
   }
 
   /// Followed: its card alone, the sheet lowered to it (the map above keeping the vehicle in view)
-  Widget _followContent(BuildContext context, LineSummary line, ({Vehicle vehicle, double progress}) placed, DateTime? fetchedAt, DateTime now) {
+  Widget _followContent(
+    BuildContext context,
+    LineSummary line,
+    ({Vehicle vehicle, double progress}) placed,
+    RideData ride,
+    DateTime? fetchedAt,
+    DateTime now,
+  ) {
     return ListView(
       controller: PanelScrollScope.of(context),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -470,6 +495,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
             atStop: isAtStop(placed.vehicle, placed.progress),
             now: now,
             fetchedAt: fetchedAt,
+            ride: ride,
+            origin: widget.at,
             onStops: () {
               setState(() => _allStops = true);
               PanelSheetScope.unfit(context);
@@ -482,20 +509,25 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
   }
 }
 
-/// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one
-String vehicleTitle(String? name, String destination) =>
-    name == null || name.isEmpty ? currentL10n.towards(destination) : '$name · $destination';
-
-/// `a quitté La Défense à 17:51`: the last stop [ride] served and when the vehicle left it, as measured by the real time
-/// (its own `leftAt`, else the stop's measured time); null when not measured
-String? vehicleLeft(RideData ride, Vehicle? vehicle) {
-  final last = ride.firstAhead > 0 ? ride.stops[ride.firstAhead - 1] : null;
-  if (last == null) {
-    return vehicle?.leftAt == null ? null : currentL10n.vehicleLeftAt(formatClock(vehicle!.leftAt!));
-  }
-  final time = (vehicle?.fromStopId == last.stopId ? vehicle?.leftAt : null) ?? (last.measured ? last.time : null);
-  return time == null ? null : currentL10n.vehicleLeftFrom(last.name, formatClock(time));
+/// The zoom showing a stretch of [meters] (at least 250 m) at [latitude] within [pixels], by halves: the same all along
+/// a stretch; never closer than a street around a bus, further for the metro and a train
+double followZoom(double meters, double latitude, {required double pixels, required TransportMode mode}) {
+  final zoom = math.log(40075016.686 * math.cos(latitude * math.pi / 180) * pixels / (512 * math.max(meters, 250))) / math.ln2;
+  final closest = switch (mode) {
+    TransportMode.bus || TransportMode.noctilien => 16.5,
+    TransportMode.tram || TransportMode.metro => 16.0,
+    _ => 15.0,
+  };
+  return ((zoom * 2).floorToDouble() / 2).clamp(11.0, closest);
 }
+
+/// The pictogram of a vehicle of [mode]
+IconData modeIcon(TransportMode mode) => switch (mode) {
+      TransportMode.metro => Icons.subway,
+      TransportMode.tram => Icons.tram,
+      TransportMode.bus || TransportMode.noctilien => Icons.directions_bus,
+      _ => Icons.train,
+    };
 
 /// What can be done with a vehicle, the same wherever it was opened from: follow it on the map (stop following it once
 /// it is), be notified of its departure from the user's stop, its line

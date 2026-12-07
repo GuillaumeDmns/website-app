@@ -100,7 +100,18 @@ void main() {
     // Followed on the map: its card; every stop again while still followed, "Arrêter le suivi" instead of "Suivre"
     await tapOn(tester, find.text(currentL10n.vehicleFollow));
     expect(find.byType(VehicleFollowCard), findsOneWidget);
-    expect(overlay(tester).follow, isNotNull);
+    // Its ride on the page's rail, folded to three stops: Auber left, Châtelet next (in bold), Gare de Lyon (V5)
+    final card = find.byType(VehicleFollowCard);
+    expect(find.descendant(of: card, matching: find.byType(VehicleRide)), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Auber')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Gare de Lyon')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Nation')), findsNothing);
+    expect(find.descendant(of: card, matching: find.text(currentL10n.rideMoreStops(1, 'Nation'))), findsOneWidget);
+    // The map on the train and its next station, between them, further out than for a bus; "Recentrer" with a train
+    final follow = overlay(tester).follow!;
+    expect(follow.overhead, isTrue);
+    expect(follow.zoom, lessThanOrEqualTo(15));
+    expect(follow.icon, Icons.train);
     await tapOn(tester, find.text(currentL10n.vehicleAllStops));
     expect(find.byType(VehicleRide), findsOneWidget);
     expect(find.text(currentL10n.vehicleFollow), findsNothing);

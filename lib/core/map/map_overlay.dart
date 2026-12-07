@@ -162,12 +162,13 @@ class MapFollow {
     this.pitch = 0,
     this.overhead = false,
     this.user = false,
+    this.icon,
   });
 
-  /// From overhead, north up, [position] in the middle of what is left above the panel, a few streets around: a
-  /// vehicle moves too fast to be followed close up
-  const MapFollow.overhead(LatLng position, {bool user = false})
-      : this(position: position, bearing: 0, zoom: 15, overhead: true, user: user);
+  /// From overhead, north up, [position] in the middle of what is left above the panel, a few streets around ([zoom]):
+  /// a vehicle moves too fast to be followed close up
+  const MapFollow.overhead(LatLng position, {bool user = false, double zoom = 15, IconData? icon})
+      : this(position: position, bearing: 0, zoom: zoom, overhead: true, user: user, icon: icon);
 
   final LatLng position;
 
@@ -190,14 +191,18 @@ class MapFollow {
   /// where the user is.
   final bool user;
 
+  /// What "Recentrer" shows, the map moved away from what it follows: the navigation arrow by default (the user), a
+  /// vehicle's pictogram for a vehicle
+  final IconData? icon;
+
   /// On foot or by bike: tilted, the way ahead seen further than from straight above
   static const firstPersonPitch = 45.0;
 
   MapFollow withBearing(double bearing) => MapFollow(
-      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user);
+      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon);
 
   MapFollow withPosition(LatLng position) => MapFollow(
-      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user);
+      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon);
 
   /// The camera showing [other] only has to move a little, at once (no animation): a smoothed position redrawn several
   /// times a second, or the compass turning it
@@ -242,6 +247,7 @@ class MapFollow {
             pitch: target.pitch,
             overhead: target.overhead,
             user: target.user,
+            icon: target.icon,
           );
   }
 

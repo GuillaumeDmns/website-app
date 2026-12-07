@@ -217,4 +217,14 @@ void main() {
       expect(vehicleLeft(expected, null), isNull);
     });
   });
+
+  test('following: a bus closer than a train, the same zoom all along a stretch', () {
+    const pixels = 250.0;
+    final bus = followZoom(400, 48.85, pixels: pixels, mode: TransportMode.bus);
+    final train = followZoom(3000, 48.85, pixels: pixels, mode: TransportMode.rer);
+    expect(bus, greaterThan(train));
+    expect(bus % 0.5, 0);
+    expect(followZoom(10, 48.85, pixels: pixels, mode: TransportMode.bus), followZoom(250, 48.85, pixels: pixels, mode: TransportMode.bus));
+    expect(followZoom(10, 48.85, pixels: pixels, mode: TransportMode.transilien), 15);
+  });
 }

@@ -610,7 +610,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
         if (_following != null && _followPaused)
           ListenableBuilder(
             listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
-            builder: (context, _) => RecenterButton(bottom: panelInset(_livePanel, _height), onPressed: _recenter),
+            builder: (context, _) => RecenterButton(bottom: panelInset(_livePanel, _height), onPressed: _recenter, icon: _following?.icon),
           ),
         // Back to the user, whatever the page shows (following them, "Recentrer" does)
         if (overlay.follow == null && user != null)

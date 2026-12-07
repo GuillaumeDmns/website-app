@@ -190,7 +190,7 @@ void main() {
     expect(stopOpacities(), contains(1.0));
     expect(stopOpacities().where((opacity) => opacity < 1), isNotEmpty);
     // Stopped: its page again, the sheet back where it was
-    await tapOn(tester, find.text(currentL10n.followStop));
+    await tapOn(tester, find.text(currentL10n.vehicleFollowStop));
     expect(find.byType(VehicleFollowCard), findsNothing);
     expect(find.byType(VehicleScreen), findsOneWidget);
     expect(sheetTop(), moreOrLessEquals(sheetBefore, epsilon: 2));

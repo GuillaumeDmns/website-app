@@ -153,6 +153,21 @@ String rideMarkerLabel(Vehicle vehicle, DateTime now, TransportMode mode) {
   return currentL10n.rideOnTheWay(vehicle.toStopName ?? '', when);
 }
 
+/// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one
+String vehicleTitle(String? name, String destination) =>
+    name == null || name.isEmpty ? currentL10n.towards(destination) : '$name · $destination';
+
+/// `a quitté La Défense à 17:51`: the last stop [ride] served and when the vehicle left it, as measured by the real time
+/// (its own `leftAt`, else the stop's measured time); null when not measured
+String? vehicleLeft(RideData ride, Vehicle? vehicle) {
+  final last = ride.firstAhead > 0 ? ride.stops[ride.firstAhead - 1] : null;
+  if (last == null) {
+    return vehicle?.leftAt == null ? null : currentL10n.vehicleLeftAt(formatClock(vehicle!.leftAt!));
+  }
+  final time = (vehicle?.fromStopId == last.stopId ? vehicle?.leftAt : null) ?? (last.measured ? last.time : null);
+  return time == null ? null : currentL10n.vehicleLeftFrom(last.name, formatClock(time));
+}
+
 /// The ride of a vehicle down a rail of its line's color (the audit's mock-up A, from GO's card on board): every stop
 /// at once, those served faded with the rail above the vehicle, the vehicle on the rail where it is (on its own row
 /// between the stop it left and the next one, or over the stop it stands at), the stop the user comes from ([origin])

@@ -185,13 +185,16 @@ class _HeadingPainter extends CustomPainter {
 
 /// "Recentrer", in the corner above the panel ([bottom] high): the map follows the user again after they moved it
 class RecenterButton extends StatelessWidget {
-  const RecenterButton({super.key, required this.bottom, required this.onPressed});
+  const RecenterButton({super.key, required this.bottom, required this.onPressed, this.icon});
 
   /// Height it takes over the panel, with the space under it: what is placed above it starts there
   static const extent = 52.0;
 
   final double bottom;
   final VoidCallback onPressed;
+
+  /// What is followed ([MapFollow.icon]): the navigation arrow by default
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Align(
@@ -202,7 +205,7 @@ class RecenterButton extends StatelessWidget {
             heroTag: null,
             tooltip: context.l10n.recenter,
             onPressed: onPressed,
-            child: const Icon(Icons.navigation),
+            child: Icon(icon ?? Icons.navigation),
           ),
         ),
       );
