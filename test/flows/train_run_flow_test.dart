@@ -54,8 +54,10 @@ void main() {
     final request = backend.requestsTo('/api/v2/lines/C01742/run').single;
     expect(request.queryParameters['trainNumber'], '154101');
     expect(request.queryParameters['stop'], chatelet.id);
-    expect(inSheet(find.text(currentL10n.towards('Fontenay-sous-Bois'))), findsOneWidget);
-    expect(inSheet(find.text('RER A · UPAC')), findsOneWidget);
+    // Its mission and where it goes; its platform here (V6); not when it left Auber, not measured
+    expect(inSheet(find.text('UPAC · Fontenay-sous-Bois')), findsOneWidget);
+    expect(inSheet(find.text('RER A')), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.vehiclePlatformAt(currentL10n.goPlatform('A'), 'Châtelet').replaceFirst('v', 'V'))), findsOneWidget);
     expect(inSheet(find.text(currentL10n.goMinutesLate(2))), findsOneWidget);
     expect(inSheet(find.text('Nation')), findsOneWidget);
     // Its stations served at once, above where it is: when it left them, the planned times struck through; the

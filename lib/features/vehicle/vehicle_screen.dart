@@ -19,6 +19,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/size_reporter.dart';
 import '../../l10n/l10n.dart';
 import '../follow/departure_follow.dart';
+import '../journey/journey_labels.dart';
 import '../lines/line_screen.dart';
 import '../lines/line_vehicles.dart';
 import '../lines/vehicle_sheet.dart';
@@ -325,7 +326,6 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final theme = Theme.of(context);
     final mode = line.mode;
     final name = vehicle?.name ?? run?.name;
-    final subtitle = [line.label, ?name].join(' · ');
     // Its delay as its next stop's clocks differ (the app's one rule)
     final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;
     final delay = switch ((vehicle?.delaySeconds, vehicle?.expectedAt, next?.time, next?.planned)) {
@@ -333,9 +333,13 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       (_, _, final time?, final planned?) => movedMinutes(time, planned),
       _ => 0,
     };
+    // A short train, its platform at the user's stop, where and when it left its last stop
+    final origin = ride.stops.skip(ride.firstAhead).where((stop) => stop.stopId == widget.at).firstOrNull;
     final details = [
       if ((vehicle?.trainLength ?? run?.trainLength) == TrainLength.short) context.l10n.shortTrain,
-      if (vehicle?.leftAt case final leftAt?) context.l10n.vehicleLeftAt(formatClock(leftAt)),
+      if ((origin?.name, platformLabel(line, origin?.platform)) case (final stop?, final platform?))
+        context.l10n.vehiclePlatformAt(platform, stop),
+      ?vehicleLeft(ride, vehicle),
     ].join(' · ');
     final notFound = vehicle == null && run == null && !waiting;
 
@@ -359,12 +363,12 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            context.l10n.towards(vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
+                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           Row(
                             children: [
-                              Flexible(child: Text(subtitle, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+                              Flexible(child: Text(line.label, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
                               if (delay != 0) ...[
                                 const SizedBox(width: 8),
                                 Flexible(child: _DelayLabel(delay)),
@@ -476,6 +480,21 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       ],
     );
   }
+}
+
+/// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one
+String vehicleTitle(String? name, String destination) =>
+    name == null || name.isEmpty ? currentL10n.towards(destination) : '$name · $destination';
+
+/// `a quitté La Défense à 17:51`: the last stop [ride] served and when the vehicle left it, as measured by the real time
+/// (its own `leftAt`, else the stop's measured time); null when not measured
+String? vehicleLeft(RideData ride, Vehicle? vehicle) {
+  final last = ride.firstAhead > 0 ? ride.stops[ride.firstAhead - 1] : null;
+  if (last == null) {
+    return vehicle?.leftAt == null ? null : currentL10n.vehicleLeftAt(formatClock(vehicle!.leftAt!));
+  }
+  final time = (vehicle?.fromStopId == last.stopId ? vehicle?.leftAt : null) ?? (last.measured ? last.time : null);
+  return time == null ? null : currentL10n.vehicleLeftFrom(last.name, formatClock(time));
 }
 
 /// What can be done with a vehicle, the same wherever it was opened from: follow it on the map (stop following it once

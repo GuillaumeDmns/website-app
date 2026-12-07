@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/lines/line_vehicles.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/vehicle/vehicle_ride.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 void main() {
@@ -194,6 +196,25 @@ void main() {
       final screen = tester.getSize(find.byType(Scaffold)).height;
       expect(tester.getCenter(find.text('here')).dy, inExclusiveRange(0, screen));
       expect(find.text('Stop 0').hitTestable(), findsNothing);
+    });
+  });
+
+  group('header', () {
+    test('its mission and where it goes, else where it goes', () {
+      expect(vehicleTitle('PEBU', 'Paris Saint-Lazare'), 'PEBU · Paris Saint-Lazare');
+      expect(vehicleTitle(null, 'Nation'), currentL10n.towards('Nation'));
+    });
+
+    test('where and when it left its last stop, as measured only', () {
+      final ride = RideData(stops: [
+        RideStop(stopId: 'a', name: 'La Défense', time: at(-2), served: true, measured: true),
+        RideStop(stopId: 'b', name: 'Bécon', time: at(3)),
+      ], at: 0.5);
+      expect(vehicleLeft(ride, null), currentL10n.vehicleLeftFrom('La Défense', formatClock(at(-2))));
+      // Its own measure of the stop it left first
+      expect(vehicleLeft(ride, vehicle(from: 'a', calls: []).copyWith(leftAt: at(-1))), currentL10n.vehicleLeftFrom('La Défense', formatClock(at(-1))));
+      final expected = RideData(stops: [RideStop(stopId: 'a', name: 'La Défense', time: at(-2), served: true), ride.stops.last], at: 0.5);
+      expect(vehicleLeft(expected, null), isNull);
     });
   });
 }

@@ -482,6 +482,8 @@
   "vehicleNotify": "Notify me",
   "vehicleNotifyStop": "Stop notifying me",
   "vehicleLine": "Line",
+  "vehicleLeftFrom": "left {stop} at {time}",
+  "vehiclePlatformAt": "{platform} at {stop}",
   "rideOnTheWay": "On its way · {stop} {when}",
   "loading": "Loading",
   "updatedJustNow": "Up to date",

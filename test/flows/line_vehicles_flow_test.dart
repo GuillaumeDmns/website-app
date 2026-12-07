@@ -272,9 +272,10 @@ void main() {
     expect(marks.single.vehicles.map((vehicle) => vehicle.id), unorderedEquals(['first', 'second']));
     expect(find.descendant(of: find.byType(LineVehicleMark), matching: find.text('2')), findsOneWidget);
 
-    // A tap: which one, then its sheet
+    // A tap: which one, told apart by when each gets to its next stop (its clock time too), then its page
     await tapOn(tester, find.byType(LineVehicleMark));
     expect(find.text(currentL10n.towards('Nation')), findsNWidgets(3));
+    expect(find.textContaining(formatClock(now.add(const Duration(seconds: 150)))), findsOneWidget);
     await tapOn(tester, find.textContaining('Gare de Lyon · 3 min'));
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
 

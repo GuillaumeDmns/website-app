@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
+import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import 'line_vehicles.dart';
 import '../../app/theme.dart';
@@ -51,13 +52,18 @@ Future<Vehicle?> showVehicleChooser(
                 ListTile(
                   leading: VehicleCapsule(line: line, scale: 0.8),
                   title: Text(
-                    [?vehicle.name, context.l10n.towards(vehicle.destination ?? '?')].join(' · '),
+                    vehicle.name == null || vehicle.name!.isEmpty
+                        ? context.l10n.towards(vehicle.destination ?? '?')
+                        : '${vehicle.name} · ${vehicle.destination ?? '?'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  // Told apart by where each one is: its next stop, when it gets there (its clock time too: two
+                  // vehicles a minute apart both say "2 min"), its delay
                   subtitle: Text(
                     [
                       '${vehicle.toStopName ?? ''} · ${vehicleWhen(vehicle, now, line.mode, atStop: vehicle.expectedAt.difference(now).inSeconds < 30)}',
+                      if (vehicle.expectedAt.difference(now).inSeconds >= 30) formatClock(vehicle.expectedAt),
                       ?vehicleDelay(vehicle),
                     ].join(' · '),
                     maxLines: 1,

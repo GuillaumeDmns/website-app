@@ -79,6 +79,10 @@ void main() {
     expect(find.byType(VehicleScreen), findsOneWidget);
     expect(find.byType(VehicleRide), findsOneWidget);
 
+    // Its mission and where it goes; its platform here, when it left Auber (measured)
+    expect(find.text('UPAC · Fontenay-sous-Bois'), findsOneWidget);
+    expect(find.textContaining(currentL10n.vehicleLeftFrom('Auber', '')), findsOneWidget);
+
     // Every action at once
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
     expect(find.text(currentL10n.vehicleNotify), findsOneWidget);
