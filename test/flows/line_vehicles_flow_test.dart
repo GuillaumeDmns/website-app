@@ -288,4 +288,47 @@ void main() {
 
     await closeApp(tester);
   });
+
+  testWidgets('a run ending short of the terminus is said apart, with why', (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    backend.get('/api/v2/lines/C01371/vehicles', [
+      for (final (id, destination) in [('to-nation', 'Nation'), ('short', 'Gare de Lyon')])
+        Vehicle(
+          id: id,
+          destination: destination,
+          direction: 0,
+          branch: 0,
+          fromStopId: chatelet.id,
+          toStopId: gareDeLyon.id,
+          toStopName: 'Gare de Lyon',
+          progress: 0.5,
+          expectedAt: now.add(const Duration(seconds: 60)),
+        ).toJson(),
+    ]);
+    backend.get('/api/v2/lines/C01371/disruptions', [
+      const Disruption(
+        id: 'works',
+        severity: DisruptionSeverity.disrupted,
+        category: DisruptionCategory.works,
+        title: 'Métro 1 : travaux',
+        message: 'Un train sur deux a pour terminus Gare de Lyon.',
+        active: true,
+        lineIds: ['C01371'],
+      ).toJson(),
+    ]);
+    await pumpApp(tester, backend);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    container.read(routerProvider).push(Routes.line(metro1.id, direction: 0));
+    await settle(tester);
+
+    expect(find.textContaining(currentL10n.liveTrains(1, 'Nation')), findsOneWidget);
+    expect(
+      find.textContaining('${currentL10n.towardsVehicles(currentL10n.liveTrainsCount(1), 'Gare de Lyon')} · '
+          '${currentL10n.partialTerminus} (${currentL10n.partialTerminusWorks})'),
+      findsOneWidget,
+    );
+
+    await closeApp(tester);
+  });
 }

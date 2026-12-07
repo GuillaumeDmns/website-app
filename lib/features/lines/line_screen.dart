@@ -541,16 +541,34 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   originKey: _originKey,
                 );
                 _scrollToHere();
+                // The runs ending short of the terminus, said apart: "1 bus vers Petit Gennevilliers · terminus
+                // partiel (travaux)" under "3 bus vers Argenteuil"
+                final partial = <String, int>{};
+                for (final (:vehicle, progress: _) in listed) {
+                  if (partialTerminus(detail, vehicle) case final stop?) {
+                    partial[stop] = (partial[stop] ?? 0) + 1;
+                  }
+                }
+                final disruptions = partial.isEmpty
+                    ? const <Disruption>[]
+                    : ref.watch(lineDisruptionsProvider(line.id)).value ?? const <Disruption>[];
+                final toTerminus = listed.length - partial.values.fold<int>(0, (sum, count) => sum + count);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (fetchedAt != null && listed.isNotEmpty)
+                    if (fetchedAt != null && toTerminus > 0)
                       _LiveVehiclesHeader(
-                        count: listed.length,
+                        count: toTerminus,
                         mode: line.mode,
                         destination: direction == null ? null : _destination ?? termini(direction).join(' / '),
                         fetchedAt: fetchedAt,
                         now: now,
+                      ),
+                    for (final MapEntry(key: stop, value: count) in partial.entries)
+                      _PartialTerminusLine(
+                        vehicles: vehiclesCount(line.mode, count),
+                        stop: stop,
+                        cause: partialTerminusCause(disruptions, stop),
                       ),
                     rows.build(),
                   ],
@@ -759,6 +777,54 @@ List<String> destinationsOf(LineDirection direction) {
   return trips.keys.toList()..sort((a, b) => trips[b]!.compareTo(trips[a]!));
 }
 
+/// A stop's name to compare with another source's: lower case, without accents nor punctuation
+String plainName(String name) {
+  const accents = {'à': 'a', 'â': 'a', 'ä': 'a', 'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'î': 'i', 'ï': 'i',
+    'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ÿ': 'y', 'œ': 'oe'};
+  final lower = name.toLowerCase().split('').map((char) => accents[char] ?? char).join();
+  return lower.replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+}
+
+/// The stop where [vehicle] ends its run short of its branch's terminus, as the real time says (a bus turned back
+/// before it for works): its destination named after a stop of its branch other than the last, and none of its
+/// direction's destinations. Null when it runs to a terminus or its destination is no stop of its branch.
+String? partialTerminus(LineDetail detail, Vehicle vehicle) {
+  final destination = vehicle.destination;
+  if (destination == null || vehicle.direction >= detail.directions.length) {
+    return null;
+  }
+  final direction = detail.directions[vehicle.direction];
+  if (vehicle.branch >= direction.branches.length) {
+    return null;
+  }
+  final plain = plainName(destination);
+  if (plain.isEmpty || destinationsOf(direction).any((terminus) => plainName(terminus) == plain)) {
+    return null;
+  }
+  final stops = direction.branches[vehicle.branch].stops;
+  for (final (index, stop) in stops.indexed) {
+    if (plainName(stop.name) == plain) {
+      return index < stops.length - 1 ? stop.name : null;
+    }
+  }
+  return null;
+}
+
+/// Why a run ends at [stop]: the kind of the line's active disruption naming it (works, or another trouble), null when
+/// none does
+DisruptionCategory? partialTerminusCause(List<Disruption> disruptions, String stop) {
+  final plain = plainName(stop);
+  for (final disruption in disruptions) {
+    if (!disruption.active || disruption.category == DisruptionCategory.elevator) {
+      continue;
+    }
+    if (plainName('${disruption.title ?? ''} ${disruption.message ?? ''}').contains(plain)) {
+      return disruption.category;
+    }
+  }
+  return null;
+}
+
 /// [direction]'s termini, the busiest first
 List<String> termini(LineDirection direction) => destinationsOf(direction);
 
@@ -804,6 +870,49 @@ class _LineDisruptions extends ConsumerWidget {
       AsyncValue(:final error?) => Text(context.l10n.trafficUnavailable('$error'), style: theme.textTheme.bodySmall),
       _ => const LinearProgressIndicator(),
     };
+  }
+}
+
+/// Over the stop list, under how many vehicles run this way: those ending their run short of the terminus, and why
+/// when a disruption of the line names the stop
+class _PartialTerminusLine extends StatelessWidget {
+  const _PartialTerminusLine({required this.vehicles, required this.stop, required this.cause});
+
+  /// `1 bus`
+  final String vehicles;
+  final String stop;
+  final DisruptionCategory? cause;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final why = switch (cause) {
+      DisruptionCategory.works => l10n.partialTerminusWorks,
+      null => null,
+      _ => l10n.partialTerminusDisruption,
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 0, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(cause == DisruptionCategory.works ? worksIcon : Icons.u_turn_left, size: 15, color: context.colors.warning),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: l10n.towardsVehicles(vehicles, stop), style: const TextStyle(fontWeight: FontWeight.w600)),
+                TextSpan(text: ' · ${why == null ? l10n.partialTerminus : '${l10n.partialTerminus} ($why)'}'),
+              ]),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
