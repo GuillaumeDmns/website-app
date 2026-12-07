@@ -19,6 +19,7 @@ import '../../l10n/l10n.dart';
 import '../favorites/favorites_controller.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_request.dart';
+import '../map_place/map_place_sheet.dart';
 import 'recent_searches.dart';
 import '../../app/theme.dart';
 
@@ -72,6 +73,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   /// What happens when a place is chosen, from the results, the favorites or the recent searches
   void _openPlace(PlaceResult place) {
     ref.read(recentSearchesProvider.notifier).add(RecentSearch.place(place));
+    if (!widget.isPicking && place.type != PlaceType.stopArea) {
+      // An address or a shop: its page, the same as a point of the map's (go there, leave from there, around, save)
+      openPlace(context, place);
+      return;
+    }
     _openJourneyPlace(JourneyPlace.fromPlace(place), stopAreaId: place.type == PlaceType.stopArea ? place.id : null);
   }
 
@@ -81,7 +87,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     } else if (stopAreaId != null) {
       context.push(Routes.stop(stopAreaId));
     } else {
-      // An address or a place: go there, like Citymapper
+      // A saved place: go there, like its pill on the home page
       context.push(Routes.journey(
           ref.read(journeyPreferencesProvider).apply(JourneyRequest(from: const JourneyPlace.currentLocation(), to: place))));
     }
@@ -385,13 +391,6 @@ class _PlaceTile extends ConsumerWidget {
               ? null
               : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
       onTap: onTap,
-      trailing: isPicking || place.type == PlaceType.stopArea
-          ? null
-          : IconButton(
-              tooltip: context.l10n.departuresAround,
-              icon: const Icon(Icons.departure_board),
-              onPressed: () => context.push(Routes.around(place.lat, place.lon, place.name)),
-            ),
     );
   }
 }

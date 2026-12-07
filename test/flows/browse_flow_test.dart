@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:website_app/features/bikes/bike_station_screen.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/app/routes.dart';
@@ -131,9 +132,43 @@ void main() {
     expect(find.text('Boulevard de Sébastopol · 140 m'), findsOneWidget);
     expect(find.text('410 m'), findsOneWidget);
 
-    // Like Citymapper: the way there
+    // Its page, the one of every place: its name and street, then the way there
     await tapOn(tester, find.text('Pharmacie des Halles (Paris 1er)'));
+    expect(backend.requestsTo('/api/v2/journeys'), isEmpty);
+    expect(find.text('Pharmacie des Halles'), findsOneWidget);
+    expect(find.text('Boulevard de Sébastopol · Paris 1er'), findsOneWidget);
+    for (final action in [currentL10n.leaveFromHere, currentL10n.departuresAround, currentL10n.savePlaceShort]) {
+      expect(find.text(action), findsOneWidget);
+    }
+    await tapOn(tester, find.text(currentL10n.goThere));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['to'], '48.8597,2.347');
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a place's page: leaving from there asks the arrival at once; saved, it says so", (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/places/reverse',
+        const PlaceResult(type: PlaceType.address, id: 'a', name: '15 Rue Cantin (Asnières-sur-Seine)', lat: 48.8590, lon: 2.3450).toJson());
+    backend.post('/api/v2/me/favorites',
+        const Favorite(id: 9, kind: FavoriteKind.place, label: '15 Rue Cantin (Asnières-sur-Seine)', lat: 48.8590, lon: 2.3450).toJson());
+    await pumpApp(tester, backend);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push(Routes.place(48.8590, 2.3450));
+    await settle(tester);
+    expect(find.text('15 Rue Cantin'), findsOneWidget);
+
+    await tapOn(tester, find.text(currentL10n.savePlaceShort));
+    expect(find.text(currentL10n.placeAlreadySaved), findsOneWidget);
+
+    // The search of the arrival, over the journey from here
+    await tapOn(tester, find.text(currentL10n.leaveFromHere));
+    expect(find.text(currentL10n.searchPickHint(currentL10n.journeyTo)), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'chatelet');
+    await settle(tester);
+    await tapOn(tester, find.text('Châtelet (Paris)'));
+    final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+    expect(request['from'], '48.859,2.345');
+    expect(request['to'], 'IDFM:70001');
 
     await closeApp(tester);
   });

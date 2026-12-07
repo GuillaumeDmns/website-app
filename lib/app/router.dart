@@ -151,6 +151,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               final query = state.uri.queryParameters;
               return MapPlaceScreen(
                 position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
+                name: query['name'],
+                address: query['address'],
+                category: query['category'],
               );
             },
           ),

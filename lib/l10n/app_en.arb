@@ -64,6 +64,8 @@
   "back": "Back",
   "savePlace": "Save this place",
   "placeSaved": "Place saved",
+  "savePlaceShort": "Save",
+  "placeAlreadySaved": "Saved",
   "goThere": "Go there",
   "departuresNearby": "Departures nearby",
   "modeMetro": "Metro",

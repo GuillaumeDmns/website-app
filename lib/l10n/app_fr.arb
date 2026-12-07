@@ -125,6 +125,8 @@
   "back": "Retour",
   "savePlace": "Enregistrer ce lieu",
   "placeSaved": "Lieu enregistré",
+  "savePlaceShort": "Enregistrer",
+  "placeAlreadySaved": "Enregistré",
   "goThere": "Y aller",
   "departuresNearby": "Départs à proximité",
   "modeMetro": "Métro",
