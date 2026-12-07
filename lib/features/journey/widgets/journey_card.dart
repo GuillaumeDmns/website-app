@@ -81,7 +81,6 @@ class JourneyCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = context.colors;
-    final leaveIn = journey.departure.difference(now);
     final minutes = (journey.duration / 60).round();
     final fare = journey.fare;
     final severities = ref.watch(lineSeveritiesProvider);
@@ -132,9 +131,13 @@ class JourneyCard extends ConsumerWidget {
               children: [
                 Text.rich(
                   TextSpan(children: [
+                    // Green while it can be taken; a departure gone said as a plain time
                     TextSpan(
-                      text: leaveInLabel(leaveIn),
-                      style: theme.textTheme.titleSmall?.copyWith(color: colors.live, fontWeight: FontWeight.w600),
+                      text: leaveLabel(journey.departure, now),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: departureGone(journey.departure, now) ? colors.muted : colors.live,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     TextSpan(text: ' ·\u00a0${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}'),
                   ]),

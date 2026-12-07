@@ -115,7 +115,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _route(
             path: Routes.journeyPath,
-            builder: (context, state) => JourneyScreen(request: JourneyRequest.fromQuery(state.uri.queryParameters)),
+            builder: (context, state) => JourneyScreen(request: JourneyRequest.fromQuery(state.uri.queryParameters).withoutPastTime(DateTime.now())),
           ),
           _route(path: Routes.journeyDetail, builder: (context, state) => JourneyDetailScreen(query: state.uri.query)),
           _route(path: Routes.traffic, builder: (context, state) => const TrafficScreen()),

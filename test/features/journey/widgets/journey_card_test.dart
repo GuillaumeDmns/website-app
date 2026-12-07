@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -50,5 +53,21 @@ void main() {
     expect(faresDiffer([direct(20).copyWith(fare: 250), direct(25).copyWith(fare: 205)]), isTrue);
     expect(faresDiffer([direct(20).copyWith(fare: 250), direct(25)]), isTrue);
     expect(faresDiffer([direct(20), direct(25)]), isFalse);
+  });
+
+  testWidgets('a journey that left already says its time, never "Partez maintenant"', (tester) async {
+    final now = DateTime.now().toUtc();
+    final gone = journey([walk(now.subtract(const Duration(minutes: 12)), 300), transit(now.subtract(const Duration(minutes: 7)), 600)]);
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        locale: const Locale('fr'),
+        localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: JourneyCard(journey: gone, now: now, onTap: () {})),
+      ),
+    ));
+    expect(find.textContaining(currentL10n.departureAtTime(formatClock(gone.departure)), findRichText: true), findsOneWidget);
+    expect(find.textContaining(currentL10n.leaveNowShort, findRichText: true), findsNothing);
   });
 }

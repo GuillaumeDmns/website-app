@@ -44,7 +44,8 @@ class JourneyScreen extends ConsumerWidget {
 
   final JourneyRequest request;
 
-  void _update(BuildContext context, JourneyRequest next) => context.replace(Routes.journey(next));
+  /// A time passed by now goes back to "Maintenant" whatever else changes
+  void _update(BuildContext context, JourneyRequest next) => context.replace(Routes.journey(next.withoutPastTime(DateTime.now())));
 
   Future<void> _pickPlace(BuildContext context, {required bool from}) async {
     // Not the context after the await: this page may have been rebuilt while the search was shown
@@ -53,7 +54,7 @@ class JourneyScreen extends ConsumerWidget {
       Routes.pickPlace(from ? currentL10n.journeyFrom : currentL10n.journeyTo),
     );
     if (place != null) {
-      router.replace(Routes.journey(from ? request.copyWith(from: place) : request.copyWith(to: place)));
+      router.replace(Routes.journey((from ? request.copyWith(from: place) : request.copyWith(to: place)).withoutPastTime(DateTime.now())));
     }
   }
 

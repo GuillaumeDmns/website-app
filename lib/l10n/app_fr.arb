@@ -691,6 +691,8 @@
       }
     }
   },
+  "departureAtTime": "Départ à {time}",
+  "@departureAtTime": {"placeholders": {"time": {"type": "String"}}},
   "walkingSpeed": "Vitesse de marche",
   "walkingSpeedKept": "Gardée pour vos prochains trajets",
   "apply": "Appliquer",

@@ -207,10 +207,14 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                     Text.rich(
                       TextSpan(children: [
                         TextSpan(
-                          text: leaveInLabel(journey.departure.difference(now)),
+                          text: leaveLabel(journey.departure, now),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: journey.rides.firstOrNull?.realtime == true ? context.colors.live : theme.colorScheme.onSurface,
+                            color: departureGone(journey.departure, now)
+                                ? context.colors.muted
+                                : journey.rides.firstOrNull?.realtime == true
+                                ? context.colors.live
+                                : theme.colorScheme.onSurface,
                           ),
                         ),
                         // On one line on a phone; a larger text breaks after a dot, not before

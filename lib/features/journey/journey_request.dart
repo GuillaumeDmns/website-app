@@ -109,6 +109,14 @@ class JourneyRequest {
 
   bool get isComplete => from != null && to != null;
 
+  /// This search with a time already passed back to now: an arrival or a departure that can't be made any more
+  /// (a time chosen a while ago, kept when the destination changes; a link opened later) gives only journeys that
+  /// can't be taken. A minute's grace: the time is chosen to the minute.
+  JourneyRequest withoutPastTime(DateTime now) =>
+      datetime != null && datetime!.isBefore(now.subtract(const Duration(minutes: 1)))
+          ? copyWith(datetime: () => null, arriveBy: false)
+          : this;
+
   /// The kinds the user chooses from, as on the map ([ModeKind.transit]: RER and Transilien are one, TER with them,
   /// Noctilien with the buses)
   static const choosableKinds = ModeKind.transit;

@@ -253,6 +253,8 @@
   "journeyCar": "Car",
   "leaveNowShort": "Leave now",
   "leaveIn": "Leave in {duration}",
+  "departureAtTime": "Departure at {time}",
+  "@departureAtTime": {"placeholders": {"time": {"type": "String"}}},
   "walkingSpeed": "Walking speed",
   "walkingSpeedKept": "Kept for your next journeys",
   "apply": "Apply",

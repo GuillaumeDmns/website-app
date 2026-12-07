@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
@@ -551,6 +553,65 @@ void main() {
     final datetime = DateTime.parse(request['datetime'] as String).toLocal();
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     expect((datetime.year, datetime.month, datetime.day), (tomorrow.year, tomorrow.month, tomorrow.day));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('when to leave: "Arriver à" from now proposes half an hour later', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    await tapOn(tester, find.text(currentL10n.nowShort));
+    await tapOn(tester, find.text(currentL10n.timeArriveBy));
+    final proposed = DateTime.now().add(const Duration(minutes: 30));
+    // To the minute it was opened at (a minute may turn meanwhile)
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Text &&
+          [proposed, proposed.subtract(const Duration(minutes: 1))]
+              .any((time) => widget.data == currentL10n.timeSummaryArrive(formatClock(time.toUtc()), currentL10n.today))),
+      findsOneWidget,
+    );
+    await tapOn(tester, find.text(currentL10n.apply));
+    final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+    expect(request['arriveBy'], isTrue);
+    expect(DateTime.parse(request['datetime'] as String).difference(DateTime.now()).inMinutes, inInclusiveRange(28, 30));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a time already passed goes back to now: no options that left already, never "Partez maintenant" for them',
+      (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    // Arriving by a quarter of an hour ago, as a time chosen a while ago and kept: the search leaves now
+    final router = GoRouter.of(tester.element(find.byType(JourneyCard).first));
+    router.replace(Routes.journey(JourneyRequest(
+      from: const JourneyPlace.currentLocation(),
+      to: JourneyPlace.stopArea(name: gareDeLyon.name, id: gareDeLyon.id),
+      datetime: DateTime.now().subtract(const Duration(minutes: 15)),
+      arriveBy: true,
+    )));
+    await settle(tester);
+    final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+    expect(request['datetime'], isNull);
+    expect(request['arriveBy'], isNot(isTrue));
+    expect(find.text(currentL10n.nowShort), findsOneWidget);
+
+    // Chosen in the sheet: the same
+    await tapOn(tester, find.text(currentL10n.nowShort));
+    await tapOn(tester, find.text(currentL10n.timeLeaveAt));
+    await tapOn(tester, find.text(currentL10n.timeTodayCapital));
+    final hours = find.bySemanticsLabel(currentL10n.timeHours);
+    await tester.drag(hours, const Offset(0, 120));
+    await settle(tester);
+    await tapOn(tester, find.text(currentL10n.apply));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'], isNull);
 
     await closeApp(tester);
   });

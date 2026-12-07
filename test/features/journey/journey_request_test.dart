@@ -143,4 +143,15 @@ void main() {
       expect(request.copyWith(arriveBy: false).datetime, request.datetime);
     });
   });
+
+  test('a time already passed is now again, a minute of grace', () {
+    final now = DateTime.utc(2026, 12, 7, 18, 34);
+    const to = JourneyPlace.stopArea(name: 'Nation', id: 'IDFM:70003');
+    final past = JourneyRequest(to: to, datetime: now.subtract(const Duration(minutes: 12)), arriveBy: true);
+    expect(past.withoutPastTime(now), const JourneyRequest(to: to));
+    final justNow = JourneyRequest(to: to, datetime: now.subtract(const Duration(seconds: 50)));
+    expect(justNow.withoutPastTime(now), justNow);
+    final later = JourneyRequest(to: to, datetime: now.add(const Duration(minutes: 30)), arriveBy: true);
+    expect(later.withoutPastTime(now), later);
+  });
 }
