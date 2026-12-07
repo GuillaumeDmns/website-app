@@ -185,6 +185,40 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets("a bus's departure the backend doesn't match to a journey: the bus due at the stop then", (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    DateTime at(int seconds) => now.add(Duration(seconds: seconds));
+    // The RATP gives a bus's departure without planned time: no journey found by it
+    backend.get('/api/v2/stops/IDFM:70001/departures', StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
+      LineDepartures(line: bus38, destination: 'Gare de Lyon', departures: [departure(at(360))]),
+    ]).toJson());
+    backend.get('/api/v2/lines/C02000/run', {'message': 'Vehicle journey not found'}, status: 404);
+    backend.get('/api/v2/lines/C02000/vehicles', [
+      // Another one, later
+      Vehicle(id: 'later', destination: 'Gare de Lyon', direction: 0, branch: 0, fromStopId: 'IDFM:1', toStopId: 'IDFM:2',
+          toStopName: 'Hôtel de Ville', progress: 0.1, expectedAt: at(600),
+          calls: [VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: at(900))]).toJson(),
+      // Due at Châtelet a minute after the time the stop says
+      Vehicle(id: 'bus', destination: 'Gare de Lyon', direction: 0, branch: 0, fromStopId: 'IDFM:1', toStopId: 'IDFM:2',
+          toStopName: 'Hôtel de Ville', progress: 0.5, expectedAt: at(120), calls: [
+        VehicleCall(stopId: 'IDFM:2', stopName: 'Hôtel de Ville', expectedAt: at(120)),
+        VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: at(420)),
+      ]).toJson(),
+    ]);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.descendant(of: find.byType(LineDeparturesRow), matching: find.text('Gare de Lyon')));
+
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    expect(find.text(currentL10n.vehicleRunNotFoundOf('bus')), findsNothing);
+    expect(find.textContaining(currentL10n.rideOnTheWay('Hôtel de Ville', '')), findsOneWidget);
+    expect(find.text(currentL10n.rideYourStop), findsOneWidget);
+    expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('notified: a bell on its departure, the bar over the map still shown with the sheet raised', (tester) async {
     final live = FakeLiveJourney();
     final backend = standardBackend();

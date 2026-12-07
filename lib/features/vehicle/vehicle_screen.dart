@@ -121,7 +121,6 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final detail = detailAsync.value;
     final line = detail?.line ?? widget.line;
     final runAsync = ref.watch(vehicleRunProvider(_query));
-    final run = runAsync.value;
     final vehiclesAsync = ref.watch(lineVehiclesProvider(widget.lineId));
     final fetched = vehiclesAsync.value;
     final now = (fetched?.vehicles.isNotEmpty ?? false)
@@ -130,10 +129,18 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final mode = line?.mode ?? TransportMode.bus;
     final color = parseHexColor(line?.color, Theme.of(context).colorScheme.primary);
 
-    // The vehicle among the line's: by its id, else the run's, else the one seen last
+    // The vehicle among the line's: by its id, else the run's, else the one seen last, else (its journey not found:
+    // a bus's departure has no planned time, the backend looks for one) the one due at the stop then
     final vehicles = fetched?.vehicles ?? const <Vehicle>[];
     final byId = widget.vehicle == null ? null : vehicles.where((vehicle) => vehicle.id == widget.vehicle).firstOrNull;
-    final known = byId ?? _latest ?? run?.vehicle;
+    final searched = runAsync.value;
+    final due = widget.vehicle != null || searched != null || runAsync.isLoading ? null : _dueAtStop(vehicles);
+    final known = byId ?? _latest ?? searched?.vehicle ?? due;
+    // Its journey by its id, once found that way
+    final run = searched ??
+        (due == null && _latest == null
+            ? null
+            : ref.watch(vehicleRunProvider((lineId: widget.lineId, vehicle: (_latest ?? due)!.id, stop: null, trainNumber: null, aimed: null))).value);
     final found = known == null ? null : sameVehicle(known, vehicles);
     if (found != null) {
       _latest = found;
@@ -144,8 +151,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         ? null
         : vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
     final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
-    // Its journey looked for, or (a line's vehicle) the line's vehicles
-    final waiting = vehicle == null && run == null && (runAsync.isLoading || (widget.vehicle != null && vehiclesAsync.isLoading));
+    // Its journey looked for, or the line's vehicles
+    final waiting = vehicle == null && run == null && (runAsync.isLoading || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
 
     final overlay = detail == null || line == null
         ? MapOverlay.empty
@@ -173,6 +180,31 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                 : _content(context, line, run, placed?.vehicle ?? vehicle, ride, color, now, waiting: waiting, placed: placed != null),
       ),
     );
+  }
+
+  /// The vehicle of [vehicles] expected at the stop the page was opened from about when its departure was (within
+  /// 3 min, the closest, to the departure's destination when it says one): a departure without planned time (the
+  /// RATP's buses) that the backend doesn't match to a journey. As the stop's page says where its next bus is
+  Vehicle? _dueAtStop(List<Vehicle> vehicles) {
+    final (at, time) = (widget.at, widget.aimed);
+    if (at == null || time == null) {
+      return null;
+    }
+    Vehicle? best;
+    var bestGap = 181;
+    for (final vehicle in vehicles) {
+      if (widget.towards != null && vehicle.destination != null && vehicle.destination != widget.towards) {
+        continue;
+      }
+      for (final call in vehicle.calls) {
+        final gap = call.expectedAt.difference(time).inSeconds.abs();
+        if (call.stopId == at && gap < bestGap) {
+          best = vehicle;
+          bestGap = gap;
+        }
+      }
+    }
+    return best;
   }
 
   /// The branch [vehicle] runs on, else (not placed) the one serving most of its run's stops
