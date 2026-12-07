@@ -115,10 +115,11 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     final directions = detail.directions;
     var index = widget.direction == null ? -1 : directions.indexWhere((direction) => direction.directionId == widget.direction);
     final towards = widget.towards;
-    // A departure's destination, or a stop's direction ("Nation / Château de Vincennes")
-    final names = towards?.split(' / ').toSet() ?? const <String>{};
+    // A departure's destination, or a stop's direction ("Nation / Château de Vincennes"): the branch going there
+    final names = towards?.split(' / ').toList() ?? const <String>[];
+    bool goesTo(LineBranch branch) => names.any((name) => branchGoesTo(branch, name));
     if (index < 0 && towards != null) {
-      index = directions.indexWhere((direction) => direction.branches.any((branch) => names.contains(branch.headsign)));
+      index = directions.indexWhere((direction) => direction.branches.any(goesTo));
     }
     // From a stop and nothing more (its badge): the direction leaving it, when only one does (a terminus, a one-way
     // street)
@@ -137,10 +138,9 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     }
     _direction = index;
     // Its destination too when the direction has several
-    if (towards != null &&
-        directions[index].branches.any((branch) => branch.headsign == towards) &&
-        directions[index].branches.map((branch) => branch.headsign).toSet().length > 1) {
-      _destination = towards;
+    final going = {for (final branch in directions[index].branches) if (goesTo(branch)) branch.headsign};
+    if (going.length == 1 && directions[index].branches.map((branch) => branch.headsign).toSet().length > 1) {
+      _destination = going.single;
     }
   }
 
@@ -789,6 +789,18 @@ String plainName(String name) {
     'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ÿ': 'y', 'œ': 'oe'};
   final lower = name.toLowerCase().split('').map((char) => accents[char] ?? char).join();
   return lower.replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+}
+
+/// Whether [branch] goes to [destination], a departure's: its headsign (a stop area, "La Défense") or its last stop
+/// (a quay, "La Défense (voie Perronet Nord)"), the one starting with the other's words
+bool branchGoesTo(LineBranch branch, String destination) {
+  final plain = plainName(destination);
+  bool resembles(String name) {
+    final other = plainName(name);
+    return other.isNotEmpty && (other == plain || plain.startsWith('$other ') || other.startsWith('$plain '));
+  }
+
+  return resembles(branch.headsign) || (branch.stops.isNotEmpty && resembles(branch.stops.last.name));
 }
 
 /// The stop where [vehicle] ends its run short of its branch's terminus, as the real time says (a bus turned back

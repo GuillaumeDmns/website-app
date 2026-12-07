@@ -240,4 +240,16 @@ void main() {
     expect(leaves(branch, nation.id), isFalse);
     expect(leaves(branch, 'IDFM:99999'), isFalse);
   });
+
+  test("a departure's destination finds its branch by its terminus or its last stop, word for word", () {
+    final branch = LineBranch(headsign: 'La Défense', tripCount: 1, stops: [
+      StopRef(id: chatelet.id, name: 'Place Mermoz', lat: 48.9, lon: 2.28),
+      StopRef(id: nation.id, name: 'La Défense (voie Perronet Nord)', lat: 48.89, lon: 2.24),
+    ]);
+    expect(branchGoesTo(branch, 'La Défense (voie Perronet Nord)'), isTrue);
+    expect(branchGoesTo(branch, 'La Défense'), isTrue);
+    expect(branchGoesTo(branch, 'LA DEFENSE - GRANDE ARCHE'), isTrue);
+    expect(branchGoesTo(branch, 'Place Mermoz'), isFalse);
+    expect(branchGoesTo(branch, 'La Défenseur'), isFalse);
+  });
 }
