@@ -70,4 +70,20 @@ void main() {
     expect(find.textContaining(currentL10n.departureAtTime(formatClock(gone.departure)), findRichText: true), findsOneWidget);
     expect(find.textContaining(currentL10n.leaveNowShort, findRichText: true), findsNothing);
   });
+
+  testWidgets('a walk or a Vélib ride leaves any time: "Partez maintenant", never a departure gone', (tester) async {
+    final now = DateTime.now().toUtc();
+    final walking = journey([walk(now.subtract(const Duration(minutes: 5)), 1800)]);
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        locale: const Locale('fr'),
+        localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: JourneyCard(journey: walking, now: now, onTap: () {})),
+      ),
+    ));
+    expect(find.textContaining(currentL10n.leaveNowShort, findRichText: true), findsOneWidget);
+  });
 }
+

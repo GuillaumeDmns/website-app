@@ -138,9 +138,9 @@ class JourneyCard extends ConsumerWidget {
                   TextSpan(children: [
                     // Green while it can be taken; a departure gone said as a plain time
                     TextSpan(
-                      text: leaveLabel(journey.departure, now),
+                      text: leaveLabel(journey.departure, now, timed: journey.rides.isNotEmpty),
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: departureGone(journey.departure, now) ? colors.muted : colors.live,
+                        color: departureGone(journey.departure, now, timed: journey.rides.isNotEmpty) ? colors.muted : colors.live,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

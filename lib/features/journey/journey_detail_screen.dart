@@ -209,10 +209,10 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                     Text.rich(
                       TextSpan(children: [
                         TextSpan(
-                          text: leaveLabel(journey.departure, now),
+                          text: leaveLabel(journey.departure, now, timed: journey.rides.isNotEmpty),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: departureGone(journey.departure, now)
+                            color: departureGone(journey.departure, now, timed: journey.rides.isNotEmpty)
                                 ? context.colors.muted
                                 : journey.rides.firstOrNull?.realtime == true
                                 ? context.colors.live
