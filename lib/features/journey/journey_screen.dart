@@ -13,6 +13,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
+import 'journey_preferences.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
 import 'journey_retime.dart';
@@ -21,6 +22,7 @@ import 'station_accesses.dart';
 import 'widgets/journey_map.dart';
 import 'widgets/journey_options_sheet.dart';
 import 'widgets/journey_time_sheet.dart';
+import 'widgets/ride_alerts.dart';
 import '../../app/theme.dart';
 
 /// Option shown on the map, per search (the first one, "Suggéré", until another is chosen)
@@ -80,6 +82,11 @@ class JourneyScreen extends ConsumerWidget {
     final options = [
       for (final option in byArrival(retimed)) (index: option.index, planned: journeys[option.index], shown: option.journey),
     ];
+    // Step-free journeys: the elevators out of order on each option's way
+    final elevatorsOut = {
+      if (request.wheelchair)
+        for (final (index, journey) in retimed.indexed) index: [for (final outage in watchElevatorOutages(ref, journey)) outage.stop],
+    };
     final selectedIndex = ref
         .watch(_selectedOptionProvider(request))
         .clamp(0, journeys.isEmpty ? 0 : journeys.length - 1);
@@ -140,6 +147,7 @@ class JourneyScreen extends ConsumerWidget {
                     data: (plan) => _Results(
                       plan: plan,
                       options: options,
+                      elevatorsOut: elevatorsOut,
                       now: now,
                       selectedIndex: selectedIndex,
                       onSelect: (index) => ref.read(_selectedOptionProvider(request).notifier).select(index),
@@ -318,7 +326,7 @@ class _SwapButtonState extends State<_SwapButton> {
 /// When and how, in one row scrolled sideways, each option once and in one form: the time ("Maintenant", opening
 /// "Quand partir ?", the only place a time is chosen), step-free journeys and the walking speed as round buttons, then
 /// Vélib and the modes to avoid in one tap.
-class _Filters extends StatelessWidget {
+class _Filters extends ConsumerWidget {
   const _Filters({required this.request, required this.onChanged});
 
   final JourneyRequest request;
@@ -338,9 +346,14 @@ class _Filters extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Kept for the next searches as soon as chosen, until turned off: who travels in a wheelchair always does
+    void wheelchair(bool on) {
+      ref.read(journeyPreferencesProvider.notifier).saveWheelchair(on);
+      onChanged(request.copyWith(wheelchair: on));
+    }
     final round = IconButton.styleFrom(
       backgroundColor: context.colors.card,
       side: BorderSide(color: scheme.outline),
@@ -376,13 +389,13 @@ class _Filters extends StatelessWidget {
                   tooltip: context.l10n.wheelchairJourneysOn,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.accessible_forward, size: 20),
-                  onPressed: () => onChanged(request.copyWith(wheelchair: false)),
+                  onPressed: () => wheelchair(false),
                 )
               : IconButton(
                   tooltip: context.l10n.wheelchairJourneys,
                   style: round,
                   icon: const Icon(Icons.accessible_forward, size: 20),
-                  onPressed: () => onChanged(request.copyWith(wheelchair: true)),
+                  onPressed: () => wheelchair(true),
                 ),
           const SizedBox(width: 4),
           // The walking speed, alone in its sheet: a dot when it isn't the usual one
@@ -467,6 +480,7 @@ class _Results extends StatelessWidget {
   const _Results({
     required this.plan,
     required this.options,
+    this.elevatorsOut = const {},
     required this.now,
     required this.selectedIndex,
     required this.onSelect,
@@ -479,6 +493,9 @@ class _Results extends StatelessWidget {
 
   /// The plan's options retimed and in the order they arrive, with their index in the plan
   final List<({int index, JourneyOption planned, JourneyOption shown})> options;
+
+  /// Step-free journeys: by option index, the stops with an elevator out of order
+  final Map<int, List<String>> elevatorsOut;
   final DateTime now;
   final int selectedIndex;
 
@@ -550,6 +567,7 @@ class _Results extends StatelessWidget {
             // What sets it apart from the others: nothing to say of a single option
             tag: plan.journeys.length > 1 ? journeyTag(planned) : null,
             showFare: fares,
+            elevatorsOut: elevatorsOut[index] ?? const [],
             // As planned: the detail retimes it the same way
             onTap: () => onOpen(planned),
             onHover: () => onSelect(index),

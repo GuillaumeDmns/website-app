@@ -57,6 +57,7 @@ class JourneyCard extends ConsumerWidget {
     this.selected = false,
     this.tag,
     this.showFare = false,
+    this.elevatorsOut = const [],
     this.onHover,
   });
 
@@ -72,6 +73,10 @@ class JourneyCard extends ConsumerWidget {
 
   /// See [faresDiffer]
   final bool showFare;
+
+  /// Step-free journeys asked: the stops where it gets on or off a ride with an elevator out of order
+  /// ([elevatorOutages]), said on the card
+  final List<String> elevatorsOut;
 
   /// Mouse over the card (desktop / web)
   final VoidCallback? onHover;
@@ -160,10 +165,16 @@ class JourneyCard extends ConsumerWidget {
               ],
             ),
           ),
-          if (troubles.isNotEmpty) ...[
+          if (troubles.isNotEmpty || elevatorsOut.isNotEmpty) ...[
             const SizedBox(height: 9),
             Divider(height: 1, color: scheme.outline),
             const SizedBox(height: 3),
+            // In a wheelchair, what may stop the way first
+            if (elevatorsOut.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: NoticeLine(icon: Icons.elevator_outlined, text: context.l10n.elevatorsOutAt(elevatorsOut.join(', '))),
+              ),
             for (final trouble in troubles.take(2))
               Padding(
                 padding: const EdgeInsets.only(top: 6),

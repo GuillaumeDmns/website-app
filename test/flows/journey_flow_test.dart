@@ -520,6 +520,50 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('in a wheelchair: the choice kept, the broken elevators on the cards, "pas accessible" and another option',
+      (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = DateTime.now().toUtc().add(const Duration(minutes: 2));
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      return FakeResponse(JourneyPlan(journeys: [
+        // From Châtelet, whose elevator is out of order (the standard traffic); from Gare de Lyon, arriving later
+        journey([walk(start, 300), transit(at(5), 480, to: nation)]).copyWith(tags: ['asap']),
+        journey([walk(start, 900, to: point(gareDeLyon)), transit(at(15), 300, from: gareDeLyon, to: nation)]),
+      ]).toJson());
+    });
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
+    final store = await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    await tapOn(tester, find.byTooltip(currentL10n.wheelchairJourneys));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['wheelchair'], isTrue);
+    expect((await store.readJson('journey_preferences') as Map)['wheelchair'], isTrue);
+    final cards = find.byType(JourneyCard);
+    expect(find.descendant(of: cards.at(0), matching: find.text(currentL10n.elevatorsOutAt('Châtelet'))), findsOneWidget);
+    expect(find.descendant(of: cards.at(1), matching: find.textContaining(currentL10n.elevatorsOutAt(''))), findsNothing);
+
+    await tapOn(tester, cards.at(0));
+    expect(find.text(currentL10n.journeyNotAccessible), findsOneWidget);
+    final other = find.textContaining(currentL10n.otherAccessibleOption('').split('(').first);
+    expect(other, findsOneWidget);
+    await tapOn(tester, other);
+    // The option from Gare de Lyon, accessible
+    expect(find.text(currentL10n.journeyNotAccessible), findsNothing);
+    expect(find.text('Gare de Lyon'), findsWidgets);
+
+    // Kept for the next search, until turned off
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['wheelchair'], isTrue);
+    await tapOn(tester, find.byTooltip(currentL10n.wheelchairJourneysOn));
+    expect((await store.readJson('journey_preferences') as Map)['wheelchair'], isFalse);
+
+    await closeApp(tester);
+  });
+
   testWidgets('a single option has no tag: nothing to tell it apart from', (tester) async {
     final backend = standardBackend();
     backend.on('GET', '/api/v2/journeys', (_) {

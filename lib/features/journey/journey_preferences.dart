@@ -51,6 +51,9 @@ class JourneyPreferencesController extends Notifier<JourneyPreferences> {
     await ref.read(localStoreProvider).writeJson(_key, state.toJson());
   }
 
+  /// Step-free journeys turned on or off under the search: the next searches too, until turned off
+  Future<void> saveWheelchair(bool wheelchair) => _save(state.copyWith(wheelchair: wheelchair));
+
   /// The pace chosen in the options sheet, for the next searches too
   Future<void> saveWalkingSpeed(WalkingSpeed walkingSpeed) => _save(state.copyWith(walkingSpeed: walkingSpeed));
 }

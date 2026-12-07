@@ -440,6 +440,12 @@
       }
     }
   },
+  "journeyNotAccessible": "Ce trajet n'est pas accessible",
+  "elevatorsOutAt": "Ascenseur en panne : {stops}",
+  "@elevatorsOutAt": {"placeholders": {"stops": {"type": "String"}}},
+  "otherAccessibleOption": "Voir l'option sans ascenseur en panne (arrivée {time})",
+  "@otherAccessibleOption": {"placeholders": {"time": {"type": "String"}}},
+  "noOtherAccessibleOption": "Aucune autre option sans ascenseur en panne",
   "trafficTitle": "Info trafic",
   "trafficAllNormal": "Trafic normal sur les métros, RER, trains et trams",
   "disruptedBusLines": "{count, plural, =1{1 ligne de bus perturbée} other{{count} lignes de bus perturbées}}",
