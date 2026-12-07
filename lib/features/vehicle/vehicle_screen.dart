@@ -19,7 +19,10 @@ import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/size_reporter.dart';
 import '../../l10n/l10n.dart';
+import '../../core/platform/go_system.dart';
+import '../../core/widgets/ui.dart';
 import '../follow/departure_follow.dart';
+import '../go/go_controller.dart';
 import '../journey/journey_labels.dart';
 import '../lines/line_screen.dart';
 import '../lines/line_vehicles.dart';
@@ -555,7 +558,10 @@ class _Actions extends ConsumerWidget {
     final followed = ref.watch(departureFollowProvider);
     final notified = notify != null && followed != null && sameFollowedDeparture(followed, notify);
     final canNotify = notify != null && ref.watch(departureFollowAvailableProvider) && !notify.departure.cancelled;
-    return Wrap(
+    // GO's journey has the one live notification
+    final goRunning = ref.watch(goControllerProvider.select((state) => state != null));
+    final notificationsOff = (notified || canNotify) && ref.watch(goSystemIssueProvider).value == GoSystemIssue.notificationsOff;
+    final buttons = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
@@ -573,12 +579,34 @@ class _Actions extends ConsumerWidget {
           OutlinedButton.icon(
             icon: const Icon(Icons.notifications_none),
             label: Text(l10n.vehicleNotify),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              ref.read(departureFollowProvider.notifier).follow(notify);
-            },
+            onPressed: goRunning
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    ref.read(departureFollowProvider.notifier).follow(notify);
+                  },
           ),
         OutlinedButton.icon(icon: const Icon(Icons.route), label: Text(l10n.vehicleLine), onPressed: onLine),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buttons,
+        if (canNotify && !notified && goRunning)
+          Padding(padding: const EdgeInsets.only(top: 8), child: NoticeLine(icon: Icons.info_outline, text: l10n.followGoRunning)),
+        // Nothing would show in the notifications: said before and after, one tap from where it is fixed
+        if (notificationsOff)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: InkWell(
+              onTap: () async {
+                await ref.read(goSystemChecksProvider).fix(GoSystemIssue.notificationsOff);
+                ref.invalidate(goSystemIssueProvider);
+              },
+              child: NoticeLine(icon: Icons.notifications_off_outlined, text: l10n.followNotificationsOffLong),
+            ),
+          ),
       ],
     );
   }

@@ -5,8 +5,13 @@ import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/core/platform/go_system.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/follow/follow_widgets.dart';
+import 'package:website_app/features/go/go_controller.dart';
+import 'package:website_app/features/go/go_state.dart';
+import 'package:website_app/features/go/go_tracker.dart';
+import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/lines/line_screen.dart';
 import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
@@ -143,4 +148,94 @@ void main() {
 
     await closeApp(tester);
   });
+
+  testWidgets('notified: a bell on its departure, the bar over the map still shown with the sheet raised', (tester) async {
+    final live = FakeLiveJourney();
+    final backend = standardBackend();
+    withTheTrain(backend);
+    await pumpApp(tester, backend, overrides: [liveJourneyProvider.overrideWithValue(live)]);
+    await tapOn(tester, find.text('Châtelet'));
+    expect(find.byType(FollowedBell), findsNothing);
+    await tapOn(tester, find.byType(TrainDepartureRow));
+    await tapOn(tester, find.text(currentL10n.vehicleNotify));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+
+    // Its row on the stop's board
+    expect(find.descendant(of: find.byType(TrainDepartureRow), matching: find.byType(FollowedBell)), findsOneWidget);
+    // The sheet raised as far as it goes: under the bar, never over it
+    await tester.drag(find.text(currentL10n.nextDepartures), const Offset(0, -900));
+    await settle(tester);
+    final sheetTop = tester.getTopLeft(find.descendant(of: find.byType(DraggableScrollableSheet), matching: find.byType(Material)).first).dy;
+    expect(tester.getBottomLeft(find.byType(FollowBar)).dy, lessThanOrEqualTo(sheetTop));
+    expect(find.byType(FollowBar).hitTestable(), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('notifications off: said by Me notifier and on the bar, one tap from turning them on', (tester) async {
+    final checks = _NotificationsOff();
+    final backend = standardBackend();
+    withTheTrain(backend);
+    await pumpApp(tester, backend, overrides: [
+      liveJourneyProvider.overrideWithValue(FakeLiveJourney()),
+      goSystemChecksProvider.overrideWithValue(checks),
+    ]);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.byType(TrainDepartureRow));
+
+    expect(find.text(currentL10n.followNotificationsOffLong), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.vehicleNotify));
+    expect(find.byTooltip(currentL10n.followNotificationsOff), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.followNotificationsOffLong));
+    expect(checks.fixed, [GoSystemIssue.notificationsOff]);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('GO following a journey: not notified of a departure besides, and said why', (tester) async {
+    final backend = standardBackend();
+    withTheTrain(backend);
+    final now = DateTime.now().toUtc();
+    final plan = journey([walk(now, 240)]);
+    final going = GoState(
+      tracker: GoTracker(plan),
+      request: const JourneyRequest(),
+      progress: GoProgress(step: 0, phase: GoPhase.moving, lastFixAt: DateTime.now()),
+      startedAt: now,
+      plannedArrival: plan.arrival,
+    );
+    await pumpApp(tester, backend, overrides: [
+      liveJourneyProvider.overrideWithValue(FakeLiveJourney()),
+      goControllerProvider.overrideWith(() => _Going(going)),
+    ]);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.stop(chatelet.id));
+    await settle(tester);
+    await tapOn(tester, find.byType(TrainDepartureRow));
+
+    final button = find.ancestor(of: find.text(currentL10n.vehicleNotify), matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton));
+    expect(tester.widget<ButtonStyleButton>(button).onPressed, isNull);
+    expect(find.text(currentL10n.followGoRunning), findsOneWidget);
+
+    await closeApp(tester);
+  });
+}
+
+class _NotificationsOff extends GoSystemChecks {
+  final fixed = <GoSystemIssue>[];
+
+  @override
+  Future<GoSystemIssue?> issue() async => GoSystemIssue.notificationsOff;
+
+  @override
+  Future<void> fix(GoSystemIssue issue) async => fixed.add(issue);
+}
+
+class _Going extends GoController {
+  _Going(this.initial);
+
+  final GoState initial;
+
+  @override
+  GoState? build() => initial;
 }
