@@ -399,43 +399,49 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       controller: PanelScrollScope.of(context),
       padding: const EdgeInsets.fromLTRB(4, 0, 16, 32),
       children: [
+        // As a stop's page: the title with its star, then a row of labelled actions
         Row(
           children: [
             IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
-            const Spacer(),
-            FavoriteLineButton(line: line),
-            IconButton(
-              tooltip: context.l10n.share,
-              icon: const Icon(Icons.ios_share),
-              onPressed: () => shareLink(
-                context,
-                title: line.label,
-                location: Routes.line(line.id),
-              ),
+            LineBadge(line, size: 32),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(line.label, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
+            FavoriteLineButton(line: line),
           ],
         ),
+        if (line.longName != null && line.longName != line.name && line.longName != line.label)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
+            child: Text(line.longName!, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+          ),
         Padding(
-          padding: const EdgeInsets.only(left: 12),
+          padding: const EdgeInsets.fromLTRB(12, 16, 0, 4),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              LineBadge(line, size: 44),
-              const SizedBox(width: 14),
+              // The timetable at the stop the user comes from, else where the direction shown starts
+              if (widget.at ?? _listedDirection(detail)?.branches.firstOrNull?.stops.firstOrNull?.id case final stopId?)
+                Expanded(
+                  child: RoundAction(
+                    icon: Icons.schedule,
+                    label: context.l10n.timetableShort,
+                    onPressed: () => context.push(Routes.timetable(stopId, lineId: line.id)),
+                  ),
+                ),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(line.label, style: theme.textTheme.headlineSmall),
-                    if (line.longName != null && line.longName != line.name && line.longName != line.label)
-                      Text(line.longName!, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-                  ],
+                child: RoundAction(
+                  icon: Icons.ios_share,
+                  label: context.l10n.share,
+                  onPressed: () => shareLink(context, title: line.label, location: Routes.line(line.id)),
                 ),
               ),
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 16, 0, 0),
+          padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
           child: _LineDisruptions(line: line),
         ),
         // Both ways, then each direction (design: direction, then destination)

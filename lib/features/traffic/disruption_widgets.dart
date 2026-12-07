@@ -174,25 +174,12 @@ class DisruptionList extends StatelessWidget {
     final elevators = disruptions.where((d) => d.category == DisruptionCategory.elevator && d.active).toList();
     final active = disruptions.where((d) => d.active && d.category != DisruptionCategory.elevator).toList();
     final upcoming = disruptions.where((d) => !d.active).toList();
-    final theme = Theme.of(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final disruption in active) DisruptionCard(disruption: disruption, leading: leading?.call(disruption), expanded: expanded),
         if (elevators.isNotEmpty) _ElevatorCard(disruptions: elevators, expanded: expanded),
-        if (upcoming.isNotEmpty)
-          Theme(
-            data: theme.copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: Text(context.l10n.upcomingDisruptions(upcoming.length),
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-              children: [
-                for (final disruption in upcoming) DisruptionCard(disruption: disruption, leading: leading?.call(disruption)),
-              ],
-            ),
-          ),
+        if (upcoming.isNotEmpty) _UpcomingCard(disruptions: upcoming, leading: leading),
       ],
     );
   }
@@ -211,8 +198,8 @@ class DisruptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = disruption.active ? severityColor(disruption.severity, theme.colorScheme) : theme.colorScheme.onSurfaceVariant;
-    final period = _period(disruption, DateTime.now());
-    final subtitle = [..._sections(disruption), ?period].join('\n');
+    final period = DisruptionCard.period(disruption, DateTime.now());
+    final subtitle = [...sections(disruption), ?period].join('\n');
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -243,12 +230,12 @@ class DisruptionCard extends StatelessWidget {
   }
 
   /// "Between Châtelet and Nation", for each impacted section
-  static List<String> _sections(Disruption disruption) => [
+  static List<String> sections(Disruption disruption) => [
         for (final section in disruption.sections)
           if (section.fromName != null && section.toName != null) currentL10n.betweenStops(section.fromName!, section.toName!),
       ];
 
-  static String? _period(Disruption disruption, DateTime now) {
+  static String? period(Disruption disruption, DateTime now) {
     final start = disruption.start;
     final end = disruption.end;
     if (!disruption.active && start != null) {
@@ -383,6 +370,83 @@ class _ElevatorCard extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(left: 10),
                         child: Text(disruption.message!, style: theme.textTheme.bodySmall?.copyWith(color: color)),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The upcoming disruptions as one card, like the elevators out of order: the same shape as the ones going on, faded
+/// (no level's color yet); unfolded, each with when it starts and where, its message
+class _UpcomingCard extends StatelessWidget {
+  const _UpcomingCard({required this.disruptions, this.leading});
+
+  final List<Disruption> disruptions;
+
+  /// Shown before each one's title instead of its icon (the line badges of a stop's page)
+  final Widget? Function(Disruption disruption)? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final now = DateTime.now();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: 0,
+      color: context.colors.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radius)),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          expandedAlignment: Alignment.topLeft,
+          leading: Icon(Icons.event_outlined, color: muted),
+          title: Text(
+            context.l10n.upcomingDisruptions(disruptions.length),
+            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          children: [
+            for (final (index, disruption) in disruptions.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, right: 6),
+                          child: leading?.call(disruption) ??
+                              Icon(
+                                disruption.category == DisruptionCategory.works ? worksIcon : severityIcon(disruption.severity),
+                                size: 16,
+                                color: muted,
+                              ),
+                        ),
+                        Expanded(
+                          child: Text(disruption.title ?? severityLabel(disruption.severity),
+                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                        ),
+                      ],
+                    ),
+                    for (final line in [...DisruptionCard.sections(disruption), ?DisruptionCard.period(disruption, now)])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 22),
+                        child: Text(line, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+                      ),
+                    if (disruption.message != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 4, 0, 0),
+                        child: SelectableText(disruption.message!, style: theme.textTheme.bodySmall),
                       ),
                   ],
                 ),
