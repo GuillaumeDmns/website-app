@@ -154,9 +154,16 @@ String rideMarkerLabel(Vehicle vehicle, DateTime now, TransportMode mode) {
   return currentL10n.rideOnTheWay(vehicle.toStopName ?? '', when);
 }
 
-/// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one
-String vehicleTitle(String? name, String destination) =>
-    name == null || name.isEmpty ? currentL10n.towards(destination) : '$name · $destination';
+/// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one. A train's number
+/// (the real time gives it in place of the mission at times: `135334`) is no mission
+String vehicleTitle(String? name, String destination) {
+  final mission = missionOf([name]);
+  return mission == null ? currentL10n.towards(destination) : '$mission · $destination';
+}
+
+/// The first of [names] that is a mission (`POPI`), not a train's number
+String? missionOf(List<String?> names) =>
+    names.where((name) => name != null && name.isNotEmpty && int.tryParse(name) == null).firstOrNull;
 
 /// `a quitté La Défense à 17:51`: the last stop [ride] served and when the vehicle left it, as measured by the real time
 /// (its own `leftAt`, else the stop's measured time); null when not measured

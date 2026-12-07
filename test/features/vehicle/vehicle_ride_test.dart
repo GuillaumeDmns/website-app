@@ -203,6 +203,9 @@ void main() {
     test('its mission and where it goes, else where it goes', () {
       expect(vehicleTitle('PEBU', 'Paris Saint-Lazare'), 'PEBU · Paris Saint-Lazare');
       expect(vehicleTitle(null, 'Nation'), currentL10n.towards('Nation'));
+      // A train's number is no mission
+      expect(vehicleTitle('135334', 'Gare Saint-Lazare'), currentL10n.towards('Gare Saint-Lazare'));
+      expect(missionOf(['135334', 'POPI']), 'POPI');
     });
 
     test('where and when it left its last stop, as measured only', () {
