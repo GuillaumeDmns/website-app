@@ -92,7 +92,7 @@ class JourneySectionTile extends StatelessWidget {
             child: Text(context.l10n.waitFor(formatDuration(section.duration)), style: TextStyle(color: muted)),
           ),
         );
-      case SectionKind.bike when section.from?.name.startsWith('Station Vélib') ?? false:
+      case SectionKind.bike when isBikeShare(section):
         return _BikeShareTile(section: section);
       case SectionKind.walk || SectionKind.transfer || SectionKind.bike || SectionKind.car || SectionKind.other:
         // Its icon first, then each thing once: `11 min à pied · 615 m`, `Correspondance · 4 min à pied`,

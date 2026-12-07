@@ -75,6 +75,43 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a Vélib trip: it leaves now, with the bikes at the station it starts from', (tester) async {
+    final backend = standardBackend();
+    final saved = DateTime.utc(2026, 10, 7, 7);
+    final trip = DailyTrip.of(
+      journey([
+        walk(saved, 180),
+        JourneySection(
+          kind: SectionKind.bike,
+          departure: saved.add(const Duration(minutes: 3)),
+          arrival: saved.add(const Duration(minutes: 24)),
+          duration: 1260,
+          from: const JourneyPoint(name: 'Station Vélib Châtelet - Rivoli', lat: 48.859, lon: 2.348),
+          to: const JourneyPoint(name: 'Station Vélib Nation', lat: 48.848, lon: 2.395),
+        ),
+        walk(saved.add(const Duration(minutes: 24)), 120),
+      ]).copyWith(type: 'bike_share'),
+      const JourneyRequest(
+        from: JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34),
+        to: JourneyPlace.point(name: 'Bureau', lat: 48.8484, lon: 2.3959),
+      ),
+      now: saved,
+    );
+    final store = MemoryStore({
+      'favorites': [work.toJson()],
+      DailyTrips.key: [trip.toJson()],
+    });
+    await pumpApp(tester, backend, store: store, position: LatLng(nation.lat, nation.lon));
+
+    await scrollTo(tester, find.byType(DailyTripCard));
+    final card = find.byType(DailyTripCard);
+    expect(find.descendant(of: card, matching: find.text(currentL10n.leaveNowShort)), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Châtelet - Rivoli')), findsOneWidget);
+    expect(backend.requestsTo('/api/v2/journeys'), isEmpty);
+
+    await closeApp(tester);
+  });
+
   testWidgets('GO starts on the next departure of a daily trip, without a search', (tester) async {
     final saved = DateTime.utc(2026, 10, 7, 7);
     final trip = DailyTrip.of(

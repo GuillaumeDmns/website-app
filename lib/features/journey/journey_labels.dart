@@ -18,6 +18,10 @@ import '../../l10n/l10n.dart';
 /// A stop of a journey without its town: the timeline and the map say where it is
 String stopName(String label) => placeParts(label).name;
 
+/// A Vélib ride: a bike taken at a station and left at another (Navitia names its ends `Station Vélib …`)
+bool isBikeShare(JourneySection section) =>
+    section.kind == SectionKind.bike && (section.from?.name.startsWith('Station Vélib') ?? false);
+
 /// Icon of a move: a bike for a bike ride, a walker otherwise
 IconData moveIcon(SectionKind kind) => kind == SectionKind.bike ? Icons.pedal_bike : Icons.directions_walk;
 

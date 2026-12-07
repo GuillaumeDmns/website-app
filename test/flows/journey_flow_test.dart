@@ -8,6 +8,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
@@ -560,6 +561,45 @@ void main() {
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['wheelchair'], isTrue);
     await tapOn(tester, find.byTooltip(currentL10n.wheelchairJourneysOn));
     expect((await store.readJson('journey_preferences') as Map)['wheelchair'], isFalse);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the Vélib option among the first when it arrives as soon, and saved as a daily trip', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = DateTime.now().toUtc().add(const Duration(minutes: 2));
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      final bike = JourneySection(
+        kind: SectionKind.bike,
+        departure: at(3),
+        arrival: at(24),
+        duration: 1260,
+        from: const JourneyPoint(name: 'Station Vélib Châtelet - Rivoli', lat: 48.859, lon: 2.348),
+        to: const JourneyPoint(name: 'Station Vélib Gare de Lyon', lat: 48.844, lon: 2.373),
+        length: 5900,
+      );
+      // As Navitia lists them: the Vélib option last, after a long walk, arriving as soon as the first
+      return FakeResponse(JourneyPlan(journeys: [
+        journey([walk(start, 300), transit(at(5), 1200, to: gareDeLyon)]).copyWith(tags: ['asap']),
+        journey([walk(start, 240), transit(at(4), 1500, line: rerA, to: gareDeLyon)]),
+        journey([walk(start, 5640)]).copyWith(type: 'non_pt_walk'),
+        journey([walk(start, 180), bike, walk(at(24), 120)]).copyWith(type: 'bike_share'),
+      ]).toJson());
+    });
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
+    final store = await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.widgetWithText(FilterChip, currentL10n.journeyBikeShare));
+
+    final cards = find.byType(JourneyCard);
+    expect(tester.widget<JourneyCard>(cards.at(1)).journey.type, 'bike_share');
+    expect(tester.widget<JourneyCard>(cards.last).journey.type, 'non_pt_walk');
+
+    await tapOn(tester, cards.at(1));
+    await tapOn(tester, find.byTooltip(currentL10n.dailyTripSave));
+    expect(store.values[DailyTrips.key], contains('Station Vélib'));
 
     await closeApp(tester);
   });

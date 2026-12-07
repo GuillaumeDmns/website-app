@@ -16,6 +16,7 @@ import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../go/go_controller.dart';
 import '../go/go_tracker.dart';
+import 'journey_labels.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
 import 'journey_retime.dart';
@@ -385,7 +386,7 @@ bool _waitsAfterMove(JourneyOption journey, int index) {
   final before = journey.sections[index - 1];
   return switch (before.kind) {
     SectionKind.walk || SectionKind.transfer || SectionKind.car || SectionKind.other => true,
-    SectionKind.bike => !(before.from?.name.startsWith('Station Vélib') ?? false),
+    SectionKind.bike => !isBikeShare(before),
     SectionKind.transit || SectionKind.wait => false,
   };
 }
