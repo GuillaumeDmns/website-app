@@ -145,11 +145,6 @@ class JourneyScreen extends ConsumerWidget {
                         context,
                         request.copyWith(datetime: () => (request.datetime ?? DateTime.now()).add(by)),
                       ),
-                      leavingNow: request.datetime == null,
-                      onLeave: (later) => _update(
-                        context,
-                        request.copyWith(datetime: () => later == null ? null : DateTime.now().add(later), arriveBy: false),
-                      ),
                     ),
                   ),
               ],
@@ -310,9 +305,9 @@ class _SwapButtonState extends State<_SwapButton> {
       );
 }
 
-/// When and how, in one row scrolled sideways: the time ("Maintenant", opening "Quand partir ?"), step-free journeys
-/// and the options as round buttons, then the modes and Vélib in one tap. Leaving a bit later is at the end of the
-/// results, where another time is looked for.
+/// When and how, in one row scrolled sideways, each option once and in one form: the time ("Maintenant", opening
+/// "Quand partir ?", the only place a time is chosen), step-free journeys and the walking speed as round buttons, then
+/// Vélib and the modes to avoid in one tap.
 class _Filters extends StatelessWidget {
   const _Filters({required this.request, required this.onChanged});
 
@@ -380,14 +375,14 @@ class _Filters extends StatelessWidget {
                   onPressed: () => onChanged(request.copyWith(wheelchair: true)),
                 ),
           const SizedBox(width: 4),
+          // The walking speed, alone in its sheet: a dot when it isn't the usual one
           Badge(
-            isLabelVisible: request.optionCount > 0,
-            label: Text('${request.optionCount}'),
-            offset: const Offset(-2, 2),
+            isLabelVisible: request.walkingSpeed != WalkingSpeed.normal,
+            offset: const Offset(-4, 4),
             child: IconButton(
-              tooltip: context.l10n.options,
+              tooltip: context.l10n.walkingSpeed,
               style: round,
-              icon: const Icon(Icons.tune, size: 20),
+              icon: const Icon(Icons.directions_walk, size: 20),
               onPressed: () async {
                 final next = await showJourneyOptions(context, request);
                 if (next != null) {
@@ -467,8 +462,6 @@ class _Results extends StatelessWidget {
     required this.onOpen,
     required this.onPage,
     required this.onShift,
-    required this.leavingNow,
-    required this.onLeave,
   });
 
   final JourneyPlan plan;
@@ -483,11 +476,6 @@ class _Results extends StatelessWidget {
   /// Moves the search in time (no result: an hour earlier or later)
   final ValueChanged<Duration> onShift;
 
-  /// The search leaves now, not at a chosen time
-  final bool leavingNow;
-
-  /// Leaves that much later than now instead; null: now
-  final ValueChanged<Duration?> onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -539,7 +527,8 @@ class _Results extends StatelessWidget {
             journey: journey,
             now: now,
             selected: wide && index == selectedIndex,
-            tag: journeyTag(journey),
+            // What sets it apart from the others: nothing to say of a single option
+            tag: plan.journeys.length > 1 ? journeyTag(journey) : null,
             showFare: fares,
             onTap: () => onOpen(journey),
             onHover: () => onSelect(index),
@@ -562,24 +551,6 @@ class _Results extends StatelessWidget {
                 onPressed: () => onPage(plan.later!),
               ),
           ],
-        ),
-        // Another time in one tap, where it is looked for: after the options
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(context.l10n.leaveLater, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
-              if (!leavingNow) ActionChip(label: Text(context.l10n.nowShort), onPressed: () => onLeave(null)),
-              for (final minutes in [15, 30])
-                ActionChip(
-                  label: Text(context.l10n.leaveInMinutes(minutes)),
-                  onPressed: () => onLeave(Duration(minutes: minutes)),
-                ),
-            ],
-          ),
         ),
       ],
     );

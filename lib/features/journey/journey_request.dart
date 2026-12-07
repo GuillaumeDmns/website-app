@@ -138,10 +138,6 @@ class JourneyRequest {
     );
   }
 
-  /// Options other than the defaults
-  int get optionCount =>
-      (modes.isEmpty ? 0 : 1) + (wheelchair ? 1 : 0) + (walkingSpeed == WalkingSpeed.normal ? 0 : 1) + (bikeShare ? 1 : 0);
-
   JourneyRequest copyWith({
     JourneyPlace? from,
     JourneyPlace? to,

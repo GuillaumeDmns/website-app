@@ -403,24 +403,54 @@ void main() {
     expect(chip(ModeKind.metro).onSelected, isNull);
     await tapKind(ModeKind.bus);
 
-    // The options sheet: the same kinds, those avoided unchosen; the trains chosen again there
-    await tapOn(tester, find.byTooltip(currentL10n.options));
-    final sheet = find.byType(BottomSheet);
-    FilterChip option(ModeKind kind) => tester.widget(find.descendant(of: sheet, matching: find.widgetWithText(FilterChip, kind.label)));
-    expect([for (final kind in ModeKind.transit) option(kind).selected], [true, false, false, true]);
-    await tapOn(tester, find.descendant(of: sheet, matching: find.widgetWithText(FilterChip, ModeKind.train.label)));
-    await tapOn(tester, find.text(currentL10n.apply));
+    await tapKind(ModeKind.train);
     expect(modes(), unorderedEquals(['METRO', 'RER', 'TRANSILIEN', 'TER', 'BUS', 'NOCTILIEN']));
 
     await tapOn(tester, find.widgetWithText(FilterChip, currentL10n.journeyBikeShare));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['bikeShare'], isTrue);
 
-    await tapOn(tester, find.text(currentL10n.leaveInMinutes(15)));
-    final at = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime']!);
-    expect(at.difference(DateTime.now()).inMinutes, inInclusiveRange(13, 15));
-    // And back to now, with the other times after the options
-    expect(find.text(currentL10n.leaveLater), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, currentL10n.nowShort), findsOneWidget);
+    // One way to choose the time, the chip at the top: no other times after the options
+    expect(find.text(currentL10n.leaveInMinutes(15)), findsNothing);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('each option once and in one form: the walking speed alone in its sheet, kept for the next searches', (tester) async {
+    final backend = standardBackend();
+    final store = await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    await tapOn(tester, find.byTooltip(currentL10n.walkingSpeed));
+    final sheet = find.byType(BottomSheet);
+    // Not the modes, step-free journeys nor Vélib once more: they are on the row under the search
+    expect(find.descendant(of: sheet, matching: find.byType(FilterChip)), findsNothing);
+    expect(find.descendant(of: sheet, matching: find.byType(SwitchListTile)), findsNothing);
+    await tapOn(tester, find.descendant(of: sheet, matching: find.text(WalkingSpeed.slow.label)));
+    await tapOn(tester, find.text(currentL10n.apply));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['walkingSpeed'], 'SLOW');
+    expect((await store.readJson('journey_preferences') as Map)['walk'], 'SLOW');
+
+    // The next search walks slowly too
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['walkingSpeed'], 'SLOW');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a single option has no tag: nothing to tell it apart from', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = DateTime.now().toUtc().add(const Duration(minutes: 1));
+      return FakeResponse(JourneyPlan(journeys: [journey([walk(start, 600)]).copyWith(type: 'best', tags: ['proposal'])]).toJson());
+    });
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    expect(find.byType(JourneyCard), findsOneWidget);
+    expect(find.text(currentL10n.journeyBest), findsNothing);
 
     await closeApp(tester);
   });

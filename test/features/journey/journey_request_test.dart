@@ -64,14 +64,12 @@ void main() {
         'velib': '1',
       });
       expect(JourneyRequest.fromQuery(query), request);
-      expect(request.optionCount, 4);
     });
 
     test('keeps the defaults out of the URL', () {
       const plain = JourneyRequest(from: JourneyPlace.currentLocation(), to: JourneyPlace.stopArea(name: 'Nation', id: 'IDFM:70003'));
 
       expect(plain.toQuery().keys, ['from', 'to', 'toName']);
-      expect(plain.optionCount, 0);
       expect(plain.isComplete, isTrue);
       expect(const JourneyRequest(from: JourneyPlace.currentLocation()).isComplete, isFalse);
     });
