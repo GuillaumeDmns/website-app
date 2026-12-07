@@ -27,13 +27,6 @@ Future<void> openDepartureVehicle(
       extra: line,
     );
 
-/// A vehicle of the line page, opened as its page: true, the line page left for another one (until the line page opens
-/// [VehicleScreen] itself)
-Future<bool?> showVehicleSheet(BuildContext context, {required LineSummary line, required Vehicle vehicle, VoidCallback? onFollow}) async {
-  await context.push(Routes.vehicle(line.id, vehicle: vehicle.id), extra: line);
-  return true;
-}
-
 /// Several vehicles of one mark of the stop list (running the same way between the same two stops): which one to
 /// open, each with its destination, its next stop and when it gets there, its delay
 Future<Vehicle?> showVehicleChooser(

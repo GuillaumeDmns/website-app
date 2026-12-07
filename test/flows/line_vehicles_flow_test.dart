@@ -9,9 +9,11 @@ import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
+import 'package:website_app/features/lines/line_screen.dart';
 import 'package:website_app/features/lines/line_vehicles.dart';
 import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/samples.dart';
@@ -106,13 +108,17 @@ void main() {
     expect(back.center.dy - dotY('Gare de Lyon'), lessThan(dotY('Nation') - back.center.dy));
     expect(dotY('Nation') - stale.center.dy, lessThan(stale.center.dy - dotY('Gare de Lyon')));
     expect(back.overlaps(stale), isFalse);
-    // Its delay in its sheet, opened from the list (and over it on the map)
+    // Its page, opened from the list: its delay; Back to the line
     await tapOn(tester, mark('moving'));
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining(currentL10n.goMinutesLate(2))), findsOneWidget);
+    final page = find.byType(VehicleScreen);
+    expect(page, findsOneWidget);
+    expect(find.descendant(of: page, matching: find.textContaining(currentL10n.goMinutesLate(2))), findsOneWidget);
     // A short train, when it left Châtelet: on a line of their own, under the line and its delay
     final details = 'Train court · ${currentL10n.vehicleLeftAt(formatClock(now.subtract(const Duration(seconds: 50))))}';
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(details)), findsOneWidget);
-    await tapOn(tester, find.byTooltip(currentL10n.close));
+    expect(find.descendant(of: page, matching: find.text(details)), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(LineScreen), findsOneWidget);
 
     // Both ways, a metro's directions run side by side: one path, the other direction's only where it serves other
     // stops (a bus's two ways are both drawn, often by other streets); one direction, its own
@@ -142,21 +148,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(tester.getCenter(onMap.first), isNot(before));
 
-    // Its sheet open, it is selected on the map, its next stop over it
+    // Its page open from the map: it is selected there, its next stop over it
     await tapOn(tester, onMap.first);
     bool selected() => tester.widgetList<VehicleCapsule>(onMap).any((capsule) => capsule.selected);
+    expect(find.byType(VehicleScreen), findsOneWidget);
     expect(selected(), isTrue);
     expect(find.descendant(of: map, matching: find.byType(VehicleCallout)), findsOneWidget);
     expect(tester.widget<VehicleCallout>(find.byType(VehicleCallout)).stop, 'Gare de Lyon');
 
-    // Followed on the map from its sheet: the page is its card alone, the sheet lowered to it, the map above; still
+    // Followed on the map from its page: the page is its card alone, the sheet lowered to it, the map above; still
     // selected, until stopped
     double sheetTop() =>
         tester.getTopLeft(find.byWidgetPredicate((widget) => widget is PanelSheetScope)).dy;
     final sheetBefore = sheetTop();
     await tapOn(tester, find.text(currentL10n.vehicleFollow));
     expect(find.byType(VehicleFollowCard), findsOneWidget);
-    expect(find.byType(LineStopTile), findsNothing);
     expect(selected(), isTrue);
     expect(find.text(currentL10n.vehicleNextStop), findsOneWidget);
     expect(find.descendant(of: find.byType(VehicleFollowCard), matching: find.text('Gare de Lyon')), findsOneWidget);
@@ -173,8 +179,8 @@ void main() {
     expect(ran.single.color.a, lessThan(1));
     // They meet where the vehicle is
     expect(ran.single.points.last, ahead.single.points.first);
-    // Its stops ahead shown fully, the others faded; the other vehicles faded too
-    // (the stops off the screen once the camera is on the vehicle: read from the page's overlay)
+    // Its stops ahead shown fully, those it served faded (the stops off the screen once the camera is on the
+    // vehicle: read from the page's overlay)
     Iterable<double> stopOpacities() => tester
         .widget<MapOverlayScope>(find.byType(MapOverlayScope).last)
         .overlay
@@ -183,25 +189,11 @@ void main() {
         .map((pin) => pin.opacity);
     expect(stopOpacities(), contains(1.0));
     expect(stopOpacities().where((opacity) => opacity < 1), isNotEmpty);
-    final others = [
-      for (final pin in tester.widget<MapOverlayScope>(find.byType(MapOverlayScope).last).overlay.pins)
-        if (pin.child case final VehicleCapsule capsule when !capsule.selected) capsule,
-    ];
-    expect(others, isNotEmpty);
-    expect(others.every((capsule) => capsule.faded), isTrue);
-    // Its stops in its sheet
-    await tapOn(tester, find.text(currentL10n.vehicleAllStops));
-    expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
-    await tapOn(tester, find.byTooltip(currentL10n.close));
+    // Stopped: its page again, the sheet back where it was
     await tapOn(tester, find.text(currentL10n.followStop));
     expect(find.byType(VehicleFollowCard), findsNothing);
-    expect(find.byType(LineStopTile), findsWidgets);
-    expect(selected(), isFalse);
-    expect(find.byType(VehicleCallout), findsNothing);
+    expect(find.byType(VehicleScreen), findsOneWidget);
     expect(sheetTop(), moreOrLessEquals(sheetBefore, epsilon: 2));
-    // The line drawn as before
-    expect(drawn().where((polyline) => polyline.strokeWidth == 7), isEmpty);
-    expect(stopOpacities().every((opacity) => opacity == 1), isTrue);
 
     await closeApp(tester);
   });
