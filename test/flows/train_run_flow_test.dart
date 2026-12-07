@@ -6,6 +6,8 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/lines/line_screen.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/android_text_scaler.dart';
@@ -15,7 +17,7 @@ import '../support/test_app.dart';
 
 /// A train of a station's board opened: where it is, the stations it served with their real times, its next ones
 void main() {
-  Finder inSheet(Finder finder) => find.descendant(of: find.byType(BottomSheet), matching: finder);
+  Finder inSheet(Finder finder) => find.descendant(of: find.byType(VehicleScreen), matching: finder);
 
   Future<void> openTheTrain(WidgetTester tester) async {
     await tapOn(tester, find.text('Châtelet'));
@@ -71,8 +73,8 @@ void main() {
     expect(tester.widget<Text>(inSheet(find.text('La Défense'))).style?.color, isNot(tester.widget<Text>(inSheet(find.text('Nation'))).style?.color));
 
     // Its line, which the row no longer opens
-    await tapOn(tester, find.byTooltip(currentL10n.vehicleSeeLine));
-    expect(find.byType(BottomSheet), findsNothing);
+    await tapOn(tester, find.text(currentL10n.vehicleSeeLine));
+    expect(find.byType(LineScreen), findsOneWidget);
     await closeApp(tester);
   });
 

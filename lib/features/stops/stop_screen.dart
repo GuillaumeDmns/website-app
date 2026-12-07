@@ -386,13 +386,7 @@ class _DepartureList extends ConsumerWidget {
                 destination: train.destination,
                 now: now,
                 // That very train: where it is, the stations it served, its next ones
-                onTap: () => showDepartureVehicleSheet(
-                  context,
-                  line: group.first.line,
-                  stopId: stop.id,
-                  departure: train.departure,
-                  destination: train.destination,
-                ),
+                onTap: () => openDepartureVehicle(context, line: group.first.line, stopId: stop.id, departure: train.departure, destination: train.destination),
                 onLongPress: follow(group.first, train.destination, train.departure),
               ),
             ]

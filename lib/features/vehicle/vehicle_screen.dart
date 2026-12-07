@@ -1,0 +1,462 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../app/routes.dart';
+import '../../app/shell.dart';
+import '../../app/theme.dart';
+import '../../core/api/models.dart';
+import '../../core/location/location_providers.dart';
+import '../../core/map/map_overlay.dart';
+import '../../core/utils/colors.dart';
+import '../../core/utils/punctuality.dart';
+import '../../core/utils/time_format.dart';
+import '../../core/widgets/departure_time.dart';
+import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/size_reporter.dart';
+import '../../l10n/l10n.dart';
+import '../lines/line_screen.dart';
+import '../lines/line_vehicles.dart';
+import '../lines/vehicle_sheet.dart';
+import '../lines/widgets/vehicle_follow_card.dart';
+import 'vehicle_ride.dart';
+
+/// A vehicle's page, a page of the panel like a stop's (Q1): the map above framed on it and its next stops, its ride
+/// down a rail ([VehicleRide]) opened on where it is, its actions. Opened from a departure of a stop ([at] and the
+/// departure's [trainNumber] or [aimed] time there: the backend finds its journey, `/lines/{id}/run`), or from a
+/// line's vehicle ([vehicle]); [follow]ed, the page is its follow card and the map keeps it in view. [line] (the one
+/// tapped) shows at once, before the line's detail comes.
+class VehicleScreen extends ConsumerStatefulWidget {
+  const VehicleScreen({
+    super.key,
+    required this.lineId,
+    this.vehicle,
+    this.at,
+    this.trainNumber,
+    this.aimed,
+    this.towards,
+    this.follow = false,
+    this.line,
+  });
+
+  final String lineId;
+  final String? vehicle;
+
+  /// The stop the user comes from: in bold on the ride
+  final String? at;
+  final String? trainNumber;
+  final DateTime? aimed;
+
+  /// The departure's destination, until its journey is found
+  final String? towards;
+  final bool follow;
+  final LineSummary? line;
+
+  @override
+  ConsumerState<VehicleScreen> createState() => _VehicleScreenState();
+}
+
+class _VehicleScreenState extends ConsumerState<VehicleScreen> {
+  /// As in the line's latest vehicles, found again from fetch to fetch ([sameVehicle])
+  Vehicle? _latest;
+
+  /// Framed once, when it is known where the vehicle is: the user then moves the map as they like
+  List<LatLng>? _fit;
+
+  /// The map keeps the vehicle in view, the page is its card
+  late bool _following = widget.follow;
+
+  /// The sheet is fitted to the follow card anew (just followed)
+  bool _newFollow = false;
+
+  final _paths = Expando<BranchPath>();
+
+  BranchPath _pathOf(LineBranch branch) => _paths[branch] ??= BranchPath(branch);
+
+  RunQuery get _query => (
+        lineId: widget.lineId,
+        vehicle: widget.vehicle,
+        stop: widget.vehicle == null ? widget.at : null,
+        trainNumber: widget.vehicle == null ? widget.trainNumber : null,
+        aimed: widget.vehicle == null ? widget.aimed : null,
+      );
+
+  void _setFollowing(bool following) {
+    setState(() {
+      _following = following;
+      _newFollow = following;
+    });
+    if (!following) {
+      PanelSheetScope.unfit(context);
+    }
+    // In the page's address: coming back to it follows again
+    GoRouter.of(context).replace(Routes.vehicle(
+      widget.lineId,
+      vehicle: widget.vehicle,
+      at: widget.at,
+      trainNumber: widget.trainNumber,
+      aimed: widget.aimed,
+      towards: widget.towards,
+      follow: following,
+    ), extra: widget.line);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = ref.watch(lineDetailProvider(widget.lineId)).value;
+    final line = detail?.line ?? widget.line;
+    final runAsync = ref.watch(vehicleRunProvider(_query));
+    final run = runAsync.value;
+    final vehiclesAsync = ref.watch(lineVehiclesProvider(widget.lineId));
+    final fetched = vehiclesAsync.value;
+    final now = (fetched?.vehicles.isNotEmpty ?? false)
+        ? ref.watch(vehicleClockProvider).value ?? DateTime.now()
+        : ref.watch(nowProvider).value ?? DateTime.now();
+    final mode = line?.mode ?? TransportMode.bus;
+    final color = parseHexColor(line?.color, Theme.of(context).colorScheme.primary);
+
+    // The vehicle among the line's: by its id, else the run's, else the one seen last
+    final vehicles = fetched?.vehicles ?? const <Vehicle>[];
+    final byId = widget.vehicle == null ? null : vehicles.where((vehicle) => vehicle.id == widget.vehicle).firstOrNull;
+    final known = byId ?? _latest ?? run?.vehicle;
+    final found = known == null ? null : sameVehicle(known, vehicles);
+    if (found != null) {
+      _latest = found;
+    }
+    final vehicle = found ?? known;
+    final branch = detail == null ? null : _branchOf(detail, vehicle, run);
+    final placed = vehicle == null || fetched == null || found == null
+        ? null
+        : vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
+    final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
+    // Its journey looked for, or (a line's vehicle) the line's vehicles
+    final waiting = vehicle == null && run == null && (runAsync.isLoading || (widget.vehicle != null && vehiclesAsync.isLoading));
+
+    final overlay = detail == null || line == null
+        ? MapOverlay.empty
+        : _overlay(context, detail, line, branch, ride, placed, now, settled: !waiting);
+    return PopScope(
+      // Back while following: following stops, the vehicle's page stays
+      canPop: !_following,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _following) {
+          _setFollowing(false);
+        }
+      },
+      child: MapOverlayScope(
+        overlay: overlay,
+        child: line == null
+            ? ListView(controller: PanelScrollScope.of(context), children: const [SizedBox(height: 200)])
+            : _following && placed != null
+                ? _followContent(context, line, placed, fetched?.fetchedAt, now)
+                : _content(context, line, run, vehicle, ride, color, now, waiting: waiting),
+      ),
+    );
+  }
+
+  /// The branch [vehicle] runs on, else (not placed) the one serving most of its run's stops
+  LineBranch? _branchOf(LineDetail detail, Vehicle? vehicle, VehicleRun? run) {
+    if (vehicle != null && vehicle.direction < detail.directions.length) {
+      final branches = detail.directions[vehicle.direction].branches;
+      if (vehicle.branch < branches.length) {
+        return branches[vehicle.branch];
+      }
+    }
+    final ids = {for (final call in run?.next ?? const <VehicleCall>[]) call.stopId};
+    if (ids.isEmpty) {
+      return null;
+    }
+    LineBranch? best;
+    var most = 0;
+    for (final direction in detail.directions) {
+      for (final branch in direction.branches) {
+        final served = branch.stops.where((stop) => ids.contains(stop.id)).length;
+        if (served > most) {
+          best = branch;
+          most = served;
+        }
+      }
+    }
+    return best;
+  }
+
+  /// Its branch, the part it ran faded; its stops, those served faded; the vehicle selected with its callout. Framed once
+  /// on the vehicle and its next stops (as far as the user's stop when it comes soon)
+  MapOverlay _overlay(
+    BuildContext context,
+    LineDetail detail,
+    LineSummary line,
+    LineBranch? branch,
+    RideData ride,
+    ({Vehicle vehicle, double progress})? placed,
+    DateTime now, {
+    required bool settled,
+  }) {
+    final color = parseHexColor(line.color, Colors.grey);
+    final where = <String, StopRef>{
+      for (final direction in detail.directions)
+        for (final branch in direction.branches)
+          for (final stop in branch.stops) stop.id: stop,
+    };
+    final path = branch == null ? null : _pathOf(branch);
+    final along = placed == null || path == null ? null : path.alongOf(placed.vehicle, placed.progress)?.along;
+    final place = placed == null || path == null ? null : path.place(placed.vehicle, placed.progress);
+    final others = [
+      for (final direction in detail.directions)
+        for (final other in direction.branches)
+          if (other != branch && (placed == null || direction == detail.directions[placed.vehicle.direction])) other,
+    ];
+    final (done, ahead) = along == null ? (const <LatLng>[], path?.line.points ?? const <LatLng>[]) : path!.line.split(along);
+    final atStop = placed != null && isAtStop(placed.vehicle, placed.progress);
+
+    if (_fit == null && settled && (place != null || placed == null)) {
+      final next = [
+        for (final stop in ride.stops.skip(ride.firstAhead))
+          if (where[stop.stopId] case final ref?) LatLng(ref.lat, ref.lon),
+      ];
+      // Its next stops, on to the user's when it is close
+      final origin = ride.stops.indexWhere((stop) => stop.stopId == widget.at && !stop.served) - ride.firstAhead;
+      final count = origin >= 0 && origin < 6 ? origin + 1 : 3;
+      final fit = [if (place != null) place.point, ...next.take(count)];
+      if (fit.isNotEmpty) {
+        _fit = fit;
+      }
+    }
+    final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+    final overlay = MapOverlay(
+      paths: [
+        if (others.isNotEmpty)
+          MapPath(
+            points: _pathOf(others.first).line.points,
+            parts: [for (final other in others.skip(1)) _pathOf(other).line.points],
+            color: color.withValues(alpha: 0.25),
+            width: 4,
+          ),
+        if (done.length >= 2) MapPath(points: done, color: color.withValues(alpha: 0.45), width: 6),
+        if (ahead.length >= 2) MapPath(points: ahead, color: color, width: 7),
+      ],
+      pins: [
+        // Its branch's stops, those it served faded like the part it ran (else, not placed on a branch, its ride's)
+        if (branch != null && path != null)
+          for (final (index, stop) in branch.stops.indexed)
+            _stopPin(context, stop, color, served: along != null && index < path.stopAlongs.length && path.stopAlongs[index] < along - 30)
+        else
+          for (final stop in ride.stops)
+            if (where[stop.stopId] case final ref?) _stopPin(context, ref, color, served: stop.served),
+        if (placed != null && place != null) ...[
+          MapPin(
+            point: place.point,
+            color: color,
+            rotation: place.heading,
+            label: vehicleLabel(placed.vehicle, now, line.mode),
+            childSize: Size.square(VehicleCapsule.boxSize(selected: true)),
+            image: VehicleCapsule.imageName(line, atStop: atStop, selected: true),
+            child: VehicleCapsule(line: line, atStop: atStop, selected: true),
+          ),
+          vehicleCalloutPin(placed.vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: fontFamily),
+        ],
+      ],
+      fit: _fit ?? const [],
+    );
+    return _following && place != null ? overlay.withFollow(MapFollow.overhead(place.point)) : overlay;
+  }
+
+  MapPin _stopPin(BuildContext context, StopRef stop, Color color, {required bool served}) => MapPin(
+        point: LatLng(stop.lat, stop.lon),
+        color: color,
+        size: stop.id == widget.at ? 12 : 8,
+        opacity: served ? 0.45 : 1,
+        label: stop.name,
+        onTap: () => context.push(Routes.stop(stop.id)),
+      );
+
+  Widget _content(
+    BuildContext context,
+    LineSummary line,
+    VehicleRun? run,
+    Vehicle? vehicle,
+    RideData ride,
+    Color color,
+    DateTime now, {
+    required bool waiting,
+  }) {
+    final theme = Theme.of(context);
+    final mode = line.mode;
+    final name = vehicle?.name ?? run?.name;
+    final subtitle = [line.label, ?name].join(' · ');
+    // Its delay as its next stop's clocks differ (the app's one rule)
+    final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;
+    final delay = switch ((vehicle?.delaySeconds, vehicle?.expectedAt, next?.time, next?.planned)) {
+      (final seconds?, final at?, _, _) => movedMinutes(at, at.subtract(Duration(seconds: seconds))),
+      (_, _, final time?, final planned?) => movedMinutes(time, planned),
+      _ => 0,
+    };
+    final details = [
+      if ((vehicle?.trainLength ?? run?.trainLength) == TrainLength.short) context.l10n.shortTrain,
+      if (vehicle?.leftAt case final leftAt?) context.l10n.vehicleLeftAt(formatClock(leftAt)),
+    ].join(' · ');
+    final notFound = vehicle == null && run == null && !waiting;
+
+    return ListView(
+      controller: PanelScrollScope.of(context),
+      padding: const EdgeInsets.fromLTRB(4, 0, 16, 24),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    LineBadge(line, size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.l10n.towards(vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
+                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          Row(
+                            children: [
+                              Flexible(child: Text(subtitle, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+                              if (delay != 0) ...[
+                                const SizedBox(width: 8),
+                                Flexible(child: _DelayLabel(delay)),
+                              ],
+                            ],
+                          ),
+                          if (details.isNotEmpty)
+                            Text(
+                              '${details[0].toUpperCase()}${details.substring(1)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 0, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (vehicle != null && !notFound)
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.my_location),
+                  label: Text(context.l10n.vehicleFollow),
+                  onPressed: () => _setFollowing(true),
+                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.route),
+                label: Text(context.l10n.vehicleSeeLine),
+                // The line opened with where the user is: the stop, the vehicle's direction
+                onPressed: () => context.push(Routes.line(
+                  line.id,
+                  at: widget.at,
+                  direction: vehicle?.direction,
+                  towards: vehicle == null ? widget.towards : null,
+                )),
+              ),
+            ],
+          ),
+        ),
+        if (vehicle?.stale ?? false)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
+            child: Text(context.l10n.vehicleStale, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+          ),
+        const SizedBox(height: 8),
+        if (waiting)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (notFound)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
+            child: Text(context.l10n.vehicleRunNotFound, style: theme.textTheme.bodyMedium),
+          )
+        else if (ride.stops.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
+            child: Text(context.l10n.nextStopsUnavailable, style: theme.textTheme.bodyMedium),
+          )
+        else ...[
+          VehicleRide(
+            ride: ride,
+            color: color,
+            mode: mode,
+            now: now,
+            origin: widget.at,
+            marker: vehicleOnRail(line, atStop: ride.standing),
+            markerLabel: vehicle == null ? null : rideMarkerLabel(vehicle, now, mode),
+            openAtPosition: true,
+            onStopTap: (stopId) => context.push(Routes.stop(stopId)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 0, 0),
+            child: Text(
+              context.l10n.vehicleTimesNotice,
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Followed: its card alone, the sheet lowered to it (the map above keeping the vehicle in view)
+  Widget _followContent(BuildContext context, LineSummary line, ({Vehicle vehicle, double progress}) placed, DateTime? fetchedAt, DateTime now) {
+    return ListView(
+      controller: PanelScrollScope.of(context),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        SizeReporter(
+          onSize: (size) {
+            if (!mounted || !_following) {
+              return;
+            }
+            PanelSheetScope.fitContent(context, size.height + 4 + 16 + MediaQuery.paddingOf(context).bottom, reset: _newFollow);
+            _newFollow = false;
+          },
+          child: VehicleFollowCard(
+            line: line,
+            vehicle: placed.vehicle,
+            atStop: isAtStop(placed.vehicle, placed.progress),
+            now: now,
+            fetchedAt: fetchedAt,
+            onStops: () => _setFollowing(false),
+            onStop: () => _setFollowing(false),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// `3 min de retard` or `2 min d'avance`, in words (a sign beside a time reads as a sum to make), from [shownOffset] off
+class _DelayLabel extends StatelessWidget {
+  const _DelayLabel(this.minutes);
+
+  /// Late above 0, early below ([movedMinutes])
+  final int minutes;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      minutes > 0 ? context.l10n.goMinutesLate(minutes) : context.l10n.goMinutesEarly(-minutes),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: RetimedClock.colorOf(context, minutes), fontWeight: FontWeight.w600, fontSize: 12),
+    );
+  }
+}
