@@ -10,6 +10,7 @@ import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/follow/follow_widgets.dart';
 import 'package:website_app/features/map_place/map_place_sheet.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
 import 'package:website_app/features/traffic/traffic_screen.dart';
@@ -74,7 +75,9 @@ void main() {
     await tapOn(tester, find.text(currentL10n.towards('Fontenay-sous-Bois')));
     expect(find.text(currentL10n.periodDaytime), findsOneWidget);
 
-    // Its line
+    // Its line, from its badge at the top of the page (a departure's badge opens its vehicle)
+    await tester.fling(find.descendant(of: find.byType(StopScreen), matching: find.byType(Scrollable)).first, const Offset(0, 1500), 3000);
+    await settle(tester);
     await tapOn(tester, badgeOf('C01371'));
     expect(find.text('Gare de Lyon'), findsWidgets);
     expect(find.textContaining('trafic interrompu'), findsWidgets);

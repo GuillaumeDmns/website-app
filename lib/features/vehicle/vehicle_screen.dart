@@ -383,7 +383,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         else if (notFound)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
-            child: Text(context.l10n.vehicleRunNotFound, style: theme.textTheme.bodyMedium),
+            child: Text(context.l10n.vehicleRunNotFoundOf(_modeWord(mode)), style: theme.textTheme.bodyMedium),
           )
         else if (ride.stops.isEmpty)
           Padding(
@@ -442,6 +442,14 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     );
   }
 }
+
+/// The kind of vehicle, for the texts that name it
+String _modeWord(TransportMode mode) => switch (mode) {
+      TransportMode.metro => 'metro',
+      TransportMode.tram => 'tram',
+      TransportMode.bus || TransportMode.noctilien => 'bus',
+      _ => 'train',
+    };
 
 /// `3 min de retard` or `2 min d'avance`, in words (a sign beside a time reads as a sum to make), from [shownOffset] off
 class _DelayLabel extends StatelessWidget {

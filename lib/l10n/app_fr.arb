@@ -1276,6 +1276,8 @@
   "rideYourStop": "Votre arrêt",
   "rideMoreStops": "{count, plural, =1{1 arrêt de plus jusqu'à {stop}} other{{count} arrêts de plus jusqu'à {stop}}}",
   "@rideMoreStops": {"placeholders": {"count": {"type": "int"}, "stop": {"type": "String"}}},
+  "vehicleRunNotFoundOf": "{mode, select, metro{Ce métro n'est} tram{Ce tram n'est} bus{Ce bus n'est} other{Ce train n'est}} pas encore suivi en temps réel.",
+  "@vehicleRunNotFoundOf": {"placeholders": {"mode": {"type": "String"}}},
   "rideOnTheWay": "En route · {stop} {when}",
   "@rideOnTheWay": {"placeholders": {"stop": {"type": "String"}, "when": {"type": "String"}}},
   "loading": "Chargement",
@@ -1434,6 +1436,5 @@
   "vehicleServedStops": "{count, plural, =1{1 arrêt desservi} other{{count} arrêts desservis}}",
   "@vehicleServedStops": {"placeholders": {"count": {"type": "int"}}},
   "vehicleActualTimes": "heures réelles",
-  "vehicleRunNotFound": "Ce train n'est pas encore suivi en temps réel.",
   "vehicleSeeLine": "Voir la ligne"
 }

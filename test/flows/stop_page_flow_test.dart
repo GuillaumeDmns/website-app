@@ -5,6 +5,7 @@ import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/service_hours/service_hours.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/samples.dart';
@@ -91,6 +92,21 @@ void main() {
     expect(rows[1].approach, currentL10n.departureVehicleAway(2));
     expect(find.textContaining(currentL10n.departureVehicleAway(2).replaceFirst('à', 'À')), findsOneWidget);
     expect(rows[2].approach, isNull);
+
+    // A bus's departure opens that bus too, like a train's (V3): found by its planned time here, this stop in bold on
+    // its ride
+    backend.get('/api/v2/lines/C02000/run', VehicleRun(id: 'bus', destination: 'Gare de Lyon', next: [
+      VehicleCall(stopId: 'IDFM:2', stopName: 'Hôtel de Ville', expectedAt: inMinutes(2)),
+      VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: inMinutes(6)),
+    ]).toJson());
+    await tapOn(tester, find.descendant(of: find.byType(LineDeparturesRow), matching: find.text('Gare de Lyon')));
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    final request = backend.requestsTo('/api/v2/lines/C02000/run').single;
+    expect(request.queryParameters['stop'], chatelet.id);
+    expect(request.queryParameters['aimed'], isNotNull);
+    expect(request.queryParameters.containsKey('trainNumber'), isFalse);
+    expect(find.text('Hôtel de Ville'), findsOneWidget);
+    expect(find.text(currentL10n.rideYourStop), findsOneWidget);
 
     await closeApp(tester);
   });

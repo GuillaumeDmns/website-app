@@ -54,13 +54,15 @@ void main() {
   String location(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerLocationProvider);
 
-  testWidgets("a departure of a stop opens its line from there, the way it goes", (tester) async {
+  testWidgets("a departure of a stop opens its vehicle, then its line from there, the way it goes", (tester) async {
     await pumpApp(tester, standardBackend());
     await tapOn(tester, find.text('Châtelet'));
     expect(find.byType(StopScreen), findsOneWidget);
 
-    // The metro 1 towards Nation
+    // The metro 1 towards Nation: its vehicle first (V3), the line from there
     await tapOn(tester, find.descendant(of: find.byType(LineDeparturesRow), matching: find.text('Nation')).first);
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.vehicleSeeLine));
     expect(find.byType(LineScreen), findsOneWidget);
     expect(Uri.parse(location(tester)).queryParameters, {'at': chatelet.id, 'to': 'Nation'});
     // Opened on that direction, not both ways

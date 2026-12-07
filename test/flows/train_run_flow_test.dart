@@ -149,7 +149,7 @@ void main() {
 
     await openTheTrain(tester);
 
-    expect(inSheet(find.text(currentL10n.vehicleRunNotFound)), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.vehicleRunNotFoundOf('train'))), findsOneWidget);
     expect(inSheet(find.text(currentL10n.towards('Fontenay-sous-Bois'))), findsOneWidget);
     await closeApp(tester);
   });

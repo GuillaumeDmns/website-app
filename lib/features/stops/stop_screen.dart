@@ -356,8 +356,12 @@ class _DepartureList extends ConsumerWidget {
             final first? => vehicleApproach(first, stop.id, vehicles[row.line.id] ?? const [], now, mode: row.line.mode),
             null => null,
           },
-          // The line from this stop, towards this row's destination
-          onTap: () => context.push(Routes.line(row.line.id, at: stop.id, towards: row.destination)),
+          // Its vehicle, whatever the mode: where it is, its next stops; its line from there
+          onTap: switch (row.departures.firstOrNull) {
+            final first? => () =>
+                openDepartureVehicle(context, line: row.line, stopId: stop.id, departure: first, destination: row.destination),
+            null => () => context.push(Routes.line(row.line.id, at: stop.id, towards: row.destination)),
+          },
           onLongPress: follow(row, row.destination, row.departures.firstOrNull),
         );
 
