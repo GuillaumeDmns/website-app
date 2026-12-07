@@ -17,6 +17,7 @@ import 'package:website_app/features/traffic/traffic_screen.dart';
 
 import '../support/fake_live_journey.dart';
 import '../support/memory_store.dart';
+import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
 
@@ -146,6 +147,35 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the empty search offers the starred stops and lines; a stop found says its mode and how far it is',
+      (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/me/favorites', [
+      Favorite(id: 2, kind: FavoriteKind.stop, label: 'Gare de Lyon', stopAreaId: gareDeLyon.id, stop: gareDeLyon).toJson(),
+      const Favorite(id: 3, kind: FavoriteKind.line, line: bus38).toJson(),
+    ]);
+    await pumpApp(tester, backend, refreshToken: 'refresh');
+
+    await tapOn(tester, find.text(currentL10n.homeSearchHint));
+    expect(find.widgetWithText(ListTile, 'Gare de Lyon'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, bus38.label), findsOneWidget);
+
+    // Châtelet, its trains first: the train's pictogram, its lines then how far it is
+    await tester.enterText(find.byType(TextField), 'chatelet');
+    await settle(tester);
+    final chatelet = find.widgetWithText(ListTile, 'Châtelet (Paris)');
+    expect(find.descendant(of: chatelet, matching: find.byIcon(Icons.train)), findsOneWidget);
+    expect(find.descendant(of: chatelet, matching: find.textContaining(RegExp(r'^\d+ m$'))), findsOneWidget);
+
+    // A starred stop opens its page
+    await tester.enterText(find.byType(TextField), '');
+    await settle(tester);
+    await tapOn(tester, find.widgetWithText(ListTile, 'Gare de Lyon'));
+    expect(backend.requestsTo('/api/v2/stops/IDFM:70002'), isNotEmpty);
+
+    await closeApp(tester);
+  });
+
   testWidgets("a place's page: leaving from there asks the arrival at once; saved, it says so", (tester) async {
     final backend = standardBackend();
     backend.get('/api/v2/places/reverse',
@@ -159,6 +189,13 @@ void main() {
 
     await tapOn(tester, find.text(currentL10n.savePlaceShort));
     expect(find.text(currentL10n.placeAlreadySaved), findsOneWidget);
+
+    // The departures around: the map framed on the point and the stops listed, not on the point alone
+    await tapOn(tester, find.text(currentL10n.departuresAround));
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final around = container.read(mapOverlaysProvider)[container.read(routerLocationProvider)]!;
+    expect(around.fit, hasLength(2));
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
 
     // The search of the arrival, over the journey from here
     await tapOn(tester, find.text(currentL10n.leaveFromHere));

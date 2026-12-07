@@ -1,3 +1,5 @@
+import 'package:material_ui/material_ui.dart';
+
 import '../../l10n/l10n.dart';
 import '../api/models.dart';
 
@@ -28,6 +30,21 @@ enum ModeKind {
     bus => currentL10n.mapKindBusInSentence,
     train || bikes => label,
   };
+
+  /// Its pictogram: a stop by its heaviest kind ([ModeKind.heaviest]) in the search, as on the map
+  IconData get icon => switch (this) {
+    metro => Icons.subway,
+    train => Icons.train,
+    tram => Icons.tram,
+    bus => Icons.directions_bus,
+    bikes => Icons.pedal_bike,
+  };
+
+  /// The heaviest kind of [lines] (trains, then the metro, the tram, the bus): what a stop is first; null without lines
+  static ModeKind? heaviest(Iterable<LineSummary> lines) {
+    final kinds = {for (final line in lines) of(line.mode)};
+    return const [train, metro, tram, bus].where(kinds.contains).firstOrNull;
+  }
 
   /// The modes of its lines (none for Vélib)
   Set<TransportMode> get modes => switch (this) {

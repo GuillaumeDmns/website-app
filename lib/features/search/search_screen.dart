@@ -11,6 +11,7 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/utils/geo.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
@@ -149,6 +150,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   allowCurrentLocation: widget.allowCurrentLocation,
                   onCurrentLocation: () => context.pop(const JourneyPlace.currentLocation()),
                   onFavorite: (favorite) => _openJourneyPlace(favoritePlace(favorite)),
+                  onStop: (favorite) => _openJourneyPlace(
+                    JourneyPlace.stopArea(
+                      name: favorite.stop?.name ?? favorite.label ?? '',
+                      id: favorite.stopAreaId!,
+                      lat: favorite.stop?.lat,
+                      lon: favorite.stop?.lon,
+                    ),
+                    stopAreaId: favorite.stopAreaId,
+                  ),
                   onPlace: _openPlace,
                   onLine: _openLine,
                 ),
@@ -165,9 +175,13 @@ class _Suggestions extends ConsumerWidget {
     required this.allowCurrentLocation,
     required this.onCurrentLocation,
     required this.onFavorite,
+    required this.onStop,
     required this.onPlace,
     required this.onLine,
   });
+
+  /// A starred stop: its page, or the journey's start or end when picking
+  final ValueChanged<Favorite> onStop;
 
   final bool isPicking;
   final bool allowCurrentLocation;
@@ -183,6 +197,13 @@ class _Suggestions extends ConsumerWidget {
         .where((favorite) => favorite.kind == FavoriteKind.home || favorite.kind == FavoriteKind.work || favorite.kind == FavoriteKind.place)
         .toList()
       ..sort((a, b) => a.kind.index.compareTo(b.kind.index));
+    final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
+    // The stops and lines starred: the next thing searched, often
+    final stops = [for (final favorite in favorites) if (favorite.kind == FavoriteKind.stop && favorite.stopAreaId != null) favorite];
+    final lines = [
+      if (!isPicking)
+        for (final favorite in favorites) ?(favorite.kind == FavoriteKind.line ? favorite.line : null),
+    ];
     final recents = (ref.watch(recentSearchesProvider).value ?? const <RecentSearch>[])
         .where((recent) => !isPicking || recent.place != null)
         .toList();
@@ -220,6 +241,31 @@ class _Suggestions extends ConsumerWidget {
             subtitle: favorite.kind == FavoriteKind.place ? null : Text(favorite.label ?? ''),
             onTap: () => onFavorite(favorite),
           ),
+        for (final favorite in stops)
+          ListTile(
+            leading: IconBubble(ModeKind.heaviest(favorite.stop?.lines ?? const [])?.icon ?? Icons.directions_transit,
+                color: theme.colorScheme.primary),
+            title: Text(favorite.stop?.name ?? favorite.label ?? ''),
+            subtitle: favorite.stop?.lines.isNotEmpty ?? false
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [for (final line in favorite.stop!.lines.take(12)) LineBadge(line, size: 18)],
+                    ),
+                  )
+                : null,
+            trailing: Icon(Icons.star_rounded, size: 18, color: context.colors.warning),
+            onTap: () => onStop(favorite),
+          ),
+        for (final line in lines)
+          ListTile(
+            leading: SizedBox(width: 40, child: Center(child: LineBadge(line, size: 28))),
+            title: Text(line.label),
+            trailing: Icon(Icons.star_rounded, size: 18, color: context.colors.warning),
+            onTap: () => onLine(line),
+          ),
         if (recents.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
@@ -250,7 +296,7 @@ class _Suggestions extends ConsumerWidget {
                 onTap: () => onLine(line),
               ),
         ],
-        if (!isPicking && places.isEmpty && recents.isEmpty) const _Hint(),
+        if (!isPicking && places.isEmpty && stops.isEmpty && lines.isEmpty && recents.isEmpty) const _Hint(),
       ],
     );
   }
@@ -272,7 +318,23 @@ class _Hint extends StatelessWidget {
   }
 }
 
-class _Results extends StatelessWidget {
+/// The closest places of a kind ("pharmacie": a run of places of one category first), in the order of the distances
+/// shown by each, from [user]: the backend sorts them from the position the app sends it, to 3 decimals (about 100 m),
+/// and 480 m then read before 470 m. Everything else as the backend ranks it.
+List<PlaceResult> closestFirst(List<PlaceResult> places, LatLng? user) {
+  final category = places.firstOrNull?.category;
+  if (user == null || category == null) {
+    return places;
+  }
+  final run = places.takeWhile((place) => place.type == PlaceType.poi && place.category == category).length;
+  double meters(PlaceResult place) => metersBetween(user, LatLng(place.lat, place.lon));
+  return [
+    ...places.take(run).toList()..sort((a, b) => meters(a).compareTo(meters(b))),
+    ...places.skip(run),
+  ];
+}
+
+class _Results extends ConsumerWidget {
   const _Results({required this.result, required this.isPicking, required this.onPlace, required this.onLine});
 
   final SearchResult result;
@@ -281,7 +343,8 @@ class _Results extends StatelessWidget {
   final ValueChanged<LineSummary> onLine;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final places = closestFirst(result.places, ref.watch(userLocationProvider).value);
     return ListView(
       controller: PanelScrollScope.of(context),
       // The last results stay reachable above the keyboard
@@ -303,7 +366,7 @@ class _Results extends StatelessWidget {
               ],
             ),
           ),
-        for (final place in result.places) _PlaceTile(place: place, isPicking: isPicking, onTap: () => onPlace(place)),
+        for (final place in places) _PlaceTile(place: place, isPicking: isPicking, onTap: () => onPlace(place)),
       ],
     );
   }
@@ -362,17 +425,16 @@ class _PlaceTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final typeIcon = switch (place.type) {
-      PlaceType.stopArea => Icons.directions_transit,
+      // By its heaviest mode, as on the map: a bus stop isn't a station
+      PlaceType.stopArea => ModeKind.heaviest(place.lines)?.icon ?? Icons.directions_transit,
       PlaceType.address => Icons.place_outlined,
       PlaceType.poi => placeCategoryIcon(place.category) ?? Icons.star_outline,
     };
-    // From where the user is, not the map's center (about 10 m: a new fix seldom changes it); a stop shows its lines instead
-    final meters = place.type == PlaceType.stopArea
-        ? null
-        : ref.watch(userLocationProvider.select((location) => switch (location.value) {
-              final user? => (metersBetween(user, LatLng(place.lat, place.lon)) / 10).round() * 10,
-              null => null,
-            }));
+    // From where the user is, not the map's center (about 10 m: a new fix seldom changes it); a stop's after its lines
+    final meters = ref.watch(userLocationProvider.select((location) => switch (location.value) {
+          final user? => (metersBetween(user, LatLng(place.lat, place.lon)) / 10).round() * 10,
+          null => null,
+        }));
     final details = [?place.address, if (meters != null) formatDistance(meters)].join(' · ');
 
     return ListTile(
@@ -384,7 +446,12 @@ class _PlaceTile extends ConsumerWidget {
               child: Wrap(
                 spacing: 4,
                 runSpacing: 4,
-                children: [for (final line in place.lines.take(12)) LineBadge(line, size: 18)],
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final line in place.lines.take(12)) LineBadge(line, size: 18),
+                  if (meters != null)
+                    Padding(padding: const EdgeInsets.only(left: 4), child: Text(formatDistance(meters))),
+                ],
               ),
             )
           : details.isEmpty
