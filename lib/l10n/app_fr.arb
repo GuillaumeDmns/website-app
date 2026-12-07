@@ -1278,6 +1278,10 @@
   "@rideMoreStops": {"placeholders": {"count": {"type": "int"}, "stop": {"type": "String"}}},
   "vehicleRunNotFoundOf": "{mode, select, metro{Ce métro n'est} tram{Ce tram n'est} bus{Ce bus n'est} other{Ce train n'est}} pas encore suivi en temps réel.",
   "@vehicleRunNotFoundOf": {"placeholders": {"mode": {"type": "String"}}},
+  "vehicleFollowStop": "Arrêter le suivi",
+  "vehicleNotify": "Me notifier",
+  "vehicleNotifyStop": "Ne plus me notifier",
+  "vehicleLine": "Ligne",
   "rideOnTheWay": "En route · {stop} {when}",
   "@rideOnTheWay": {"placeholders": {"stop": {"type": "String"}, "when": {"type": "String"}}},
   "loading": "Chargement",
@@ -1430,11 +1434,5 @@
   "lineAllDestinations": "Toutes",
   "lineDirectionMore": "Vers {destination} +{count}",
   "@lineDirectionMore": {"placeholders": {"destination": {"type": "String"}, "count": {"type": "int"}}},
-  "lineOtherWayOnly": "Autre sens",
-  "vehicleServedStations": "{count, plural, =1{1 gare desservie} other{{count} gares desservies}}",
-  "@vehicleServedStations": {"placeholders": {"count": {"type": "int"}}},
-  "vehicleServedStops": "{count, plural, =1{1 arrêt desservi} other{{count} arrêts desservis}}",
-  "@vehicleServedStops": {"placeholders": {"count": {"type": "int"}}},
-  "vehicleActualTimes": "heures réelles",
-  "vehicleSeeLine": "Voir la ligne"
+  "lineOtherWayOnly": "Autre sens"
 }

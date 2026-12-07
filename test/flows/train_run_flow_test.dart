@@ -73,7 +73,7 @@ void main() {
     expect(tester.widget<Text>(inSheet(find.text('La Défense'))).style?.color, isNot(tester.widget<Text>(inSheet(find.text('Nation'))).style?.color));
 
     // Its line, which the row no longer opens
-    await tapOn(tester, find.text(currentL10n.vehicleSeeLine));
+    await tapOn(tester, find.text(currentL10n.vehicleLine));
     expect(find.byType(LineScreen), findsOneWidget);
     await closeApp(tester);
   });

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,10 +13,12 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/punctuality.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/widgets/async_view.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/size_reporter.dart';
 import '../../l10n/l10n.dart';
+import '../follow/departure_follow.dart';
 import '../lines/line_screen.dart';
 import '../lines/line_vehicles.dart';
 import '../lines/vehicle_sheet.dart';
@@ -70,6 +73,9 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
   /// The sheet is fitted to the follow card anew (just followed)
   bool _newFollow = false;
 
+  /// Following, every stop shown rather than the follow card ("Tous ses arrêts"): the map still keeps it in view
+  bool _allStops = false;
+
   final _paths = Expando<BranchPath>();
 
   BranchPath _pathOf(LineBranch branch) => _paths[branch] ??= BranchPath(branch);
@@ -83,11 +89,13 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       );
 
   void _setFollowing(bool following) {
+    final wasCard = _following && !_allStops;
     setState(() {
       _following = following;
       _newFollow = following;
+      _allStops = false;
     });
-    if (!following) {
+    if (!following && wasCard) {
       PanelSheetScope.unfit(context);
     }
     // In the page's address: coming back to it follows again
@@ -104,7 +112,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final detail = ref.watch(lineDetailProvider(widget.lineId)).value;
+    final detailAsync = ref.watch(lineDetailProvider(widget.lineId));
+    final detail = detailAsync.value;
     final line = detail?.line ?? widget.line;
     final runAsync = ref.watch(vehicleRunProvider(_query));
     final run = runAsync.value;
@@ -147,10 +156,16 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       child: MapOverlayScope(
         overlay: overlay,
         child: line == null
-            ? ListView(controller: PanelScrollScope.of(context), children: const [SizedBox(height: 200)])
-            : _following && placed != null
+            // Opened from a link: the line's detail first
+            ? AsyncView(
+                value: detailAsync,
+                page: true,
+                onRetry: () => ref.invalidate(lineDetailProvider(widget.lineId)),
+                data: (_) => const SizedBox.shrink(),
+              )
+            : _following && !_allStops && placed != null
                 ? _followContent(context, line, placed, fetched?.fetchedAt, now)
-                : _content(context, line, run, vehicle, ride, color, now, waiting: waiting),
+                : _content(context, line, run, vehicle, ride, color, now, waiting: waiting, placed: placed != null),
       ),
     );
   }
@@ -262,6 +277,31 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     return _following && place != null ? overlay.withFollow(MapFollow.overhead(place.point)) : overlay;
   }
 
+  /// Its departure from the stop the user comes from, to be told of it in a notification ("Me notifier", the departure
+  /// followed without a journey: [DepartureFollowController]); null without such a stop ahead of it
+  FollowedDeparture? _notifiable(LineSummary line, VehicleRun? run, Vehicle? vehicle, RideData ride) {
+    final at = widget.at;
+    final stop = at == null ? null : ride.stops.skip(ride.firstAhead).where((stop) => stop.stopId == at).firstOrNull;
+    final time = stop?.time;
+    if (stop == null || time == null) {
+      return null;
+    }
+    return FollowedDeparture(
+      stopAreaId: at!,
+      stopName: stop.name,
+      line: line,
+      // As the stop's departures name it: found again among them at each of their refreshes
+      destination: widget.towards ?? vehicle?.destination ?? run?.destination ?? '',
+      departure: Departure(
+        time: time,
+        aimedTime: stop.planned ?? time,
+        realtime: !stop.estimated,
+        platform: stop.platform,
+        trainNumber: run?.trainNumber ?? widget.trainNumber,
+      ),
+    );
+  }
+
   MapPin _stopPin(BuildContext context, StopRef stop, Color color, {required bool served}) => MapPin(
         point: LatLng(stop.lat, stop.lon),
         color: color,
@@ -280,6 +320,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     Color color,
     DateTime now, {
     required bool waiting,
+    required bool placed,
   }) {
     final theme = Theme.of(context);
     final mode = line.mode;
@@ -348,28 +389,19 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 0, 4),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (vehicle != null && !notFound)
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.my_location),
-                  label: Text(context.l10n.vehicleFollow),
-                  onPressed: () => _setFollowing(true),
-                ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.route),
-                label: Text(context.l10n.vehicleSeeLine),
-                // The line opened with where the user is: the stop, the vehicle's direction
-                onPressed: () => context.push(Routes.line(
-                  line.id,
-                  at: widget.at,
-                  direction: vehicle?.direction,
-                  towards: vehicle == null ? widget.towards : null,
-                )),
-              ),
-            ],
+          child: _Actions(
+            following: _following,
+            // Followed only once it is on the map
+            onFollow: placed ? () => _setFollowing(true) : null,
+            onStopFollowing: () => _setFollowing(false),
+            notify: notFound ? null : _notifiable(line, run, vehicle, ride),
+            // The line opened with where the user is: the stop, the vehicle's direction
+            onLine: () => context.push(Routes.line(
+              line.id,
+              at: widget.at,
+              direction: vehicle?.direction,
+              towards: vehicle == null ? widget.towards : null,
+            )),
           ),
         ),
         if (vehicle?.stale ?? false)
@@ -434,10 +466,68 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
             atStop: isAtStop(placed.vehicle, placed.progress),
             now: now,
             fetchedAt: fetchedAt,
-            onStops: () => _setFollowing(false),
+            onStops: () {
+              setState(() => _allStops = true);
+              PanelSheetScope.unfit(context);
+            },
             onStop: () => _setFollowing(false),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// What can be done with a vehicle, the same wherever it was opened from: follow it on the map (stop following it once
+/// it is), be notified of its departure from the user's stop, its line
+class _Actions extends ConsumerWidget {
+  const _Actions({
+    required this.following,
+    required this.onFollow,
+    required this.onStopFollowing,
+    required this.notify,
+    required this.onLine,
+  });
+
+  final bool following;
+  final VoidCallback? onFollow;
+  final VoidCallback onStopFollowing;
+
+  /// Its departure from the user's stop, null without one
+  final FollowedDeparture? notify;
+  final VoidCallback onLine;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final notify = this.notify;
+    final followed = ref.watch(departureFollowProvider);
+    final notified = notify != null && followed != null && sameFollowedDeparture(followed, notify);
+    final canNotify = notify != null && ref.watch(departureFollowAvailableProvider) && !notify.departure.cancelled;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (following)
+          FilledButton.tonalIcon(icon: const Icon(Icons.location_disabled), label: Text(l10n.vehicleFollowStop), onPressed: onStopFollowing)
+        else if (onFollow != null)
+          FilledButton.tonalIcon(icon: const Icon(Icons.my_location), label: Text(l10n.vehicleFollow), onPressed: onFollow),
+        if (notified)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.notifications_off_outlined),
+            label: Text(l10n.vehicleNotifyStop),
+            onPressed: ref.read(departureFollowProvider.notifier).stop,
+          )
+        else if (canNotify)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.notifications_none),
+            label: Text(l10n.vehicleNotify),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              ref.read(departureFollowProvider.notifier).follow(notify);
+            },
+          ),
+        OutlinedButton.icon(icon: const Icon(Icons.route), label: Text(l10n.vehicleLine), onPressed: onLine),
       ],
     );
   }

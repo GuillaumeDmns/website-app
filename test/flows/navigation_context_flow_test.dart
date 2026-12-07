@@ -62,7 +62,7 @@ void main() {
     // The metro 1 towards Nation: its vehicle first (V3), the line from there
     await tapOn(tester, find.descendant(of: find.byType(LineDeparturesRow), matching: find.text('Nation')).first);
     expect(find.byType(VehicleScreen), findsOneWidget);
-    await tapOn(tester, find.text(currentL10n.vehicleSeeLine));
+    await tapOn(tester, find.text(currentL10n.vehicleLine));
     expect(find.byType(LineScreen), findsOneWidget);
     expect(Uri.parse(location(tester)).queryParameters, {'at': chatelet.id, 'to': 'Nation'});
     // Opened on that direction, not both ways

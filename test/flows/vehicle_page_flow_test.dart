@@ -1,0 +1,131 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/app/router.dart';
+import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/follow/follow_widgets.dart';
+import 'package:website_app/features/lines/line_screen.dart';
+import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
+import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/vehicle/vehicle_ride.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
+import 'package:website_app/l10n/l10n.dart';
+
+import '../support/fake_backend.dart';
+import '../support/fake_live_journey.dart';
+import '../support/samples.dart';
+import '../support/standard_backend.dart';
+import '../support/test_app.dart';
+
+/// A vehicle's page: the same actions wherever it was opened from (V4)
+void main() {
+  /// The RER A's UPAC of Châtelet's board, between Auber and Châtelet, and its journey
+  void withTheTrain(FakeBackend backend) {
+    final now = DateTime.now().toUtc();
+    DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+    final calls = [
+      VehicleCall(stopId: chatelet.id, stopName: 'Châtelet', expectedAt: at(5), platform: 'A'),
+      VehicleCall(stopId: gareDeLyon.id, stopName: 'Gare de Lyon', expectedAt: at(8)),
+      VehicleCall(stopId: nation.id, stopName: 'Nation', expectedAt: at(11)),
+    ];
+    final train = Vehicle(
+      id: 'SNCF:154101',
+      name: 'UPAC',
+      destination: 'Fontenay-sous-Bois',
+      direction: 0,
+      branch: 0,
+      fromStopId: 'IDFM:70011',
+      toStopId: chatelet.id,
+      toStopName: 'Châtelet',
+      progress: 0.2,
+      expectedAt: at(5),
+      calls: calls,
+    );
+    const auber = StopRef(id: 'IDFM:70011', name: 'Auber', lat: 48.8722, lon: 2.3297);
+    StopRef ref(StopAreaSummary stop) => StopRef(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon);
+    backend.get('/api/v2/lines/C01742', LineDetail(line: rerA, directions: [
+      LineDirection(directionId: 0, branches: [
+        LineBranch(headsign: 'Fontenay-sous-Bois', tripCount: 100, stops: [auber, ref(chatelet), ref(gareDeLyon), ref(nation)]),
+      ]),
+    ]).toJson());
+    backend.get('/api/v2/lines/C01742/disruptions', []);
+    backend.get('/api/v2/lines/C01742/vehicles', [train.toJson()]);
+    backend.get('/api/v2/lines/C01742/run', VehicleRun(
+      id: 'SNCF:154101',
+      name: 'UPAC',
+      trainNumber: '154101',
+      destination: 'Fontenay-sous-Bois',
+      vehicle: train,
+      past: [PastCall(stopId: 'IDFM:70011', stopName: 'Auber', departure: at(-1), measured: true)],
+      next: calls,
+    ).toJson());
+  }
+
+  MapOverlay overlay(WidgetTester tester) {
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    return container.read(mapOverlaysProvider)[container.read(routerLocationProvider)]!;
+  }
+
+  testWidgets('from a departure: follow it on the map, be notified of it, its line', (tester) async {
+    final live = FakeLiveJourney();
+    final backend = standardBackend();
+    withTheTrain(backend);
+    await pumpApp(tester, backend, overrides: [liveJourneyProvider.overrideWithValue(live)]);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.byType(TrainDepartureRow));
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    expect(find.byType(VehicleRide), findsOneWidget);
+
+    // Every action at once
+    expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
+    expect(find.text(currentL10n.vehicleNotify), findsOneWidget);
+    expect(find.text(currentL10n.vehicleLine), findsOneWidget);
+
+    // Notified of its departure from Châtelet, without the long press: then "Ne plus me notifier"
+    await tapOn(tester, find.text(currentL10n.vehicleNotify));
+    expect(live.departures.single.title, 'RER A · Fontenay-sous-Bois');
+    expect(find.byType(FollowBar), findsOneWidget);
+    expect(find.text(currentL10n.vehicleNotify), findsNothing);
+    await tapOn(tester, find.text(currentL10n.vehicleNotifyStop));
+    expect(live.stops, greaterThan(0));
+    expect(find.text(currentL10n.vehicleNotify), findsOneWidget);
+
+    // Followed on the map: its card; every stop again while still followed, "Arrêter le suivi" instead of "Suivre"
+    await tapOn(tester, find.text(currentL10n.vehicleFollow));
+    expect(find.byType(VehicleFollowCard), findsOneWidget);
+    expect(overlay(tester).follow, isNotNull);
+    await tapOn(tester, find.text(currentL10n.vehicleAllStops));
+    expect(find.byType(VehicleRide), findsOneWidget);
+    expect(find.text(currentL10n.vehicleFollow), findsNothing);
+    expect(overlay(tester).follow, isNotNull);
+    await tapOn(tester, find.text(currentL10n.vehicleFollowStop));
+    expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
+    expect(overlay(tester).follow, isNull);
+
+    // Its line, in its direction, from this stop
+    await tapOn(tester, find.text(currentL10n.vehicleLine));
+    expect(find.byType(LineScreen), findsOneWidget);
+    final location = Uri.parse(ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerLocationProvider));
+    expect(location.queryParameters, {'at': chatelet.id, 'dir': '0'});
+
+    await closeApp(tester);
+  });
+
+  testWidgets("from a line opened without a stop: follow and line, nothing to be notified of", (tester) async {
+    final backend = standardBackend();
+    withTheTrain(backend);
+    await pumpApp(tester, backend);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    container.read(routerProvider).push(Routes.vehicle(rerA.id, vehicle: 'SNCF:154101'));
+    await settle(tester);
+
+    expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
+    expect(find.text(currentL10n.vehicleLine), findsOneWidget);
+    expect(find.text(currentL10n.vehicleNotify), findsNothing);
+
+    await closeApp(tester);
+  });
+}

@@ -70,6 +70,18 @@ Departure? findFollowed(List<Departure> candidates, Departure followed) {
   return closest;
 }
 
+/// Whether [a] and [b] are the same departure: from the same stop, of the same line, the same train or about the same
+/// time (within 3 min, as [findFollowed])
+bool sameFollowedDeparture(FollowedDeparture a, FollowedDeparture b) {
+  if (a.stopAreaId != b.stopAreaId || a.line.id != b.line.id) {
+    return false;
+  }
+  if ((a.departure.trainNumber, b.departure.trainNumber) case (final x?, final y?)) {
+    return x == y;
+  }
+  return a.departure.time.difference(b.departure.time).abs() <= const Duration(minutes: 3);
+}
+
 /// What the system shows of [followed]: its line and destination, then where it leaves from, its platform and what the
 /// real time says of it (late, cancelled, only scheduled); the time left is counted by the system from its departure
 LiveDeparture departureLive(FollowedDeparture followed) {
