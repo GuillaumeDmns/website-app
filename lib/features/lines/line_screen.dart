@@ -96,13 +96,13 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     }
   }
 
-  /// The vehicle of the address opened once (a link to the line with its vehicle, of an earlier version): its page
-  /// over the line's, the line's address without it
+  /// A vehicle followed in the address (a link of an earlier version, when the line followed it): its page over the
+  /// line's, following it, the line's address without it
   bool _reopened = false;
 
   void _reopen() {
     final id = widget.vehicle;
-    if (id == null || _reopened) {
+    if (id == null || !widget.follow || _reopened) {
       return;
     }
     _reopened = true;
@@ -112,7 +112,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       }
       final router = GoRouter.of(context);
       router.replace(Routes.line(widget.lineId, at: widget.at, direction: widget.direction, towards: widget.towards));
-      router.push(Routes.vehicle(widget.lineId, vehicle: id, at: widget.at, follow: widget.follow));
+      router.push(Routes.vehicle(widget.lineId, vehicle: id, at: widget.at, follow: true));
     });
   }
 
@@ -266,8 +266,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
               faded: !_matches(detail, vehicle),
             ),
     ]
-      // The ones the filter leaves out under the others
-      ..sort((a, b) => (a.faded ? 0 : 1).compareTo(b.faded ? 0 : 1));
+      // The ones the filter leaves out under the others, the selected one on top
+      ..sort((a, b) => _layer(a.vehicle, a.faded).compareTo(_layer(b.vehicle, b.faded)));
     // Both ways, the stops of every direction (those only the other one serves too)
     final stops = <String, StopRef>{
       for (final branch in _direction == null ? [for (final direction in detail.directions) ...direction.branches] : shown)
@@ -315,22 +315,28 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             onTap: () => context.push(Routes.stop(stop.id)),
           ),
         for (final (:vehicle, :place, :atStop, :faded) in placed) ...[
-          // The whole capsule turned the way it goes, with the map
+          // The whole capsule turned the way it goes, with the map; the vehicle the line was opened from selected, its
+          // next stop over it
           MapPin(
             point: place.point,
             color: color,
             rotation: place.heading,
             label: vehicleLabel(vehicle, now, line.mode),
             onTap: () => _open(line, vehicle),
-            childSize: Size.square(VehicleCapsule.boxSize()),
-            image: VehicleCapsule.imageName(line, atStop: atStop, selected: false, faded: faded),
-            child: VehicleCapsule(line: line, atStop: atStop, faded: faded),
+            childSize: Size.square(VehicleCapsule.boxSize(selected: vehicle.id == widget.vehicle)),
+            image: VehicleCapsule.imageName(line, atStop: atStop, selected: vehicle.id == widget.vehicle, faded: faded),
+            child: VehicleCapsule(line: line, atStop: atStop, selected: vehicle.id == widget.vehicle, faded: faded),
           ),
+          if (vehicle.id == widget.vehicle)
+            vehicleCalloutPin(vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
         ],
       ],
       fit: [for (final branch in shown) ...points(branch)],
     );
   }
+
+  /// Drawing order on the map: left out by the filter, then the others, then the selected one
+  int _layer(Vehicle vehicle, bool faded) => vehicle.id == widget.vehicle ? 2 : faded ? 0 : 1;
 
   Widget _content(BuildContext context, LineDetail detail) {
     final closed = ref.watch(lineClosedStopsProvider(detail.line.id)).value ?? const <String>{};
@@ -477,6 +483,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   ),
                   onOpen: (vehicles) => _openMark(line, vehicles, now),
                   scale: MediaQuery.textScalerOf(context).scale,
+                  origin: widget.at,
+                  selected: widget.vehicle,
                 );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -515,6 +523,8 @@ class _GraphRows {
     required List<GraphPlacement> placements,
     required this.onOpen,
     required this.scale,
+    this.origin,
+    this.selected,
   }) {
     for (final placement in placements) {
       if (placement.row case final row?) {
@@ -534,6 +544,12 @@ class _GraphRows {
 
   /// The text size's scale of a row height
   final double Function(double) scale;
+
+  /// The stop the user comes from, put forward
+  final String? origin;
+
+  /// The vehicle the line was opened from, put forward
+  final String? selected;
 
   final _standing = <int, List<GraphPlacement>>{};
   final _running = <GraphEdge, List<GraphPlacement>>{};
@@ -568,6 +584,7 @@ class _GraphRows {
         terminus: row.terminus,
         closed: closed.contains(row.stop.id),
         otherWayOnly: row.otherWayOnly,
+        origin: row.stop.id == origin ? (line.mode.isRail ? currentL10n.rideYourStation : currentL10n.rideYourStop) : null,
       ));
     }
     // Wider than the capsule, for the finger; as long as it, so that two back to back stay apart
@@ -598,6 +615,7 @@ class _GraphRows {
             atStop: atStop,
             label: _label(placements),
             onOpen: onOpen,
+            selected: placements.any((placement) => placement.vehicle.id == selected),
           ),
         ));
 

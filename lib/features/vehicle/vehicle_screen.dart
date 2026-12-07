@@ -420,12 +420,13 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
             onFollow: placed ? () => _setFollowing(true) : null,
             onStopFollowing: () => _setFollowing(false),
             notify: notFound ? null : _notifiable(line, run, vehicle, ride),
-            // The line opened with where the user is: the stop, the vehicle's direction
+            // The line opened with where the user is: the stop, the vehicle's direction, the vehicle put forward
             onLine: () => context.push(Routes.line(
               line.id,
               at: widget.at,
               direction: vehicle?.direction,
               towards: vehicle == null ? widget.towards : null,
+              vehicle: vehicle?.id,
             )),
           ),
         ),

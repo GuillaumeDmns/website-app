@@ -360,16 +360,17 @@ class _CapsulePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
     if (arrow) {
-      // A chevron to its front, dark on a light line, white on a dark one
+      // A chevron to its front, dark on a light line, white on a dark one: wide and thick, the way it goes read at a
+      // glance in the stop list
       canvas.drawPath(
         Path()
-          ..moveTo(-w * 0.55, -hh + 9 * k)
-          ..lineTo(0, -hh + 4.5 * k)
-          ..lineTo(w * 0.55, -hh + 9 * k),
+          ..moveTo(-w * 0.7, -hh + 11 * k)
+          ..lineTo(0, -hh + 4 * k)
+          ..lineTo(w * 0.7, -hh + 11 * k),
         Paint()
           ..color = markOn(color)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
+          ..strokeWidth = 3
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );

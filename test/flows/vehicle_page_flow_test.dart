@@ -13,6 +13,8 @@ import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/lines/line_screen.dart';
+import 'package:website_app/features/lines/line_vehicles.dart';
+import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/features/vehicle/vehicle_ride.dart';
@@ -129,7 +131,15 @@ void main() {
     await tapOn(tester, find.text(currentL10n.vehicleLine));
     expect(find.byType(LineScreen), findsOneWidget);
     final location = Uri.parse(ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerLocationProvider));
-    expect(location.queryParameters, {'at': chatelet.id, 'dir': '0'});
+    expect(location.queryParameters, {'at': chatelet.id, 'dir': '0', 'vehicle': 'SNCF:154101'});
+    // Its stop and the train put forward on the line's list (V8), the train selected on the map with its next stop
+    expect(tester.widget<LineVehicleMark>(find.byType(LineVehicleMark)).selected, isTrue);
+    final tile = tester.widget<LineStopTile>(find.widgetWithText(LineStopTile, 'Châtelet'));
+    expect(tile.origin, currentL10n.rideYourStation);
+    expect(find.descendant(of: find.widgetWithText(LineStopTile, 'Châtelet'), matching: find.text(currentL10n.rideYourStation)), findsOneWidget);
+    expect(tester.widget<LineStopTile>(find.widgetWithText(LineStopTile, 'Nation')).origin, isNull);
+    expect([for (final pin in overlay(tester).pins) if (pin.child case final VehicleCapsule capsule when capsule.selected) capsule], hasLength(1));
+    expect(find.byType(VehicleCallout), findsOneWidget);
 
     await closeApp(tester);
   });

@@ -139,6 +139,7 @@ class LineStopTile extends StatelessWidget {
     this.terminus = false,
     this.closed = false,
     this.otherWayOnly = false,
+    this.origin,
   });
 
   /// Its height before the text size: room for two vehicles back to back between two stops
@@ -156,8 +157,13 @@ class LineStopTile extends StatelessWidget {
   /// Both ways, a stop only the other direction serves (a bus taking other streets back)
   final bool otherWayOnly;
 
+  /// The stop the user comes from, what it is called then (`Votre gare`): its dot filled, its name in bold, said so
+  final String? origin;
+
   @override
   Widget build(BuildContext context) {
+    final origin = this.origin;
+    final big = terminus || origin != null;
     return InkWell(
       onTap: () => context.push(Routes.stop(stop.id)),
       child: SizedBox(
@@ -168,10 +174,10 @@ class LineStopTile extends StatelessWidget {
             _RailColumn(
               rail: rail,
               child: Container(
-                width: terminus ? 16 : 12,
-                height: terminus ? 16 : 12,
+                width: big ? 16 : 12,
+                height: big ? 16 : 12,
                 decoration: BoxDecoration(
-                  color: context.colors.card,
+                  color: origin != null ? rail.color : context.colors.card,
                   shape: BoxShape.circle,
                   border: Border.all(color: rail.color, width: 3),
                 ),
@@ -183,7 +189,7 @@ class LineStopTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontWeight: terminus ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: big ? FontWeight.w600 : FontWeight.w400,
                   color: closed ? context.colors.muted : null,
                   decoration: closed ? TextDecoration.lineThrough : null,
                 ),
@@ -191,6 +197,8 @@ class LineStopTile extends StatelessWidget {
             ),
             if (closed)
               PillTag(icon: Icons.block, color: Theme.of(context).colorScheme.error, text: context.l10n.notServed)
+            else if (origin != null)
+              PillTag(text: origin, color: Theme.of(context).colorScheme.primary)
             else if (otherWayOnly)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
@@ -225,10 +233,14 @@ class LineVehicleMark extends StatelessWidget {
     required this.atStop,
     required this.label,
     required this.onOpen,
+    this.selected = false,
   });
 
   final LineSummary line;
   final List<Vehicle> vehicles;
+
+  /// The vehicle the line was opened from is among them: larger, over a halo
+  final bool selected;
   final bool reverse;
   final bool atStop;
 
@@ -236,8 +248,8 @@ class LineVehicleMark extends StatelessWidget {
   final String label;
   final ValueChanged<List<Vehicle>> onOpen;
 
-  /// Smaller than on the map: two fit back to back between two stops
-  static const scale = 0.64;
+  /// Smaller than on the map: two fit back to back between two stops (a row's height)
+  static const scale = 0.7;
 
   /// Its length along the rail, its white ring included
   static const length = 37 * scale;
@@ -265,7 +277,7 @@ class LineVehicleMark extends StatelessWidget {
                   maxHeight: size,
                   child: Transform.rotate(
                     angle: reverse ? 0 : math.pi,
-                    child: VehicleCapsule(line: line, atStop: atStop, scale: scale, arrow: true),
+                    child: VehicleCapsule(line: line, atStop: atStop, scale: scale, arrow: true, selected: selected),
                   ),
                 ),
                 // On its back half, the chevron on the front one
