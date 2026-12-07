@@ -13,6 +13,7 @@ import 'package:website_app/features/lines/line_screen.dart';
 import 'package:website_app/features/lines/line_vehicles.dart';
 import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
+import 'package:website_app/features/service_hours/service_hours.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/features/vehicle/vehicle_screen.dart';
@@ -163,5 +164,80 @@ void main() {
     expect(find.byType(VehicleScreen), findsNothing);
 
     await closeApp(tester);
+  });
+
+  testWidgets("a line opened from a stop: its hours at that stop, its list there, the stop bold", (tester) async {
+    final backend = standardBackend();
+    // A long line: Châtelet far down its list
+    final stops = [
+      for (var i = 0; i < 14; i++) StopRef(id: 'IDFM:7100$i', name: 'Station $i', lat: 48.85, lon: 2.30 + i * 0.002),
+      for (final stop in [chatelet, gareDeLyon, nation]) StopRef(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon),
+    ];
+    backend.get('/api/v2/lines/C01371', LineDetail(line: metro1, directions: [
+      LineDirection(directionId: 0, branches: [LineBranch(headsign: 'Nation', tripCount: 120, stops: stops)]),
+      LineDirection(directionId: 1, branches: [LineBranch(headsign: 'Station 0', tripCount: 120, stops: stops.reversed.toList())]),
+    ]).toJson());
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    // Its badge on the stop's page (a departure opens its vehicle)
+    await tapOn(
+      tester,
+      find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+      ),
+    );
+    expect(find.byType(LineScreen), findsOneWidget);
+
+    // The list scrolled there: Châtelet's row on screen, bold, the first stations out of it
+    final here = find.byWidgetPredicate((widget) => widget is LineStopTile && widget.origin != null);
+    expect(tester.widget<LineStopTile>(here).stop.id, chatelet.id);
+    expect(tester.getRect(here).bottom, lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio));
+    expect(tester.getRect(here).top, greaterThan(tester.getRect(find.byType(DraggableScrollableSheet)).top));
+    expect(find.text('Station 0').hitTestable(), findsNothing);
+    expect(tester.widget<Text>(find.descendant(of: here, matching: find.text('Châtelet'))).style?.fontWeight, FontWeight.w600);
+
+    // Back up the list: today's hours at Châtelet (its own timetable), not at the line's busiest stop
+    tester.state<ScrollableState>(find.ancestor(of: here, matching: find.byType(Scrollable)).first).position.jumpTo(0);
+    await settle(tester);
+    expect(find.text('${currentL10n.serviceHoursTitle} ${currentL10n.serviceCountedAt('Châtelet')}'), findsOneWidget);
+    expect(backend.requestsTo('/api/v2/stops/IDFM:70001/service-hours'), isNotEmpty);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a line opened from a stop's badge: the direction leaving it when only one does", (tester) async {
+    await pumpApp(tester, standardBackend());
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(
+      tester,
+      find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+      ),
+    );
+    // Châtelet is the end of the way back: towards Nation
+    expect(tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected, {0});
+
+    await closeApp(tester);
+  });
+
+  test("a stop's direction found by the destinations of the line's", () {
+    ServiceDirection named(String name) =>
+        ServiceDirection(name: name, first: DateTime.utc(2026, 12, 7, 5), last: DateTime.utc(2026, 12, 7, 23));
+    final hours = LineServiceHours(line: metro1, date: DateTime.utc(2026, 12, 7), directions: [
+      named('La Défense'),
+      named('Château de Vincennes / Nation'),
+    ]);
+    expect(stopDirectionTowards(hours, ['Nation', 'Château de Vincennes'])?.name, 'Château de Vincennes / Nation');
+    expect(stopDirectionTowards(hours, ['La Défense'])?.name, 'La Défense');
+    expect(stopDirectionTowards(hours, ['Pont de Sèvres']), isNull);
+
+    final branch = LineBranch(headsign: 'Nation', tripCount: 1, stops: [
+      for (final stop in [chatelet, gareDeLyon, nation]) StopRef(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon),
+    ]);
+    expect(leaves(branch, chatelet.id), isTrue);
+    expect(leaves(branch, nation.id), isFalse);
+    expect(leaves(branch, 'IDFM:99999'), isFalse);
   });
 }

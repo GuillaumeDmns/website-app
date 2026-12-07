@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -73,6 +74,39 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   /// Where the user came from applied once, the line known: the direction (or the destination) it opens on
   bool _contextApplied = false;
 
+  /// The row of the stop the user comes from ([LineScreen.at])
+  final _originKey = GlobalKey();
+
+  /// The list scrolled to that row once, the page open
+  bool _scrolledToHere = false;
+
+  /// The stop list scrolled once to the stop the user comes from: at the top of what shows, a stop and a half above
+  /// it (the vehicle coming), what comes next under it; near the end of the list, as far as it goes. Not when it shows
+  /// already: the page's top stays.
+  void _scrollToHere() {
+    if (_scrolledToHere || widget.at == null) {
+      return;
+    }
+    _scrolledToHere = true;
+    // Once the sheet is at the page's height (it moves for 250 ms as a page opens): scrolled in the sheet as it rests
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      final row = _originKey.currentContext?.findRenderObject();
+      final position = _originKey.currentContext == null ? null : Scrollable.maybeOf(_originKey.currentContext!)?.position;
+      final viewport = row == null ? null : RenderAbstractViewport.maybeOf(row);
+      if (!mounted || row == null || position == null || viewport == null) {
+        return;
+      }
+      final rowHeight = MediaQuery.textScalerOf(context).scale(LineStopTile.height);
+      // Already in view with the stop after it: the page's top stays
+      if (viewport.getOffsetToReveal(row, 1).offset + rowHeight <= position.pixels) {
+        return;
+      }
+      final above = rowHeight * 1.5;
+      final target = (viewport.getOffsetToReveal(row, 0).offset - above).clamp(position.minScrollExtent, position.maxScrollExtent);
+      unawaited(position.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOut));
+    });
+  }
+
   void _applyContext(LineDetail detail) {
     if (_contextApplied) {
       return;
@@ -81,8 +115,22 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     final directions = detail.directions;
     var index = widget.direction == null ? -1 : directions.indexWhere((direction) => direction.directionId == widget.direction);
     final towards = widget.towards;
+    // A departure's destination, or a stop's direction ("Nation / Château de Vincennes")
+    final names = towards?.split(' / ').toSet() ?? const <String>{};
     if (index < 0 && towards != null) {
-      index = directions.indexWhere((direction) => direction.branches.any((branch) => branch.headsign == towards));
+      index = directions.indexWhere((direction) => direction.branches.any((branch) => names.contains(branch.headsign)));
+    }
+    // From a stop and nothing more (its badge): the direction leaving it, when only one does (a terminus, a one-way
+    // street)
+    final at = widget.at;
+    if (index < 0 && at != null) {
+      final leaving = [
+        for (final (i, direction) in directions.indexed)
+          if (direction.branches.any((branch) => leaves(branch, at))) i,
+      ];
+      if (leaving.length == 1) {
+        index = leaving.single;
+      }
     }
     if (index < 0) {
       return;
@@ -446,7 +494,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
-          child: LineServiceHoursSummary(lineId: line.id, direction: (_direction ?? 0).clamp(0, math.max(0, detail.directions.length - 1))),
+          child: LineServiceHoursSummary(
+            lineId: line.id,
+            direction: _direction?.clamp(0, math.max(0, detail.directions.length - 1)),
+            at: widget.at,
+            destinations: [for (final direction in detail.directions) destinationsOf(direction)],
+          ),
         ),
         if (shown.isNotEmpty)
           Padding(
@@ -485,7 +538,9 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   scale: MediaQuery.textScalerOf(context).scale,
                   origin: widget.at,
                   selected: widget.vehicle,
+                  originKey: _originKey,
                 );
+                _scrollToHere();
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -525,6 +580,7 @@ class _GraphRows {
     required this.scale,
     this.origin,
     this.selected,
+    this.originKey,
   }) {
     for (final placement in placements) {
       if (placement.row case final row?) {
@@ -548,6 +604,9 @@ class _GraphRows {
   /// The stop the user comes from, put forward
   final String? origin;
 
+  /// The row of [origin] (the first one, for a stop served twice), for the list scrolled to it
+  final GlobalKey? originKey;
+
   /// The vehicle the line was opened from, put forward
   final String? selected;
 
@@ -562,7 +621,9 @@ class _GraphRows {
     final width = railWidth(graph.laneCount);
     final rows = <Widget>[];
     var y = 0.0;
+    var originFound = false;
     for (final row in graph.rows) {
+      final isOrigin = row.stop.id == origin;
       if (row.gapBefore) {
         final gap = scale(16);
         rows.add(SizedBox(height: gap));
@@ -572,6 +633,7 @@ class _GraphRows {
       _rowY.add(y + height / 2);
       y += height;
       rows.add(LineStopTile(
+        key: isOrigin && !originFound ? originKey : null,
         stop: row.stop,
         rail: RailSpec(
           color: color,
@@ -584,8 +646,9 @@ class _GraphRows {
         terminus: row.terminus,
         closed: closed.contains(row.stop.id),
         otherWayOnly: row.otherWayOnly,
-        origin: row.stop.id == origin ? (line.mode.isRail ? currentL10n.rideYourStation : currentL10n.rideYourStop) : null,
+        origin: isOrigin ? (line.mode.isRail ? currentL10n.rideYourStation : currentL10n.rideYourStop) : null,
       ));
+      originFound |= isOrigin;
     }
     // Wider than the capsule, for the finger; as long as it, so that two back to back stay apart
     final tapWidth = math.max(LineVehicleMark.size, 40.0);
@@ -679,6 +742,12 @@ String? headsignOf(LineDetail detail, Vehicle vehicle) {
   }
   final branches = detail.directions[vehicle.direction].branches;
   return vehicle.branch < branches.length ? branches[vehicle.branch].headsign : null;
+}
+
+/// Whether [branch] leaves the stop area [stopId]: it serves it before its terminus
+bool leaves(LineBranch branch, String stopId) {
+  final index = branch.stops.indexWhere((stop) => stop.id == stopId);
+  return index >= 0 && index < branch.stops.length - 1;
 }
 
 /// The destinations of [direction]'s branches, the busiest first

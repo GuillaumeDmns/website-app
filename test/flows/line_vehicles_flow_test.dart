@@ -79,6 +79,13 @@ void main() {
       ),
     );
 
+    // From Châtelet, the end of its way back: opened towards Nation, both ways a tap away
+    expect(tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected, {0});
+    tester.state<ScrollableState>(find.ancestor(of: find.byType(LineStopTile).first, matching: find.byType(Scrollable)).first)
+        .position.jumpTo(0);
+    await settle(tester);
+    await tapOn(tester, find.text(currentL10n.lineBothDirections));
+
     // On the map, a capsule turned the way it goes (the map turns it), nothing of its delay on it
     final map = find.byType(fm.FlutterMap);
     final onMap = find.descendant(of: map, matching: find.byType(VehicleCapsule));

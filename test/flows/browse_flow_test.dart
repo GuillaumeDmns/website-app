@@ -10,6 +10,7 @@ import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/follow/follow_widgets.dart';
 import 'package:website_app/features/map_place/map_place_sheet.dart';
+import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
@@ -87,7 +88,10 @@ void main() {
     expect(find.text('${currentL10n.serviceHoursTitle} ${currentL10n.serviceCountedAt('Châtelet')}'), findsOneWidget);
     expect(find.text(currentL10n.lastDepartureIn('40\u00a0min')), findsOneWidget);
 
-    // Saved on the device (guest)
+    // Saved on the device (guest), from the page's top (it opened scrolled to Châtelet in its stop list)
+    tester.state<ScrollableState>(find.ancestor(of: find.byType(LineStopTile).first, matching: find.byType(Scrollable)).first)
+        .position.jumpTo(0);
+    await settle(tester);
     await tapOn(tester, find.byTooltip(currentL10n.favoriteAdd));
     expect(find.byTooltip(currentL10n.favoriteRemove), findsOneWidget);
     expect(store.values['favorites'], contains('C01371'));

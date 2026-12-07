@@ -117,10 +117,13 @@ class StopServiceHoursSection extends ConsumerWidget {
 
 /// A direction's first and last departures and what matters now; tapped, its frequency over the day
 class ServiceDirectionTile extends StatefulWidget {
-  const ServiceDirectionTile({super.key, this.line, required this.direction, required this.now, this.onLine});
+  const ServiceDirectionTile({super.key, this.line, required this.direction, required this.now, this.onLine, this.named = false});
 
   /// Shown as a badge (stop pages); null on a line's page
   final LineSummary? line;
+
+  /// Where it goes said, its first and last departures on the right, without a badge (a line's page both ways)
+  final bool named;
   final ServiceDirection direction;
   final DateTime now;
   final VoidCallback? onLine;
@@ -139,6 +142,7 @@ class _ServiceDirectionTileState extends State<ServiceDirectionTile> {
     final direction = widget.direction;
     final status = serviceStatus(direction, widget.now);
     final line = widget.line;
+    final named = line != null || widget.named;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,7 +162,7 @@ class _ServiceDirectionTileState extends State<ServiceDirectionTile> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        line == null ? context.l10n.serviceFirstLast(formatClock(direction.first), formatClock(direction.last))
+                        !named ? context.l10n.serviceFirstLast(formatClock(direction.first), formatClock(direction.last))
                             : context.l10n.towards(direction.name),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -175,7 +179,7 @@ class _ServiceDirectionTileState extends State<ServiceDirectionTile> {
                     ],
                   ),
                 ),
-                if (line != null) ...[
+                if (named) ...[
                   const SizedBox(width: 8),
                   Text(
                     context.l10n.serviceFirstLast(formatClock(direction.first), formatClock(direction.last)),
@@ -240,35 +244,85 @@ class FrequencyTable extends StatelessWidget {
   }
 }
 
-/// Today's first and last departures of a direction of a line (index [direction] of its detail), what matters now,
-/// and its frequencies unfolded on demand
+/// The direction of a stop's [hours] (its timetable's) going to [destinations] (a direction of the line's detail): the
+/// one naming most of them; null when none does
+ServiceDirection? stopDirectionTowards(LineServiceHours hours, List<String> destinations) {
+  ServiceDirection? best;
+  var most = 0;
+  for (final direction in hours.directions) {
+    final names = direction.name.split(' / ').toSet();
+    final shared = destinations.where(names.contains).length;
+    if (shared > most) {
+      most = shared;
+      best = direction;
+    }
+  }
+  return best;
+}
+
+/// Today's first and last departures of a line, what matters now, and its frequencies unfolded on demand. Opened from a
+/// stop ([at]): at that stop, the direction shown ([direction], found by its [destinations]) or every direction leaving
+/// it both ways; else (or when the stop's timetable doesn't have it) the direction shown counted at its busiest stop.
 class LineServiceHoursSummary extends ConsumerWidget {
-  const LineServiceHoursSummary({super.key, required this.lineId, required this.direction});
+  const LineServiceHoursSummary({super.key, required this.lineId, required this.direction, this.at, this.destinations = const []});
 
   final String lineId;
-  final int direction;
+
+  /// Index of the direction shown in the line's detail; null both ways
+  final int? direction;
+
+  /// The stop the user comes from
+  final String? at;
+
+  /// The destinations of each direction of the line's detail
+  final List<List<String>> destinations;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(nowProvider).value ?? DateTime.now();
+    final at = this.at;
+    final direction = this.direction;
+    if (at != null) {
+      final stop = ref.watch(stopServiceHoursProvider(at));
+      if (stop.isLoading && !stop.hasValue) {
+        // Never another stop's hours meanwhile
+        return const SizedBox.shrink();
+      }
+      final hours = stop.value?.lines.where((line) => line.line.id == lineId).firstOrNull;
+      final services = hours == null
+          ? const <ServiceDirection>[]
+          : direction == null
+              ? hours.directions
+              : [?(direction < destinations.length ? stopDirectionTowards(hours, destinations[direction]) : null)];
+      if (services.isNotEmpty) {
+        return _card(context, context.l10n.serviceCountedAt(stop.value!.stop.name), [
+          for (final service in services) ServiceDirectionTile(direction: service, now: now, named: direction == null),
+        ]);
+      }
+    }
     final hours = ref.watch(lineServiceHoursProvider(lineId)).value;
-    final service = hours?.directions.where((candidate) => candidate.direction == direction).firstOrNull;
+    final service = hours?.directions.where((candidate) => candidate.direction == (direction ?? 0)).firstOrNull;
     if (service == null) {
       return const SizedBox.shrink();
     }
-    final now = ref.watch(nowProvider).value ?? DateTime.now();
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
+    return _card(context, service.at == null ? null : context.l10n.serviceCountedAt(service.at!.name), [
+      ServiceDirectionTile(direction: service, now: now),
+    ]);
+  }
 
+  /// `Horaires du jour à Gare de Lyon`, then the directions
+  Widget _card(BuildContext context, String? counted, List<Widget> tiles) {
+    final theme = Theme.of(context);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            [context.l10n.serviceHoursTitle, if (service.at case final at?) context.l10n.serviceCountedAt(at.name)].join(' '),
-            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            [context.l10n.serviceHoursTitle, ?counted].join(' '),
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
-          ServiceDirectionTile(direction: service, now: now),
+          ...tiles,
         ],
       ),
     );
