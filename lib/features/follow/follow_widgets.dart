@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
+import '../../app/theme.dart';
 import '../../core/api/models.dart';
+import '../../core/platform/go_system.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/departure_time.dart';
@@ -133,6 +135,16 @@ class FollowBar extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               DepartureTime(followed.departure, now: now, mode: followed.line.mode, emphasized: true),
+              // Nothing will show in the notifications: said, one tap from where it is fixed
+              if (ref.watch(goSystemIssueProvider).value == GoSystemIssue.notificationsOff)
+                IconButton(
+                  tooltip: context.l10n.followNotificationsOff,
+                  icon: Icon(Icons.notifications_off_outlined, color: context.colors.warning),
+                  onPressed: () async {
+                    await ref.read(goSystemChecksProvider).fix(GoSystemIssue.notificationsOff);
+                    ref.invalidate(goSystemIssueProvider);
+                  },
+                ),
               TextButton(
                 onPressed: ref.read(departureFollowProvider.notifier).stop,
                 child: Text(context.l10n.followStop),

@@ -8,11 +8,14 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:website_app/features/lines/line_screen.dart';
+import 'package:website_app/features/lines/line_vehicles.dart';
 import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/lines/widgets/vehicle_follow_card.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/samples.dart';
@@ -51,13 +54,15 @@ void main() {
   String location(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerLocationProvider);
 
-  testWidgets("a departure of a stop opens its line from there, the way it goes", (tester) async {
+  testWidgets("a departure of a stop opens its vehicle, then its line from there, the way it goes", (tester) async {
     await pumpApp(tester, standardBackend());
     await tapOn(tester, find.text('Châtelet'));
     expect(find.byType(StopScreen), findsOneWidget);
 
-    // The metro 1 towards Nation
+    // The metro 1 towards Nation: its vehicle first (V3), the line from there
     await tapOn(tester, find.descendant(of: find.byType(LineDeparturesRow), matching: find.text('Nation')).first);
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.vehicleLine));
     expect(find.byType(LineScreen), findsOneWidget);
     expect(Uri.parse(location(tester)).queryParameters, {'at': chatelet.id, 'to': 'Nation'});
     // Opened on that direction, not both ways
@@ -67,10 +72,15 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('the vehicle open stays in the address: back from one of its stops, its sheet again', (tester) async {
-    final backend = standardBackend();
-    backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
-    await pumpApp(tester, backend);
+  test("a vehicle's address: the vehicle, else the departure it was opened from; followed", () {
+    expect(
+      Uri.parse(Routes.vehicle('C01742', at: 'IDFM:70001', trainNumber: '154101', aimed: DateTime.utc(2026, 12, 7, 17, 55))).queryParameters,
+      {'at': 'IDFM:70001', 'train': '154101', 'aimed': '2026-12-07T17:55:00.000Z'},
+    );
+    expect(Routes.vehicle('C01371', vehicle: 'v1', follow: true), '/vehicles/C01371?vehicle=v1&follow=1');
+  });
+
+  Future<void> openTheLine(WidgetTester tester) async {
     await tapOn(tester, find.text('Châtelet'));
     await tapOn(
       tester,
@@ -79,41 +89,45 @@ void main() {
         matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
       ),
     );
+  }
+
+  testWidgets("a line's vehicle opens as a page: back from one of its stops, the vehicle; back again, the line",
+      (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
+    await pumpApp(tester, backend);
+    await openTheLine(tester);
     expect(Uri.parse(location(tester)).queryParameters, {'at': chatelet.id});
 
     await tapOn(tester, find.byType(LineVehicleMark));
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(Uri.parse(location(tester)).queryParameters['vehicle'], 'moving');
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    // With the stop the line was opened from
+    expect(Uri.parse(location(tester)).queryParameters, {'vehicle': 'moving', 'at': chatelet.id});
+    // The map above framed on it and its next stops, the vehicle drawn selected
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final overlay = container.read(mapOverlaysProvider)[location(tester)]!;
+    expect(overlay.fit, hasLength(3));
+    expect(overlay.fit.last, LatLng(nation.lat, nation.lon));
+    expect([for (final pin in overlay.pins) if (pin.child case final VehicleCapsule capsule when capsule.selected) capsule], hasLength(1));
 
     // One of its stops, then back: the vehicle again
-    await tapOn(tester, find.descendant(of: find.byType(BottomSheet), matching: find.text('Gare de Lyon')).last);
+    await tapOn(tester, find.descendant(of: find.byType(VehicleScreen), matching: find.text('Nation')).last);
     expect(find.byType(StopScreen), findsOneWidget);
-    expect(find.byType(BottomSheet), findsNothing);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(VehicleScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(find.byType(LineScreen), findsOneWidget);
-    expect(find.byType(BottomSheet), findsOneWidget);
-
-    // Closed here: out of the address, nothing opens again
-    await tapOn(tester, find.byTooltip(currentL10n.close));
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(Uri.parse(location(tester)).queryParameters.containsKey('vehicle'), isFalse);
 
     await closeApp(tester);
   });
 
-  testWidgets('Back while a vehicle is followed stops following it and stays on the line', (tester) async {
+  testWidgets("Back while a vehicle is followed stops following it and stays on its page", (tester) async {
     final backend = standardBackend();
     backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
     await pumpApp(tester, backend);
-    await tapOn(tester, find.text('Châtelet'));
-    await tapOn(
-      tester,
-      find.descendant(
-        of: find.byType(DraggableScrollableSheet),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
-      ),
-    );
+    await openTheLine(tester);
     await tapOn(tester, find.byType(LineVehicleMark));
     await tapOn(tester, find.text(currentL10n.vehicleFollow));
     expect(find.byType(VehicleFollowCard), findsOneWidget);
@@ -122,14 +136,15 @@ void main() {
     // The system's Back
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.byType(LineScreen), findsOneWidget);
+    expect(find.byType(VehicleScreen), findsOneWidget);
     expect(find.byType(VehicleFollowCard), findsNothing);
     expect(Uri.parse(location(tester)).queryParameters.containsKey('follow'), isFalse);
 
     await closeApp(tester);
   });
 
-  testWidgets('a line opened with a vehicle followed in its address follows it at once', (tester) async {
+  testWidgets('a line opened with a vehicle followed in its address (an earlier link) follows it at once on its page',
+      (tester) async {
     final backend = standardBackend();
     backend.get('/api/v2/lines/C01371/vehicles', [moving(DateTime.now().toUtc()).toJson()]);
     await pumpApp(tester, backend);
@@ -137,7 +152,15 @@ void main() {
     // A link, a page reloaded
     unawaited(container.read(routerProvider).push(Routes.line(metro1.id, vehicle: 'moving', follow: true)));
     await settle(tester);
+    expect(find.byType(VehicleScreen), findsOneWidget);
     expect(find.byType(VehicleFollowCard), findsOneWidget);
+    // Back: the vehicle's page, then the line, which doesn't open it again
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(LineScreen), findsOneWidget);
+    expect(find.byType(VehicleScreen), findsNothing);
 
     await closeApp(tester);
   });

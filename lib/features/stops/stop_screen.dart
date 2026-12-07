@@ -19,6 +19,7 @@ import '../../core/widgets/ui.dart';
 import '../../core/telemetry/telemetry.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_widgets.dart';
+import '../follow/departure_follow.dart';
 import '../follow/follow_widgets.dart';
 import '../home/map_stops.dart';
 import '../lines/line_vehicles.dart';
@@ -322,6 +323,14 @@ class _DepartureList extends ConsumerWidget {
     VoidCallback? follow(LineDepartures row, String destination, Departure? departure) =>
         followDepartureAction(context, ref, stop: summary, line: row.line, destination: destination, departure: departure);
     final rows = departures.lines.where((line) => line.departures.isNotEmpty).toList();
+    // The departure followed from here, if any: its bell
+    final followed = ref.watch(departureFollowProvider);
+    bool follows(LineSummary line, String destination, List<Departure> candidates) =>
+        followed != null &&
+        followed.stopAreaId == stop.id &&
+        followed.line.id == line.id &&
+        followed.destination == destination &&
+        findFollowed(candidates, followed.departure) != null;
     final theme = Theme.of(context);
     // Where the vehicles of the lines on the road (bus, tram) are, for their next departure
     final watched = {
@@ -356,9 +365,14 @@ class _DepartureList extends ConsumerWidget {
             final first? => vehicleApproach(first, stop.id, vehicles[row.line.id] ?? const [], now, mode: row.line.mode),
             null => null,
           },
-          // The line from this stop, towards this row's destination
-          onTap: () => context.push(Routes.line(row.line.id, at: stop.id, towards: row.destination)),
+          // Its vehicle, whatever the mode: where it is, its next stops; its line from there
+          onTap: switch (row.departures.firstOrNull) {
+            final first? => () =>
+                openDepartureVehicle(context, line: row.line, stopId: stop.id, departure: first, destination: row.destination),
+            null => () => context.push(Routes.line(row.line.id, at: stop.id, towards: row.destination)),
+          },
           onLongPress: follow(row, row.destination, row.departures.firstOrNull),
+          followed: follows(row.line, row.destination, row.departures),
         );
 
     final groups = _groups(rows);
@@ -386,14 +400,9 @@ class _DepartureList extends ConsumerWidget {
                 destination: train.destination,
                 now: now,
                 // That very train: where it is, the stations it served, its next ones
-                onTap: () => showDepartureVehicleSheet(
-                  context,
-                  line: group.first.line,
-                  stopId: stop.id,
-                  departure: train.departure,
-                  destination: train.destination,
-                ),
+                onTap: () => openDepartureVehicle(context, line: group.first.line, stopId: stop.id, departure: train.departure, destination: train.destination),
                 onLongPress: follow(group.first, train.destination, train.departure),
+                followed: follows(group.first.line, train.destination, [train.departure]),
               ),
             ]
           else if (group.length == 1)

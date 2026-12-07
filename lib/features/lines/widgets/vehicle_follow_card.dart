@@ -5,14 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
 import '../../../core/utils/colors.dart';
-import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/line_badge.dart';
 import '../../../l10n/l10n.dart';
+import '../../vehicle/vehicle_ride.dart';
 import '../line_vehicles.dart';
 
 /// A vehicle followed on the map, the whole page while it is (design "Suivi d'un véhicule"): the map above shows it,
-/// the sheet lowered to this card: where it goes and its delay, its next stop large with when it gets there, the four
-/// stops after it on a short rail with their times, how fresh its position is; its stops in its sheet, and stopping.
+/// the sheet lowered to this card: where it goes and its delay, its next stop large with when it gets there, its ride
+/// folded to three stops around it on the rail of its page ([VehicleRide]: the stop it left, the next one, the one
+/// after), how fresh its position is; all its stops, and stopping.
 class VehicleFollowCard extends StatelessWidget {
   const VehicleFollowCard({
     super.key,
@@ -21,6 +22,8 @@ class VehicleFollowCard extends StatelessWidget {
     required this.atStop,
     required this.now,
     this.fetchedAt,
+    required this.ride,
+    this.origin,
     required this.onStops,
     required this.onStop,
   });
@@ -37,12 +40,18 @@ class VehicleFollowCard extends StatelessWidget {
   /// When its position was fetched
   final DateTime? fetchedAt;
 
-  /// Opens its sheet: every stop it has left to serve
+  /// Its ride, the vehicle on it
+  final RideData ride;
+
+  /// The stop the user comes from, in bold
+  final String? origin;
+
+  /// Shows every stop of its ride
   final VoidCallback onStops;
   final VoidCallback onStop;
 
-  /// How many stops after the next one the card shows
-  static const _following = 4;
+  /// How many stops of its ride the card shows
+  static const window = 3;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +60,6 @@ class VehicleFollowCard extends StatelessWidget {
     final color = parseHexColor(line.color, theme.colorScheme.primary);
     final delay = vehicleDelay(vehicle);
     final next = vehicle.calls.firstOrNull;
-    final following = vehicle.calls.skip(1).take(_following).toList();
     final seconds = fetchedAt == null ? null : math.max(0, now.difference(fetchedAt!).inSeconds);
     final age = seconds == null
         ? null
@@ -68,7 +76,7 @@ class VehicleFollowCard extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                [?vehicle.name, l10n.towards(vehicle.destination ?? '?')].join(' · '),
+                vehicleTitle(vehicle.name, vehicle.destination ?? '?'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -113,9 +121,22 @@ class VehicleFollowCard extends StatelessWidget {
             ),
           ],
         ),
-        if (following.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          _FollowingStops(calls: following, color: color),
+        if (ride.stops.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          // Flush with the card's edge: the rail's time column has its own margin
+          Transform.translate(
+            offset: const Offset(-20, 0),
+            child: VehicleRide(
+              ride: ride,
+              color: color,
+              mode: line.mode,
+              now: now,
+              origin: origin,
+              marker: vehicleOnRail(line, atStop: ride.standing),
+              markerLabel: rideMarkerLabel(vehicle, now, line.mode),
+              window: window,
+            ),
+          ),
         ],
         const SizedBox(height: 12),
         Text(
@@ -135,68 +156,7 @@ class VehicleFollowCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            OutlinedButton(onPressed: onStop, child: Text(l10n.followStop)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// The stops after the next one, across: on a rail of the line's color, each with its name and its time
-class _FollowingStops extends StatelessWidget {
-  const _FollowingStops({required this.calls, required this.color});
-
-  final List<VehicleCall> calls;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Stack(
-      children: [
-        Positioned(
-          left: 5,
-          right: 5,
-          top: 4,
-          child: Container(height: 3, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final call in calls)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 11,
-                        height: 11,
-                        decoration: BoxDecoration(
-                          color: context.colors.card,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: color, width: 2.5),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        call.stopName ?? call.stopId,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        formatClock(call.expectedAt),
-                        style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            // Room kept for the stops it doesn't have: the same place for each one
-            for (var i = calls.length; i < VehicleFollowCard._following; i++) const Expanded(child: SizedBox()),
+            OutlinedButton(onPressed: onStop, child: Text(l10n.vehicleFollowStop)),
           ],
         ),
       ],

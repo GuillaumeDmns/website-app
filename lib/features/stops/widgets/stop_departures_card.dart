@@ -127,6 +127,7 @@ class LineDeparturesRow extends StatelessWidget {
     this.onLongPress,
     this.showBadge = true,
     this.approach,
+    this.followed = false,
   });
 
   final LineDepartures row;
@@ -137,6 +138,9 @@ class LineDeparturesRow extends StatelessWidget {
 
   /// Where the vehicle of its next departure is, `à 2 arrêts d'ici`, before the following departures
   final String? approach;
+
+  /// One of its departures is followed ("Me notifier"): a bell by its destination
+  final bool followed;
 
   /// False when the whole stop only has scheduled times, already said above its rows
   final bool realtimeAvailable;
@@ -172,11 +176,18 @@ class LineDeparturesRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  row.destination,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15),
+                Row(
+                  children: [
+                    if (followed) const FollowedBell(),
+                    Flexible(
+                      child: Text(
+                        row.destination,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15),
+                      ),
+                    ),
+                  ],
                 ),
                 if (details.isNotEmpty)
                   Padding(
@@ -236,7 +247,16 @@ DateTime _printedMinute(Departure departure) {
 /// A train of a station's board: its time and delay, mission code and destination, then the time until it leaves
 /// and its platform on the right
 class TrainDepartureRow extends StatelessWidget {
-  const TrainDepartureRow({super.key, required this.line, required this.departure, required this.destination, required this.now, this.onTap, this.onLongPress});
+  const TrainDepartureRow({
+    super.key,
+    required this.line,
+    required this.departure,
+    required this.destination,
+    required this.now,
+    this.onTap,
+    this.onLongPress,
+    this.followed = false,
+  });
 
   final LineSummary line;
   final Departure departure;
@@ -246,6 +266,9 @@ class TrainDepartureRow extends StatelessWidget {
 
   /// Long press: following this departure
   final VoidCallback? onLongPress;
+
+  /// Followed ("Me notifier"): a bell by its mission
+  final bool followed;
 
   @override
   Widget build(BuildContext context) {
@@ -281,6 +304,7 @@ class TrainDepartureRow extends StatelessWidget {
                   ),
                 Row(
                   children: [
+                    if (followed) const FollowedBell(),
                     if (departure.mission case final mission?)
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
@@ -315,6 +339,20 @@ class TrainDepartureRow extends StatelessWidget {
     );
     return onTap == null && onLongPress == null ? content : InkWell(onTap: onTap, onLongPress: onLongPress, child: content);
   }
+}
+
+/// A departure followed ("Me notifier", the long press): a bell before it
+class FollowedBell extends StatelessWidget {
+  const FollowedBell({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Tooltip(
+          message: context.l10n.departureFollowed,
+          child: Icon(Icons.notifications_active, size: 16, color: Theme.of(context).colorScheme.primary),
+        ),
+      );
 }
 
 String _capitalized(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
