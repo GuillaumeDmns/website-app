@@ -56,11 +56,8 @@ void main() {
     expect(inSheet(find.text('RER A · UPAC')), findsOneWidget);
     expect(inSheet(find.text(currentL10n.goMinutesLate(2))), findsOneWidget);
     expect(inSheet(find.text('Nation')), findsOneWidget);
-    // Its stations served folded, unfolded on a tap: when it left them, the planned times struck through
-    final served = '${currentL10n.vehicleServedStations(2)} · ${currentL10n.vehicleActualTimes}';
-    expect(inSheet(find.text(served)), findsOneWidget);
-    expect(inSheet(find.text('La Défense')), findsNothing);
-    await tapOn(tester, inSheet(find.text(served)));
+    // Its stations served at once, above where it is: when it left them, the planned times struck through; the
+    // station of the board in bold
     expect(inSheet(find.text('La Défense')), findsOneWidget);
     expect(inSheet(find.text('Auber')), findsOneWidget);
     expect(inSheet(find.text(formatClock(at(-9)))), findsOneWidget);
@@ -69,6 +66,9 @@ void main() {
     // In time order, before its next stops
     expect(tester.getCenter(inSheet(find.text('La Défense'))).dy, lessThan(tester.getCenter(inSheet(find.text('Auber'))).dy));
     expect(tester.getCenter(inSheet(find.text('Auber'))).dy, lessThan(tester.getCenter(inSheet(find.text('Nation'))).dy));
+    expect(tester.widget<Text>(inSheet(find.text('Châtelet'))).style?.fontWeight, FontWeight.w600);
+    expect(inSheet(find.text(currentL10n.rideYourStation)), findsOneWidget);
+    expect(tester.widget<Text>(inSheet(find.text('La Défense'))).style?.color, isNot(tester.widget<Text>(inSheet(find.text('Nation'))).style?.color));
 
     // Its line, which the row no longer opens
     await tapOn(tester, find.byTooltip(currentL10n.vehicleSeeLine));
@@ -133,7 +133,6 @@ void main() {
     ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.stop(chatelet.id));
     await settle(tester);
     await tapOn(tester, find.byType(TrainDepartureRow).first);
-    await tapOn(tester, inSheet(find.text('${currentL10n.vehicleServedStations(1)} · ${currentL10n.vehicleActualTimes}')));
     expect(inSheet(find.text('Gare de Lyon')), findsOneWidget);
     expect(inSheet(find.text('Vincennes')), findsOneWidget);
     expect(tester.takeException(), isNull);
