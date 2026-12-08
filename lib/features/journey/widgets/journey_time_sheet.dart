@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/utils/time_format.dart';
+import '../../../core/widgets/day_chips.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_request.dart';
 
@@ -145,18 +146,6 @@ class _TimeSheetState extends State<_TimeSheet> {
     };
   }
 
-  Future<void> _otherDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _day,
-      firstDate: _today.subtract(const Duration(days: 1)),
-      lastDate: _today.add(const Duration(days: 30)),
-    );
-    if (date != null && mounted) {
-      setState(() => _day = date);
-    }
-  }
-
   /// A time already passed is now ([JourneyRequest.withoutPastTime]): its journeys couldn't be taken
   void _apply() {
     HapticFeedback.lightImpact();
@@ -174,36 +163,6 @@ class _TimeSheetState extends State<_TimeSheet> {
     final theme = Theme.of(context);
     final colors = context.colors;
     final timed = _when != _When.now;
-    final days = _day.difference(_today).inDays;
-
-    Widget dayChip(String label, bool selected, VoidCallback onTap, {IconData? icon}) => Material(
-          color: selected ? theme.colorScheme.primary.withValues(alpha: theme.brightness == Brightness.light ? 0.14 : 0.24) : Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: selected ? BorderSide.none : BorderSide(color: theme.colorScheme.outline),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 6)],
-                  Text(
-                    label,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? theme.colorScheme.primary : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
 
     Widget wheel({required FixedExtentScrollController controller, required int count, required String Function(int) label,
         required ValueChanged<int> onChanged, required String semantics}) {
@@ -304,20 +263,7 @@ class _TimeSheetState extends State<_TimeSheet> {
             ),
             if (timed) ...[
               const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  dayChip(context.l10n.timeTodayCapital, days == 0, () => setState(() => _day = _today)),
-                  dayChip(context.l10n.timeTomorrowCapital, days == 1, () => setState(() => _day = _today.add(const Duration(days: 1)))),
-                  dayChip(
-                    days > 1 || days < 0 ? DateFormat.MMMEd(context.l10n.localeName).format(_day) : context.l10n.otherDate,
-                    days > 1 || days < 0,
-                    _otherDate,
-                    icon: Icons.calendar_today,
-                  ),
-                ],
-              ),
+              DayChips(day: _day, today: _today, onChanged: (day) => setState(() => _day = day)),
               const SizedBox(height: 14),
               SizedBox(
                 height: _itemExtent * 5,
