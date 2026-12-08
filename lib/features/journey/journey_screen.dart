@@ -13,13 +13,16 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
+import 'journey_preferences.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
+import 'journey_retime.dart';
 import 'widgets/journey_card.dart';
 import 'station_accesses.dart';
 import 'widgets/journey_map.dart';
 import 'widgets/journey_options_sheet.dart';
 import 'widgets/journey_time_sheet.dart';
+import 'widgets/ride_alerts.dart';
 import '../../app/theme.dart';
 
 /// Option shown on the map, per search (the first one, "Suggéré", until another is chosen)
@@ -44,7 +47,8 @@ class JourneyScreen extends ConsumerWidget {
 
   final JourneyRequest request;
 
-  void _update(BuildContext context, JourneyRequest next) => context.replace(Routes.journey(next));
+  /// A time passed by now goes back to "Maintenant" whatever else changes
+  void _update(BuildContext context, JourneyRequest next) => context.replace(Routes.journey(next.withoutPastTime(DateTime.now())));
 
   Future<void> _pickPlace(BuildContext context, {required bool from}) async {
     // Not the context after the await: this page may have been rebuilt while the search was shown
@@ -53,7 +57,7 @@ class JourneyScreen extends ConsumerWidget {
       Routes.pickPlace(from ? currentL10n.journeyFrom : currentL10n.journeyTo),
     );
     if (place != null) {
-      router.replace(Routes.journey(from ? request.copyWith(from: place) : request.copyWith(to: place)));
+      router.replace(Routes.journey((from ? request.copyWith(from: place) : request.copyWith(to: place)).withoutPastTime(DateTime.now())));
     }
   }
 
@@ -71,10 +75,22 @@ class JourneyScreen extends ConsumerWidget {
         ? LatLng(place.lat!, place.lon!)
         : null;
     final journeys = plan?.value?.journeys ?? const <JourneyOption>[];
+    // Each option as its detail shows it, the same duration and arrival: its rides on their real departures (the
+    // detail's lists, shared with it), then in the order they arrive
+    final lookup = watchRides(ref, now);
+    final retimed = [for (final journey in journeys) retimeJourney(journey, lookup: lookup, now: now).journey];
+    final options = [
+      for (final option in byArrival(retimed)) (index: option.index, planned: journeys[option.index], shown: option.journey),
+    ];
+    // Step-free journeys: the elevators out of order on each option's way
+    final elevatorsOut = {
+      if (request.wheelchair)
+        for (final (index, journey) in retimed.indexed) index: [for (final outage in watchElevatorOutages(ref, journey)) outage.stop],
+    };
     final selectedIndex = ref
         .watch(_selectedOptionProvider(request))
         .clamp(0, journeys.isEmpty ? 0 : journeys.length - 1);
-    final selectedJourney = journeys.isEmpty ? null : journeys[selectedIndex];
+    final selectedJourney = journeys.isEmpty ? null : retimed[selectedIndex];
 
     return MapOverlayScope(
       overlay: selectedJourney != null
@@ -130,6 +146,8 @@ class JourneyScreen extends ConsumerWidget {
                     onRetry: () => ref.invalidate(journeyPlanProvider(request)),
                     data: (plan) => _Results(
                       plan: plan,
+                      options: options,
+                      elevatorsOut: elevatorsOut,
                       now: now,
                       selectedIndex: selectedIndex,
                       onSelect: (index) => ref.read(_selectedOptionProvider(request).notifier).select(index),
@@ -144,11 +162,6 @@ class JourneyScreen extends ConsumerWidget {
                       onShift: (by) => _update(
                         context,
                         request.copyWith(datetime: () => (request.datetime ?? DateTime.now()).add(by)),
-                      ),
-                      leavingNow: request.datetime == null,
-                      onLeave: (later) => _update(
-                        context,
-                        request.copyWith(datetime: () => later == null ? null : DateTime.now().add(later), arriveBy: false),
                       ),
                     ),
                   ),
@@ -310,10 +323,10 @@ class _SwapButtonState extends State<_SwapButton> {
       );
 }
 
-/// When and how, in one row scrolled sideways: the time ("Maintenant", opening "Quand partir ?"), step-free journeys
-/// and the options as round buttons, then the modes and Vélib in one tap. Leaving a bit later is at the end of the
-/// results, where another time is looked for.
-class _Filters extends StatelessWidget {
+/// When and how, in one row scrolled sideways, each option once and in one form: the time ("Maintenant", opening
+/// "Quand partir ?", the only place a time is chosen), step-free journeys and the walking speed as round buttons, then
+/// Vélib and the modes to avoid in one tap.
+class _Filters extends ConsumerWidget {
   const _Filters({required this.request, required this.onChanged});
 
   final JourneyRequest request;
@@ -333,9 +346,14 @@ class _Filters extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Kept for the next searches as soon as chosen, until turned off: who travels in a wheelchair always does
+    void wheelchair(bool on) {
+      ref.read(journeyPreferencesProvider.notifier).saveWheelchair(on);
+      onChanged(request.copyWith(wheelchair: on));
+    }
     final round = IconButton.styleFrom(
       backgroundColor: context.colors.card,
       side: BorderSide(color: scheme.outline),
@@ -371,23 +389,23 @@ class _Filters extends StatelessWidget {
                   tooltip: context.l10n.wheelchairJourneysOn,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.accessible_forward, size: 20),
-                  onPressed: () => onChanged(request.copyWith(wheelchair: false)),
+                  onPressed: () => wheelchair(false),
                 )
               : IconButton(
                   tooltip: context.l10n.wheelchairJourneys,
                   style: round,
                   icon: const Icon(Icons.accessible_forward, size: 20),
-                  onPressed: () => onChanged(request.copyWith(wheelchair: true)),
+                  onPressed: () => wheelchair(true),
                 ),
           const SizedBox(width: 4),
+          // The walking speed, alone in its sheet: a dot when it isn't the usual one
           Badge(
-            isLabelVisible: request.optionCount > 0,
-            label: Text('${request.optionCount}'),
-            offset: const Offset(-2, 2),
+            isLabelVisible: request.walkingSpeed != WalkingSpeed.normal,
+            offset: const Offset(-4, 4),
             child: IconButton(
-              tooltip: context.l10n.options,
+              tooltip: context.l10n.walkingSpeed,
               style: round,
-              icon: const Icon(Icons.tune, size: 20),
+              icon: const Icon(Icons.directions_walk, size: 20),
               onPressed: () async {
                 final next = await showJourneyOptions(context, request);
                 if (next != null) {
@@ -461,17 +479,23 @@ class _AvoidChip extends StatelessWidget {
 class _Results extends StatelessWidget {
   const _Results({
     required this.plan,
+    required this.options,
+    this.elevatorsOut = const {},
     required this.now,
     required this.selectedIndex,
     required this.onSelect,
     required this.onOpen,
     required this.onPage,
     required this.onShift,
-    required this.leavingNow,
-    required this.onLeave,
   });
 
   final JourneyPlan plan;
+
+  /// The plan's options retimed and in the order they arrive, with their index in the plan
+  final List<({int index, JourneyOption planned, JourneyOption shown})> options;
+
+  /// Step-free journeys: by option index, the stops with an elevator out of order
+  final Map<int, List<String>> elevatorsOut;
   final DateTime now;
   final int selectedIndex;
 
@@ -483,11 +507,6 @@ class _Results extends StatelessWidget {
   /// Moves the search in time (no result: an hour earlier or later)
   final ValueChanged<Duration> onShift;
 
-  /// The search leaves now, not at a chosen time
-  final bool leavingNow;
-
-  /// Leaves that much later than now instead; null: now
-  final ValueChanged<Duration?> onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -531,17 +550,26 @@ class _Results extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, journey) in plan.journeys.indexed) ...[
+        // How they are sorted, which the durations don't say
+        if (options.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
+            child: Text(context.l10n.journeysByArrival, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+          ),
+        for (final (:index, :planned, :shown) in options) ...[
           const SizedBox(height: 8),
           // Like Citymapper, a tap opens the option, its detail showing it on the map; next to the map (wide layout),
           // hovering shows it there first
           JourneyCard(
-            journey: journey,
+            journey: shown,
             now: now,
             selected: wide && index == selectedIndex,
-            tag: journeyTag(journey),
+            // What sets it apart from the others: nothing to say of a single option
+            tag: plan.journeys.length > 1 ? journeyTag(planned) : null,
             showFare: fares,
-            onTap: () => onOpen(journey),
+            elevatorsOut: elevatorsOut[index] ?? const [],
+            // As planned: the detail retimes it the same way
+            onTap: () => onOpen(planned),
             onHover: () => onSelect(index),
           ),
         ],
@@ -562,24 +590,6 @@ class _Results extends StatelessWidget {
                 onPressed: () => onPage(plan.later!),
               ),
           ],
-        ),
-        // Another time in one tap, where it is looked for: after the options
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(context.l10n.leaveLater, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
-              if (!leavingNow) ActionChip(label: Text(context.l10n.nowShort), onPressed: () => onLeave(null)),
-              for (final minutes in [15, 30])
-                ActionChip(
-                  label: Text(context.l10n.leaveInMinutes(minutes)),
-                  onPressed: () => onLeave(Duration(minutes: minutes)),
-                ),
-            ],
-          ),
         ),
       ],
     );

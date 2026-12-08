@@ -109,9 +109,18 @@ abstract final class Routes {
 
   static const bikesPath = '/bikes';
 
-  /// A point of the map (its long press), to about 1 m: the same point gives the same address
-  static String place(double lat, double lon) =>
-      Uri(path: placePath, queryParameters: {'lat': lat.toStringAsFixed(5), 'lon': lon.toStringAsFixed(5)}).toString();
+  /// A place's page: a point of the map (its long press), to about 1 m (the same point gives the same address), or a
+  /// place found by the search, with its [name] and what the search said of it ([address], [category])
+  static String place(double lat, double lon, {String? name, String? address, String? category}) => Uri(
+        path: placePath,
+        queryParameters: {
+          'lat': lat.toStringAsFixed(5),
+          'lon': lon.toStringAsFixed(5),
+          'name': ?name,
+          'address': ?address,
+          'category': ?category,
+        },
+      ).toString();
 
   static const placePath = '/place';
 

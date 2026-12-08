@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:website_app/features/bikes/bike_station_screen.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/app/routes.dart';
@@ -17,6 +18,7 @@ import 'package:website_app/features/traffic/traffic_screen.dart';
 
 import '../support/fake_live_journey.dart';
 import '../support/memory_store.dart';
+import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
 
@@ -134,9 +136,79 @@ void main() {
     expect(find.text('Boulevard de Sébastopol · 140 m'), findsOneWidget);
     expect(find.text('410 m'), findsOneWidget);
 
-    // Like Citymapper: the way there
+    // Its page, the one of every place: its name and street, then the way there
     await tapOn(tester, find.text('Pharmacie des Halles (Paris 1er)'));
+    expect(backend.requestsTo('/api/v2/journeys'), isEmpty);
+    expect(find.text('Pharmacie des Halles'), findsOneWidget);
+    expect(find.text('Boulevard de Sébastopol · Paris 1er'), findsOneWidget);
+    for (final action in [currentL10n.leaveFromHere, currentL10n.departuresAround, currentL10n.savePlaceShort]) {
+      expect(find.text(action), findsOneWidget);
+    }
+    await tapOn(tester, find.text(currentL10n.goThere));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['to'], '48.8597,2.347');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the empty search offers the starred stops and lines; a stop found says its mode and how far it is',
+      (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/me/favorites', [
+      Favorite(id: 2, kind: FavoriteKind.stop, label: 'Gare de Lyon', stopAreaId: gareDeLyon.id, stop: gareDeLyon).toJson(),
+      const Favorite(id: 3, kind: FavoriteKind.line, line: bus38).toJson(),
+    ]);
+    await pumpApp(tester, backend, refreshToken: 'refresh');
+
+    await tapOn(tester, find.text(currentL10n.homeSearchHint));
+    expect(find.widgetWithText(ListTile, 'Gare de Lyon'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, bus38.label), findsOneWidget);
+
+    // Châtelet, its trains first: the train's pictogram, its lines then how far it is
+    await tester.enterText(find.byType(TextField), 'chatelet');
+    await settle(tester);
+    final chatelet = find.widgetWithText(ListTile, 'Châtelet (Paris)');
+    expect(find.descendant(of: chatelet, matching: find.byIcon(Icons.train)), findsOneWidget);
+    expect(find.descendant(of: chatelet, matching: find.textContaining(RegExp(r'^\d+ m$'))), findsOneWidget);
+
+    // A starred stop opens its page
+    await tester.enterText(find.byType(TextField), '');
+    await settle(tester);
+    await tapOn(tester, find.widgetWithText(ListTile, 'Gare de Lyon'));
+    expect(backend.requestsTo('/api/v2/stops/IDFM:70002'), isNotEmpty);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a place's page: leaving from there asks the arrival at once; saved, it says so", (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/places/reverse',
+        const PlaceResult(type: PlaceType.address, id: 'a', name: '15 Rue Cantin (Asnières-sur-Seine)', lat: 48.8590, lon: 2.3450).toJson());
+    backend.post('/api/v2/me/favorites',
+        const Favorite(id: 9, kind: FavoriteKind.place, label: '15 Rue Cantin (Asnières-sur-Seine)', lat: 48.8590, lon: 2.3450).toJson());
+    await pumpApp(tester, backend);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push(Routes.place(48.8590, 2.3450));
+    await settle(tester);
+    expect(find.text('15 Rue Cantin'), findsOneWidget);
+
+    await tapOn(tester, find.text(currentL10n.savePlaceShort));
+    expect(find.text(currentL10n.placeAlreadySaved), findsOneWidget);
+
+    // The departures around: the map framed on the point and the stops listed, not on the point alone
+    await tapOn(tester, find.text(currentL10n.departuresAround));
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    final around = container.read(mapOverlaysProvider)[container.read(routerLocationProvider)]!;
+    expect(around.fit, hasLength(2));
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+
+    // The search of the arrival, over the journey from here
+    await tapOn(tester, find.text(currentL10n.leaveFromHere));
+    expect(find.text(currentL10n.searchPickHint(currentL10n.journeyTo)), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'chatelet');
+    await settle(tester);
+    await tapOn(tester, find.text('Châtelet (Paris)'));
+    final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+    expect(request['from'], '48.859,2.345');
+    expect(request['to'], 'IDFM:70001');
 
     await closeApp(tester);
   });

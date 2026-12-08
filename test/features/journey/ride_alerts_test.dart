@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/journey/widgets/ride_alerts.dart';
 
+import '../../support/samples.dart' as samples;
+
 const _metro1 = 'C01371';
 
 Disruption _disruption(String title,
@@ -74,5 +76,25 @@ void main() {
     expect(alerts.severity, isNull);
     expect(alerts.elevatorCount, 2);
     expect(rideAlerts(lineId: _metro1, line: const [], stops: [(name: 'Châtelet', disruptions: [busStop])]).isEmpty, isTrue);
+  });
+
+  test("a journey's elevators out of order, each stop once, where it gets on and off its rides", () {
+    final trip = samples.journey([
+      samples.walk(DateTime.utc(2026, 12, 7, 8), 300),
+      samples.transit(DateTime.utc(2026, 12, 7, 8, 5), 420, to: samples.gareDeLyon),
+      samples.transit(DateTime.utc(2026, 12, 7, 8, 14), 360, line: samples.rerA, from: samples.gareDeLyon),
+    ]);
+    final elevator = Disruption(id: 'e', severity: DisruptionSeverity.info, category: DisruptionCategory.elevator, title: 'Ascenseur', active: true);
+    final ended = elevator.copyWith(id: 'f', active: false);
+    final works = elevator.copyWith(id: 'g', category: DisruptionCategory.traffic);
+    final asked = <String>[];
+    final outages = elevatorOutages(trip, (id) {
+      asked.add(id);
+      return id == samples.gareDeLyon.id ? [elevator, ended, works] : null;
+    });
+    // Châtelet, Gare de Lyon (once: one ride ends and the next starts there), Nation
+    expect(asked, [samples.chatelet.id, samples.gareDeLyon.id, samples.nation.id]);
+    expect(outages.single.stop, 'Gare de Lyon');
+    expect(outages.single.elevators, [elevator]);
   });
 }

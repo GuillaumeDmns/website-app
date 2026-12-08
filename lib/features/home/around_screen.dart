@@ -34,7 +34,11 @@ class AroundScreen extends ConsumerWidget {
           MapPin(point: position, color: theme.colorScheme.error, icon: Icons.place, size: 26, label: name),
           ...stopPins(context, [for (final departures in stops.reversed) markerStop(departures)]),
         ],
-        fit: [position],
+        // The point and the stops listed under it, the closest three: what the page is about, on the map
+        fit: [
+          position,
+          for (final departures in stops.take(3)) LatLng(markerStop(departures).lat, markerStop(departures).lon),
+        ],
       ),
       child: ListView(
         controller: PanelScrollScope.of(context),

@@ -16,6 +16,7 @@ import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../go/go_controller.dart';
 import '../go/go_tracker.dart';
+import 'journey_labels.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
 import 'journey_retime.dart';
@@ -23,6 +24,7 @@ import 'station_accesses.dart';
 import 'widgets/journey_map.dart';
 import 'widgets/journey_sections.dart';
 import 'widgets/journey_timeline.dart';
+import 'widgets/ride_alerts.dart';
 
 /// Step by step view of a journey option. Each ride lists its departures; choosing another one moves the journey
 /// to it, the following connections included (see [retimeJourney]).
@@ -207,10 +209,14 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                     Text.rich(
                       TextSpan(children: [
                         TextSpan(
-                          text: leaveInLabel(journey.departure.difference(now)),
+                          text: leaveLabel(journey.departure, now, timed: journey.rides.isNotEmpty),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: journey.rides.firstOrNull?.realtime == true ? context.colors.live : theme.colorScheme.onSurface,
+                            color: departureGone(journey.departure, now, timed: journey.rides.isNotEmpty)
+                                ? context.colors.muted
+                                : journey.rides.firstOrNull?.realtime == true
+                                ? context.colors.live
+                                : theme.colorScheme.onSurface,
                           ),
                         ),
                         // On one line on a phone; a larger text breaks after a dot, not before
@@ -237,6 +243,8 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
               ),
             ],
           ),
+          // In a wheelchair, whether the way can be made, before anything else
+          if (request != null && request.wheelchair) _AccessibilityVerdict(journey: journey, request: request),
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.only(left: 12),
@@ -251,6 +259,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                       isFirst: index == 0,
                       ride: retimed.rides[index],
                       waitAfter: _waitsAfterMove(journey, index + 1) ? journey.sections[index + 1].duration : null,
+                      afterRide: index > 0 && journey.sections[index - 1].kind == SectionKind.transit,
                       onChoose: (ride) => choose(index, ride),
                       focused: _focused == index,
                       onFocus: (focus) => _focus(index, focus),
@@ -273,6 +282,81 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
               child: Text(context.l10n.co2(co2.round()), style: theme.textTheme.bodySmall),
             ),
         ],
+    );
+  }
+}
+
+/// Step-free journeys asked and an elevator out of order where [journey] gets on or off a ride: "Ce trajet n'est pas
+/// accessible", where, and the first option of the same search without any (its results at hand: never a search of
+/// its own). Which elevator of a station the way takes is unknown: any of them out says it.
+class _AccessibilityVerdict extends ConsumerWidget {
+  const _AccessibilityVerdict({required this.journey, required this.request});
+
+  final JourneyOption journey;
+  final JourneyRequest request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final outages = watchElevatorOutages(ref, journey);
+    if (outages.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.error;
+    final plan = ref.watch(journeyPlanProvider(request).exists) ? ref.watch(journeyPlanProvider(request)).value : null;
+    final other = plan == null
+        ? null
+        : [for (final option in byArrival(plan.journeys)) option.journey]
+            .where((option) => option.rides.isNotEmpty && !sameTrip(option, journey) && watchElevatorOutages(ref, option).isEmpty)
+            .firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 0, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.not_accessible, size: 20, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(context.l10n.journeyNotAccessible, style: theme.textTheme.titleSmall?.copyWith(color: color)),
+                      const SizedBox(height: 2),
+                      Text(
+                        context.l10n.elevatorsOutAt(outages.map((outage) => outage.stop).join(', ')),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (other != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.accessible_forward, size: 18),
+                  label: Text(context.l10n.otherAccessibleOption(formatClock(other.arrival))),
+                  onPressed: () {
+                    ref.read(selectedJourneyProvider.notifier).select(other, request);
+                    context.replace(Routes.journeyDetailOf(request, other));
+                  },
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 4, 0, 8),
+                child: Text(context.l10n.noOtherAccessibleOption, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -302,7 +386,7 @@ bool _waitsAfterMove(JourneyOption journey, int index) {
   final before = journey.sections[index - 1];
   return switch (before.kind) {
     SectionKind.walk || SectionKind.transfer || SectionKind.car || SectionKind.other => true,
-    SectionKind.bike => !(before.from?.name.startsWith('Station Vélib') ?? false),
+    SectionKind.bike => !isBikeShare(before),
     SectionKind.transit || SectionKind.wait => false,
   };
 }

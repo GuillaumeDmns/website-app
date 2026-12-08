@@ -45,14 +45,17 @@ void main() {
     expect(chosen, second);
   });
 
-  testWidgets('the platform a train gets in at, beside its arrival, when its real time there says', (tester) async {
-    final train = ride(inMinutes(12)).copyWith(arrivalPlatform: '2');
-    final bus = ride(inMinutes(20)).copyWith(arrivalPlatform: 'unknown');
-    await pump(tester, RideDepartureList(rides: [train, bus], now: now, mode: TransportMode.transilien));
+  testWidgets('one platform per row, the one it leaves from: the one it gets in at is where the journey gets off',
+      (tester) async {
+    final train = ride(inMinutes(12)).copyWith(
+      departure: departure(inMinutes(12), platform: '1'),
+      arrivalPlatform: '2',
+    );
+    await pump(tester, RideDepartureList(rides: [train], now: now, mode: TransportMode.transilien));
 
-    expect(find.text('voie\u00a02'), findsOneWidget);
-    // "unknown" is no platform
-    expect(find.textContaining('unknown'), findsNothing);
+    expect(find.text(currentL10n.platform('1')), findsOneWidget);
+    expect(find.textContaining('voie\u00a02'), findsNothing);
+    expect(find.textContaining('voie 2'), findsNothing);
   });
 
   testWidgets('late and early departures: the planned time struck through, the new one beside it, no sign to add up',
@@ -116,7 +119,21 @@ void main() {
       expect(find.text('Nation'), findsNothing);
       expect(find.text(currentL10n.minutesShort(8).replaceAll(' ', '\u00a0')), findsNWidgets(2));
       expect(find.text(currentL10n.minutesShort(5).replaceAll(' ', '\u00a0')), findsOneWidget);
-      expect(find.byType(DepartureTime), findsNWidgets(3));
+      // The minutes left in large figures for the departure within a quarter of an hour only
+      expect(find.byType(DepartureTime), findsOneWidget);
+    });
+
+    testWidgets('the minutes left in large figures only with real time, within a quarter of an hour', (tester) async {
+      final rides = [
+        ride(inMinutes(4)),
+        ride(inMinutes(9)).copyWith(departure: departure(inMinutes(9), realtime: false)),
+        ride(inMinutes(14)),
+        ride(inMinutes(24)),
+      ];
+      await pump(tester, RideDepartureList(rides: rides, now: now, selected: rides.first, compact: true, onSelect: (_) {}));
+      // A timetable's 9 min and a live 24 min are their clock times alone, on the left
+      expect(find.byType(DepartureTime), findsNWidgets(2));
+      expect(find.text(formatClock(rides[1].departure.time)), findsOneWidget);
     });
 
     testWidgets('destinations that differ are told, with their mission', (tester) async {
@@ -129,6 +146,33 @@ void main() {
       expect(find.text('Nation'), findsOneWidget);
       expect(find.text('PAPE'), findsOneWidget);
       expect(find.text('Boissy-Saint-Léger'), findsOneWidget);
+    });
+
+    testWidgets('never a frame scrolling inside the page: four rows around the one taken, the others unfolded in place',
+        (tester) async {
+      final rides = [for (final minutes in [3, 8, 13, 18, 23, 28, 33]) ride(inMinutes(minutes))];
+      await pump(tester, SingleChildScrollView(
+        child: RideDepartureList(rides: rides, now: now, selected: rides[2], compact: true, onSelect: (_) {}),
+      ));
+
+      expect(find.descendant(of: find.byType(RideDepartureList), matching: find.byType(Scrollable)), findsNothing);
+      // The one just missed, the one taken, the next two
+      String clock(int i) => formatClock(rides[i].departure.time);
+      for (final i in [1, 2, 3, 4]) {
+        expect(find.text(clock(i)), findsOneWidget);
+      }
+      for (final i in [0, 5, 6]) {
+        expect(find.text(clock(i)), findsNothing);
+      }
+
+      await tester.tap(find.text(currentL10n.allDepartures));
+      await tester.pump();
+      for (var i = 0; i < rides.length; i++) {
+        expect(find.text(clock(i)), findsOneWidget);
+      }
+      await tester.tap(find.text(currentL10n.fewerDepartures));
+      await tester.pump();
+      expect(find.text(clock(6)), findsNothing);
     });
 
     testWidgets("hours ahead, the row's clock time is not said again as the time left", (tester) async {

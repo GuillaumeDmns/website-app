@@ -4,25 +4,27 @@ import '../../core/storage/local_store.dart';
 import '../auth/auth_controller.dart';
 import 'journey_request.dart';
 
-/// Options applied to every new journey search, kept on this device: wheelchair (step-free journeys), walking speed,
-/// Vélib option. Set from the options of a search ("Garder pour mes prochains trajets").
+/// What the traveller is, applied to every new journey search and kept on this device: step-free journeys and the
+/// walking speed, kept as soon as they are chosen (the row under the search, the options sheet). Vélib and the modes
+/// avoided are about one search and stay with it.
 class JourneyPreferences {
-  const JourneyPreferences({this.wheelchair = false, this.walkingSpeed = WalkingSpeed.normal, this.bikeShare = false});
+  const JourneyPreferences({this.wheelchair = false, this.walkingSpeed = WalkingSpeed.normal});
 
   final bool wheelchair;
   final WalkingSpeed walkingSpeed;
-  final bool bikeShare;
 
   /// [request] with these options
-  JourneyRequest apply(JourneyRequest request) =>
-      request.copyWith(wheelchair: wheelchair, walkingSpeed: walkingSpeed, bikeShare: bikeShare);
+  JourneyRequest apply(JourneyRequest request) => request.copyWith(wheelchair: wheelchair, walkingSpeed: walkingSpeed);
 
-  Map<String, dynamic> toJson() => {'wheelchair': wheelchair, 'walk': walkingSpeed.apiName, 'velib': bikeShare};
+  JourneyPreferences copyWith({bool? wheelchair, WalkingSpeed? walkingSpeed}) =>
+      JourneyPreferences(wheelchair: wheelchair ?? this.wheelchair, walkingSpeed: walkingSpeed ?? this.walkingSpeed);
 
+  Map<String, dynamic> toJson() => {'wheelchair': wheelchair, 'walk': walkingSpeed.apiName};
+
+  /// An older copy's `velib` is left out: Vélib was kept with them once
   factory JourneyPreferences.fromJson(Map<String, dynamic> json) => JourneyPreferences(
         wheelchair: json['wheelchair'] == true,
         walkingSpeed: WalkingSpeed.values.firstWhere((speed) => speed.apiName == json['walk'], orElse: () => WalkingSpeed.normal),
-        bikeShare: json['velib'] == true,
       );
 }
 
@@ -44,10 +46,16 @@ class JourneyPreferencesController extends Notifier<JourneyPreferences> {
     }
   }
 
-  Future<void> save(JourneyRequest request) async {
-    state = JourneyPreferences(wheelchair: request.wheelchair, walkingSpeed: request.walkingSpeed, bikeShare: request.bikeShare);
+  Future<void> _save(JourneyPreferences preferences) async {
+    state = preferences;
     await ref.read(localStoreProvider).writeJson(_key, state.toJson());
   }
+
+  /// Step-free journeys turned on or off under the search: the next searches too, until turned off
+  Future<void> saveWheelchair(bool wheelchair) => _save(state.copyWith(wheelchair: wheelchair));
+
+  /// The pace chosen in the options sheet, for the next searches too
+  Future<void> saveWalkingSpeed(WalkingSpeed walkingSpeed) => _save(state.copyWith(walkingSpeed: walkingSpeed));
 }
 
 final journeyPreferencesProvider = NotifierProvider<JourneyPreferencesController, JourneyPreferences>(JourneyPreferencesController.new);

@@ -17,6 +17,7 @@ import '../../core/utils/time_format.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
+import '../bikes/bike_widgets.dart';
 import '../favorites/favorites_controller.dart';
 import '../journey/journey_labels.dart';
 import '../journey/journey_preferences.dart';
@@ -469,6 +470,10 @@ class _StationDepartures extends StatelessWidget {
     final first = rides.firstOrNull;
     final from = first?.from;
     if (first == null || from == null) {
+      // A Vélib trip: the bikes at the station it takes one from
+      if (options.firstOrNull?.sections.where(isBikeShare).firstOrNull case final bike?) {
+        return _BikeStart(section: bike);
+      }
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
@@ -512,8 +517,8 @@ class SaveDailyTripButton extends ConsumerWidget {
     ref.watch(dailyTripsProvider);
     final trips = ref.read(dailyTripsProvider.notifier);
     final saved = trips.find(journey);
-    // Without public transport there is nothing to follow
-    if (journey.rides.isEmpty) {
+    // Without public transport nor Vélib (a walk), nothing to keep: the way is the same at any time
+    if (journey.rides.isEmpty && !journey.sections.any(isBikeShare)) {
       return const SizedBox.shrink();
     }
     return IconButton(
@@ -567,3 +572,37 @@ Future<void> removeDailyTrip(DailyTrips trips, DailyTrip trip, ScaffoldMessenger
   await trips.remove(trip);
   showUndoSnackBar(messenger, currentL10n.dailyTripRemoved, () => trips.restore(trip, at < 0 ? 0 : at));
 }
+
+/// A Vélib trip's start on its card: the station a bike is taken from and the bikes there now (the open data's
+/// counts, no quota)
+class _BikeStart extends ConsumerWidget {
+  const _BikeStart({required this.section});
+
+  final JourneySection section;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final from = section.from;
+    if (from == null) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final station = ref.watch(nearbyBikesProvider((lat: from.lat, lon: from.lon, radius: 60, limit: 1))).value?.firstOrNull;
+    return Row(
+      children: [
+        const Icon(Icons.pedal_bike, size: 18, color: velibColor),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            station?.name ?? from.name.replaceFirst('Station Vélib ', ''),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        if (station != null) ...[const SizedBox(width: 10), BikeCounts(station: station, docks: false)],
+      ],
+    );
+  }
+}
+

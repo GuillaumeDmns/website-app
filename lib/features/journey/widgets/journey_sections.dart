@@ -27,6 +27,7 @@ class JourneySectionTile extends StatelessWidget {
     required this.isFirst,
     this.ride,
     this.waitAfter,
+    this.afterRide = false,
     required this.onChoose,
     required this.focused,
     required this.onFocus,
@@ -37,6 +38,9 @@ class JourneySectionTile extends StatelessWidget {
   /// Seconds waited after a move, at the stop it leads to: said on the move's line (`4 min à pied, 3 min d'attente`),
   /// the wait having no row of its own then
   final int? waitAfter;
+
+  /// Comes right after a ride: a wait there is a transfer on the spot, said as such
+  final bool afterRide;
 
   /// A ride's departures and the one taken
   final RidePlan? ride;
@@ -57,6 +61,28 @@ class JourneySectionTile extends StatelessWidget {
     switch (section.kind) {
       case SectionKind.transit:
         return _RideTile(section: section, plan: ride, onChoose: onChoose, focused: focused, onFocus: onFocus);
+      case SectionKind.wait when afterRide:
+        // A transfer without a walk (the planner gives none between two rides of a station): said as a transfer
+        // all the same, like one with a walk, `Correspondance · 7 min d'attente`
+        return TimelineRow(
+          color: muted,
+          dotted: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Icon(Icons.transfer_within_a_station, size: 18, color: muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    context.l10n.transferWait(formatDuration(section.duration)),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       case SectionKind.wait:
         return TimelineRow(
           color: muted,
@@ -66,7 +92,7 @@ class JourneySectionTile extends StatelessWidget {
             child: Text(context.l10n.waitFor(formatDuration(section.duration)), style: TextStyle(color: muted)),
           ),
         );
-      case SectionKind.bike when section.from?.name.startsWith('Station Vélib') ?? false:
+      case SectionKind.bike when isBikeShare(section):
         return _BikeShareTile(section: section);
       case SectionKind.walk || SectionKind.transfer || SectionKind.bike || SectionKind.car || SectionKind.other:
         // Its icon first, then each thing once: `11 min à pied · 615 m`, `Correspondance · 4 min à pied`,
@@ -351,7 +377,19 @@ class _RideTile extends StatelessWidget {
           dot: true,
           child: InkWell(
             onTap: section.to?.stopAreaId == null ? null : () => context.push(Routes.stop(section.to!.stopAreaId!)),
-            child: Text(context.l10n.getOffAt(stopName(section.to?.name ?? '')), style: theme.textTheme.titleSmall),
+            // Where the departure taken gets in, as the real time there says: one platform per row of the departures,
+            // the one it leaves from
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: context.l10n.getOffAt(stopName(section.to?.name ?? ''))),
+                if (platformLabel(line, plan?.ride?.arrivalPlatform) case final platform?)
+                  TextSpan(
+                    text: ' · $platform',
+                    style: TextStyle(fontWeight: FontWeight.w400, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+              ]),
+              style: theme.textTheme.titleSmall,
+            ),
           ),
         ),
       ],
@@ -387,7 +425,6 @@ class _RideDepartures extends ConsumerWidget {
         earliest: plan.earliest,
         compact: true,
         onSelect: onChoose,
-        onAllDepartures: () => context.push(Routes.stop(plan.key.from)),
       ),
     );
   }

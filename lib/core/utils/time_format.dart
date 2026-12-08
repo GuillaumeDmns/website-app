@@ -56,6 +56,17 @@ String formatDuration(int seconds) {
 String leaveInLabel(Duration leaveIn) =>
     leaveIn.inMinutes <= 0 ? currentL10n.leaveNowShort : currentL10n.leaveIn(formatDuration(leaveIn.inSeconds));
 
+/// A journey leaving at [departure] can no longer be taken from [now]: a search for a time already passed, a list
+/// left open. Only for a journey with departures to catch ([timed]): a walk or a Vélib ride leaves any time.
+bool departureGone(DateTime departure, DateTime now, {bool timed = true}) =>
+    timed && departure.isBefore(now.subtract(const Duration(minutes: 1)));
+
+/// When to leave for a journey leaving at [departure] ([leaveInLabel]); once gone ([departureGone]), its time alone,
+/// `Départ à 18:22`: never "Partez maintenant" for a journey that left already
+String leaveLabel(DateTime departure, DateTime now, {bool timed = true}) => departureGone(departure, now, timed: timed)
+    ? currentL10n.departureAtTime(formatClock(departure))
+    : leaveInLabel(departure.difference(now));
+
 /// Whole minutes left before [duration] is over, as the departure lists count them: rounded down, at least 1, and 0
 /// ("now") within 30 s
 int minutesLeft(Duration duration) => duration.inSeconds <= 30 ? 0 : math.max(1, duration.inSeconds ~/ 60);

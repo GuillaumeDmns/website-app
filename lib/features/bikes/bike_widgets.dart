@@ -11,7 +11,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
-import '../journey/journey_preferences.dart';
+import '../map_place/map_place_sheet.dart';
 import '../journey/journey_request.dart';
 import '../../core/widgets/ui.dart';
 
@@ -209,16 +209,9 @@ class BikeStationDetails extends ConsumerWidget {
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ),
         const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.icon(
-            icon: const Icon(Icons.directions),
-            label: Text(context.l10n.goThere),
-            onPressed: () => context.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest(
-              from: const JourneyPlace.currentLocation(),
-              to: JourneyPlace.point(name: context.l10n.bikeStationNamed(station.name), lat: station.lat, lon: station.lon),
-            )))),
-          ),
+        // What a place's page offers, a station being one
+        PlaceActions(
+          place: JourneyPlace.point(name: context.l10n.bikeStationNamed(station.name), lat: station.lat, lon: station.lon),
         ),
       ],
     );

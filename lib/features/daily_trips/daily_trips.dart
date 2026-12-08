@@ -165,10 +165,14 @@ JourneyOption reverseJourney(JourneyOption journey) {
 }
 
 /// The next ways of making [trip] from [now]: the first departure its first ride can catch, then the following
-/// ones of that ride, each with the connections it gets (see [retimeJourney]); at most [count]
+/// ones of that ride, each with the connections it gets (see [retimeJourney]); at most [count]. A trip without
+/// public transport (Vélib) has nothing to wait for: it leaves now.
 List<JourneyOption> upcomingTrips(JourneyOption trip, {required RideLookup lookup, required DateTime now, int count = 3}) {
-  final first = retimeJourney(trip, lookup: lookup, now: now);
   final index = trip.sections.indexWhere((section) => section.kind == SectionKind.transit);
+  if (index < 0) {
+    return [shiftJourney(trip, from: 0, by: now.difference(trip.departure)).copyWith(departure: now, duration: trip.duration)];
+  }
+  final first = retimeJourney(trip, lookup: lookup, now: now);
   final plan = first.rides[index];
   final taken = plan?.ride;
   final list = plan == null ? null : lookup(plan.key);

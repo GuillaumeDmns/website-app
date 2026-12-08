@@ -47,8 +47,8 @@ class _TimeSheetState extends State<_TimeSheet> {
   late DateTime _day;
   late int _hour;
   late int _minute;
-  late final FixedExtentScrollController _hours;
-  late final FixedExtentScrollController _minutes;
+  late FixedExtentScrollController _hours;
+  late FixedExtentScrollController _minutes;
 
   @override
   void initState() {
@@ -97,6 +97,31 @@ class _TimeSheetState extends State<_TimeSheet> {
     }
   }
 
+  /// Shows [time] on the day chips and the wheels
+  void _show(DateTime time) {
+    final local = time.toLocal();
+    _day = DateTime(local.year, local.month, local.day);
+    _hour = local.hour;
+    _minute = local.minute;
+    // New wheels' positions: the old controllers are let go once the wheels have taken the new ones
+    final (hours, minutes) = (_hours, _minutes);
+    _hours = FixedExtentScrollController(initialItem: _hour);
+    _minutes = FixedExtentScrollController(initialItem: _minute);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      hours.dispose();
+      minutes.dispose();
+    });
+  }
+
+  /// Now, leave at or arrive by. "Arriver à" from now proposes half an hour from now: arriving now, every option
+  /// would say "Partez maintenant" and none could be made
+  void _choose(_When choice) => setState(() {
+        if (choice == _When.arriveBy && _when != _When.arriveBy && !_chosen.isAfter(DateTime.now().add(const Duration(minutes: 1)))) {
+          _show(DateTime.now().add(const Duration(minutes: 30)));
+        }
+        _when = choice;
+      });
+
   @override
   void dispose() {
     _hours.dispose();
@@ -132,13 +157,15 @@ class _TimeSheetState extends State<_TimeSheet> {
     }
   }
 
+  /// A time already passed is now ([JourneyRequest.withoutPastTime]): its journeys couldn't be taken
   void _apply() {
     HapticFeedback.lightImpact();
     Navigator.pop(
       context,
-      _when == _When.now
-          ? widget.request.copyWith(datetime: () => null, arriveBy: false)
-          : widget.request.copyWith(datetime: () => _chosen, arriveBy: _when == _When.arriveBy),
+      (_when == _When.now
+              ? widget.request.copyWith(datetime: () => null, arriveBy: false)
+              : widget.request.copyWith(datetime: () => _chosen, arriveBy: _when == _When.arriveBy))
+          .withoutPastTime(DateTime.now()),
     );
   }
 
@@ -249,7 +276,7 @@ class _TimeSheetState extends State<_TimeSheet> {
                         selected: _when == choice,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _when = choice),
+                          onTap: () => _choose(choice),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 150),
                             constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(14) + 24),

@@ -116,7 +116,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _route(
             path: Routes.journeyPath,
-            builder: (context, state) => JourneyScreen(request: JourneyRequest.fromQuery(state.uri.queryParameters)),
+            builder: (context, state) => JourneyScreen(request: JourneyRequest.fromQuery(state.uri.queryParameters).withoutPastTime(DateTime.now())),
           ),
           _route(path: Routes.journeyDetail, builder: (context, state) => JourneyDetailScreen(query: state.uri.query)),
           _route(path: Routes.traffic, builder: (context, state) => const TrafficScreen()),
@@ -152,6 +152,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               final query = state.uri.queryParameters;
               return MapPlaceScreen(
                 position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
+                name: query['name'],
+                address: query['address'],
+                category: query['category'],
               );
             },
           ),

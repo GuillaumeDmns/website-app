@@ -60,6 +60,25 @@ void main() {
     expect(upcomingTrips(trip, lookup: (_) => null, now: now), hasLength(1));
   });
 
+  test('a Vélib trip has nothing to wait for: it leaves now, as long as it takes', () {
+    final bike = journey([
+      walk(saved, 180),
+      JourneySection(
+        kind: SectionKind.bike,
+        departure: saved.add(const Duration(minutes: 3)),
+        arrival: saved.add(const Duration(minutes: 24)),
+        duration: 1260,
+        from: const JourneyPoint(name: 'Station Vélib Châtelet - Rivoli', lat: 48.859, lon: 2.348),
+        to: const JourneyPoint(name: 'Station Vélib Gare de Lyon', lat: 48.844, lon: 2.373),
+      ),
+      walk(saved.add(const Duration(minutes: 24)), 120),
+    ]);
+    final options = upcomingTrips(bike, lookup: (_) => null, now: now);
+    expect(options.single.departure, now);
+    expect(options.single.arrival, now.add(const Duration(minutes: 26)));
+    expect(options.single.duration, 26 * 60);
+  });
+
   group('the last metro', () {
     DateTime at(int hour, int minute) => DateTime.utc(2026, 10, 14, hour, minute);
     ScheduledRide scheduled(DateTime departure) => ScheduledRide(departure: departure, arrival: departure.add(const Duration(minutes: 8)));

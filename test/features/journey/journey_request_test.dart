@@ -64,14 +64,12 @@ void main() {
         'velib': '1',
       });
       expect(JourneyRequest.fromQuery(query), request);
-      expect(request.optionCount, 4);
     });
 
     test('keeps the defaults out of the URL', () {
       const plain = JourneyRequest(from: JourneyPlace.currentLocation(), to: JourneyPlace.stopArea(name: 'Nation', id: 'IDFM:70003'));
 
       expect(plain.toQuery().keys, ['from', 'to', 'toName']);
-      expect(plain.optionCount, 0);
       expect(plain.isComplete, isTrue);
       expect(const JourneyRequest(from: JourneyPlace.currentLocation()).isComplete, isFalse);
     });
@@ -144,5 +142,16 @@ void main() {
       expect(request.copyWith(datetime: () => null).datetime, isNull);
       expect(request.copyWith(arriveBy: false).datetime, request.datetime);
     });
+  });
+
+  test('a time already passed is now again, a minute of grace', () {
+    final now = DateTime.utc(2026, 12, 7, 18, 34);
+    const to = JourneyPlace.stopArea(name: 'Nation', id: 'IDFM:70003');
+    final past = JourneyRequest(to: to, datetime: now.subtract(const Duration(minutes: 12)), arriveBy: true);
+    expect(past.withoutPastTime(now), const JourneyRequest(to: to));
+    final justNow = JourneyRequest(to: to, datetime: now.subtract(const Duration(seconds: 50)));
+    expect(justNow.withoutPastTime(now), justNow);
+    final later = JourneyRequest(to: to, datetime: now.add(const Duration(minutes: 30)), arriveBy: true);
+    expect(later.withoutPastTime(now), later);
   });
 }

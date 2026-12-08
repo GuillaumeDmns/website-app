@@ -57,6 +57,7 @@ class JourneyCard extends ConsumerWidget {
     this.selected = false,
     this.tag,
     this.showFare = false,
+    this.elevatorsOut = const [],
     this.onHover,
   });
 
@@ -73,6 +74,10 @@ class JourneyCard extends ConsumerWidget {
   /// See [faresDiffer]
   final bool showFare;
 
+  /// Step-free journeys asked: the stops where it gets on or off a ride with an elevator out of order
+  /// ([elevatorOutages]), said on the card
+  final List<String> elevatorsOut;
+
   /// Mouse over the card (desktop / web)
   final VoidCallback? onHover;
 
@@ -81,7 +86,6 @@ class JourneyCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = context.colors;
-    final leaveIn = journey.departure.difference(now);
     final minutes = (journey.duration / 60).round();
     final fare = journey.fare;
     final severities = ref.watch(lineSeveritiesProvider);
@@ -132,11 +136,19 @@ class JourneyCard extends ConsumerWidget {
               children: [
                 Text.rich(
                   TextSpan(children: [
+                    // Green while it can be taken; a departure gone said as a plain time
                     TextSpan(
-                      text: leaveInLabel(leaveIn),
-                      style: theme.textTheme.titleSmall?.copyWith(color: colors.live, fontWeight: FontWeight.w600),
+                      text: leaveLabel(journey.departure, now, timed: journey.rides.isNotEmpty),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: departureGone(journey.departure, now, timed: journey.rides.isNotEmpty) ? colors.muted : colors.live,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    TextSpan(text: ' ·\u00a0${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}'),
+                    // The order of the list, read here
+                    TextSpan(
+                      text: ' ·\u00a0${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}',
+                      style: TextStyle(color: scheme.onSurface),
+                    ),
                   ]),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.muted,
@@ -153,10 +165,16 @@ class JourneyCard extends ConsumerWidget {
               ],
             ),
           ),
-          if (troubles.isNotEmpty) ...[
+          if (troubles.isNotEmpty || elevatorsOut.isNotEmpty) ...[
             const SizedBox(height: 9),
             Divider(height: 1, color: scheme.outline),
             const SizedBox(height: 3),
+            // In a wheelchair, what may stop the way first
+            if (elevatorsOut.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: NoticeLine(icon: Icons.elevator_outlined, text: context.l10n.elevatorsOutAt(elevatorsOut.join(', '))),
+              ),
             for (final trouble in troubles.take(2))
               Padding(
                 padding: const EdgeInsets.only(top: 6),

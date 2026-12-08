@@ -173,6 +173,15 @@ RetimedJourney retimeJourney(
   );
 }
 
+/// [journeys] in the order they arrive, the planner's order between those arriving together: the order the results
+/// are read in (by duration, else, which the planner doesn't sort by). Each with its index among [journeys].
+List<({int index, JourneyOption journey})> byArrival(List<JourneyOption> journeys) => [
+      for (final (index, journey) in journeys.indexed) (index: index, journey: journey),
+    ]..sort((a, b) {
+        final arrival = a.journey.arrival.compareTo(b.journey.arrival);
+        return arrival != 0 ? arrival : a.index.compareTo(b.index);
+      });
+
 /// When the traveller can be at the boarding stop of the ride [index] of [journey]: end of the section before it
 /// (waits aside), now for a first section
 DateTime earliestBoarding(JourneyOption journey, int index, DateTime now) => _lastEnd(journey.sections, index) ?? now;

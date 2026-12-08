@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/api/models.dart';
-import '../journey_labels.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
 import '../../../l10n/l10n.dart';
@@ -12,8 +11,9 @@ import '../../../app/theme.dart';
 /// Next departures for a ride, like Citymapper: one row per departure with its times at both stops, mission code,
 /// destination and platform. The [selected] one is raised and scrolled into view when it changes. [compact] (the
 /// journey detail, read before leaving) says each thing once: no clock time on the right repeating the row's, the
-/// destinations only when they differ. Each row keeps its own ride time: missions of a line don't take the same time
-/// (a direct train, a stopping one).
+/// destinations only when they differ; and it never scrolls inside the page: four rows around the one taken (the one
+/// just missed above it), "Tous les départs" unfolding the others in place, the journey kept. Each row keeps its own
+/// ride time: missions of a line don't take the same time (a direct train, a stopping one).
 class RideDepartureList extends StatefulWidget {
   const RideDepartureList({
     super.key,
@@ -58,6 +58,12 @@ class _RideDepartureListState extends State<RideDepartureList> {
 
   /// Rows visible at once; the half row shows the list goes on
   static const _visibleRows = 3.5;
+
+  /// Compact: the rows shown folded, around the one taken
+  static const _foldedRows = 4;
+
+  /// Compact: every departure shown
+  bool _unfolded = false;
 
   final _scroll = ScrollController();
 
@@ -116,6 +122,70 @@ class _RideDepartureListState extends State<RideDepartureList> {
     _rowExtent = MediaQuery.textScalerOf(context).scale(destinations ? _rowHeight : _timesRowHeight);
     final height = (rides.length < _visibleRows ? rides.length : _visibleRows) * _rowExtent + 8;
 
+    Widget row(int i) {
+      final ride = rides[i];
+      final isSelected = i == selectedIndex;
+      final earliest = widget.earliest;
+      return _RideRow(
+        ride: ride,
+        now: widget.now,
+        mode: widget.mode,
+        selected: isSelected,
+        compact: widget.compact,
+        destination: destinations,
+        tooEarly: earliest != null && ride.departure.time.isBefore(earliest.subtract(const Duration(minutes: 1))),
+        onTap: widget.onSelect == null || isSelected || ride.departure.cancelled
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                widget.onSelect!(ride);
+              },
+      );
+    }
+
+    if (widget.compact) {
+      // Folded: the one just missed, the one taken and the next ones; never a frame scrolling inside the page
+      final end = (selectedIndex < 0 ? _foldedRows : selectedIndex - 1 + _foldedRows).clamp(0, rides.length);
+      final start = (end - _foldedRows).clamp(0, rides.length);
+      final shown = _unfolded ? [for (var i = 0; i < rides.length; i++) i] : [for (var i = start; i < end; i++) i];
+      return Container(
+        decoration: BoxDecoration(
+          color: context.colors.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: theme.colorScheme.outline, width: 0.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 4),
+            for (final i in shown) SizedBox(height: _rowExtent, child: row(i)),
+            const SizedBox(height: 4),
+            if (rides.length > _foldedRows) ...[
+              Divider(height: 1, color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+              InkWell(
+                onTap: () => setState(() => _unfolded = !_unfolded),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _unfolded ? context.l10n.fewerDepartures : context.l10n.allDepartures,
+                          style: theme.textTheme.labelLarge,
+                        ),
+                      ),
+                      Icon(_unfolded ? Icons.expand_less : Icons.expand_more, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: context.colors.card,
@@ -133,27 +203,7 @@ class _RideDepartureListState extends State<RideDepartureList> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               itemExtent: _rowExtent,
               itemCount: rides.length,
-              itemBuilder: (context, i) {
-                final ride = rides[i];
-                final isSelected = i == selectedIndex;
-                final earliest = widget.earliest;
-                return _RideRow(
-                  ride: ride,
-                  now: widget.now,
-                  mode: widget.mode,
-                  selected: isSelected,
-                  compact: widget.compact,
-                  destination: destinations,
-                  tooEarly:
-                      earliest != null && ride.departure.time.isBefore(earliest.subtract(const Duration(minutes: 1))),
-                  onTap: widget.onSelect == null || isSelected || ride.departure.cancelled
-                      ? null
-                      : () {
-                          HapticFeedback.selectionClick();
-                          widget.onSelect!(ride);
-                        },
-                );
-              },
+              itemBuilder: (context, i) => row(i),
             ),
           ),
           if (widget.onAllDepartures != null) ...[
@@ -250,8 +300,12 @@ class _RideRow extends StatelessWidget {
     final minutes = arrival?.difference(departure.time).roundedMinutes;
     const figures = [FontFeature.tabularFigures()];
     final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
-    // Over an hour ahead, the time left would be the clock time of the row once more
-    final countdown = !compact || departure.cancelled || departure.atStop == true || departure.time.difference(now).inMinutes < 60;
+    // The minutes left in large figures only for what the real time says, soon: in the journey detail, a timetable's
+    // or a later departure's would be the clock time of the row once more, read as live
+    final countdown = !compact ||
+        departure.cancelled ||
+        departure.atStop == true ||
+        (departure.realtime && departure.time.difference(now) < const Duration(minutes: 15));
 
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -298,15 +352,6 @@ class _RideRow extends StatelessWidget {
                               '${ride.arrivalSource == ArrivalSource.typical ? '~' : ''}${formatClock(arrival)}',
                               style: TextStyle(color: muted, fontSize: 15, fontFeatures: figures),
                             ),
-                            // Where it gets in, as the real time there says
-                            if (platformLabelOf(mode, ride.arrivalPlatform) case final platform? when !largeText)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: Text(
-                                  platform.replaceAll(' ', '\u00a0'),
-                                  style: TextStyle(color: muted, fontSize: 12, fontFeatures: figures),
-                                ),
-                              ),
                             if (minutes != null && minutes > 0 && !largeText && width >= _rideTimeWidth)
                               Padding(
                                 padding: const EdgeInsets.only(left: 6),

@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
@@ -39,10 +42,10 @@ void main() {
     expect(request.queryParameters['to'], 'IDFM:70001');
     expect(find.byType(JourneyCard), findsNWidgets(2));
     // Each option in two lines: when to leave and the arrival, not the times twice nor its first ride's departures
-    // (the detail's), which the results no longer ask
+    // (the detail's), which the results ask to say what the detail will: the options retimed on them
     expect(find.textContaining(RegExp(r'·.arrivée.\d\d:\d\d$'), findRichText: true), findsNWidgets(2));
     expect(find.textContaining(' → '), findsNothing);
-    expect(backend.requestsTo('/api/v2/lines/C01371/rides'), isEmpty);
+    expect(backend.requestsTo('/api/v2/lines/C01371/rides'), isNotEmpty);
     // No category titles: what the planner says of an option is on its card
     expect(find.descendant(of: find.byType(JourneyCard).first, matching: find.text(currentL10n.journeyBest)), findsOneWidget);
     expect(find.text(currentL10n.journeyRapid), findsNothing);
@@ -87,7 +90,7 @@ void main() {
         findsWidgets);
 
     // Another departure chosen here is chosen in GO (its metro ride, step 1), not in the detail alone
-    final rows = find.descendant(of: find.descendant(of: find.byType(RideDepartureList), matching: find.byType(ListView)), matching: find.byType(InkWell));
+    final rows = find.descendant(of: find.byType(RideDepartureList), matching: find.byType(InkWell));
     await tapOn(tester, rows.last);
     expect(go.chosen, [1]);
 
@@ -146,6 +149,8 @@ void main() {
         journey([walk(start, 300), transit(at(9), 1200, line: rerA)]).copyWith(type: 'rapid', tags: ['walking', 'ecologic'], fare: 250),
       ]).toJson());
     });
+    // No real time: the options as planned
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
     await pumpApp(tester, backend);
     await tapOn(tester, find.text('Châtelet'));
     await tapOn(tester, find.text(currentL10n.goThere));
@@ -206,6 +211,45 @@ void main() {
     expect(find.textContaining('Attendre'), findsNothing);
     // The departures stay a list, one under the other
     expect(find.byType(RideDepartureList), findsWidgets);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a transfer is always said, without a walk too; the platform a ride gets in at where it gets off', (tester) async {
+    final backend = standardBackend();
+    DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = inMinutes(2);
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      // As Navitia gives the L then the RER A at La Défense: the ride, a wait, the next ride, no walk between
+      return FakeResponse(JourneyPlan(journeys: [
+        journey([
+          walk(start, 300),
+          transit(at(5), 420, to: gareDeLyon),
+          wait(at(12), 420),
+          transit(at(19), 360, line: rerA, from: gareDeLyon),
+        ]).copyWith(transfers: 1),
+      ]).toJson());
+    });
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+          for (final minutes in [7, 21])
+            Ride(
+              departure: departure(inMinutes(minutes), platform: '1'),
+              destination: 'Nation',
+              arrivalAt: inMinutes(minutes + 7),
+              arrivalSource: ArrivalSource.realtime,
+              arrivalPlatform: '2',
+            ).toJson(),
+        ]));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.byType(JourneyCard));
+
+    expect(find.textContaining(RegExp(r"^Correspondance · \d+.min.d'attente$")), findsOneWidget);
+    expect(find.textContaining('Attendre'), findsNothing);
+    // Gets in at platform 2 there, said once, where it gets off
+    expect(find.textContaining('${currentL10n.getOffAt('Gare de Lyon')} · ${currentL10n.goQuay('2')}', findRichText: true), findsOneWidget);
 
     await closeApp(tester);
   });
@@ -403,24 +447,175 @@ void main() {
     expect(chip(ModeKind.metro).onSelected, isNull);
     await tapKind(ModeKind.bus);
 
-    // The options sheet: the same kinds, those avoided unchosen; the trains chosen again there
-    await tapOn(tester, find.byTooltip(currentL10n.options));
-    final sheet = find.byType(BottomSheet);
-    FilterChip option(ModeKind kind) => tester.widget(find.descendant(of: sheet, matching: find.widgetWithText(FilterChip, kind.label)));
-    expect([for (final kind in ModeKind.transit) option(kind).selected], [true, false, false, true]);
-    await tapOn(tester, find.descendant(of: sheet, matching: find.widgetWithText(FilterChip, ModeKind.train.label)));
-    await tapOn(tester, find.text(currentL10n.apply));
+    await tapKind(ModeKind.train);
     expect(modes(), unorderedEquals(['METRO', 'RER', 'TRANSILIEN', 'TER', 'BUS', 'NOCTILIEN']));
 
     await tapOn(tester, find.widgetWithText(FilterChip, currentL10n.journeyBikeShare));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['bikeShare'], isTrue);
 
-    await tapOn(tester, find.text(currentL10n.leaveInMinutes(15)));
-    final at = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime']!);
-    expect(at.difference(DateTime.now()).inMinutes, inInclusiveRange(13, 15));
-    // And back to now, with the other times after the options
-    expect(find.text(currentL10n.leaveLater), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, currentL10n.nowShort), findsOneWidget);
+    // One way to choose the time, the chip at the top: no other times after the options
+    expect(find.text(currentL10n.leaveInMinutes(15)), findsNothing);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('each option once and in one form: the walking speed alone in its sheet, kept for the next searches', (tester) async {
+    final backend = standardBackend();
+    final store = await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    await tapOn(tester, find.byTooltip(currentL10n.walkingSpeed));
+    final sheet = find.byType(BottomSheet);
+    // Not the modes, step-free journeys nor Vélib once more: they are on the row under the search
+    expect(find.descendant(of: sheet, matching: find.byType(FilterChip)), findsNothing);
+    expect(find.descendant(of: sheet, matching: find.byType(SwitchListTile)), findsNothing);
+    await tapOn(tester, find.descendant(of: sheet, matching: find.text(WalkingSpeed.slow.label)));
+    await tapOn(tester, find.text(currentL10n.apply));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['walkingSpeed'], 'SLOW');
+    expect((await store.readJson('journey_preferences') as Map)['walk'], 'SLOW');
+
+    // The next search walks slowly too
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['walkingSpeed'], 'SLOW');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the results say what the detail will: options retimed on their departures, in the order they arrive',
+      (tester) async {
+    final backend = standardBackend();
+    DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = inMinutes(1);
+      return FakeResponse(JourneyPlan(journeys: [
+        // Planned on a metro in 3 min, arriving in 15 min; the RER arriving in 16 min
+        journey([walk(start, 120), transit(inMinutes(3), 720, to: gareDeLyon)]).copyWith(tags: ['asap']),
+        journey([walk(start, 120), transit(inMinutes(3), 780, line: rerA, to: gareDeLyon)]),
+      ]).toJson());
+    });
+    // The metro's next departure is in 9 min after all: it arrives in 21 min, the RER first
+    backend.on('GET', '/api/v2/lines/*/rides', (request) => FakeResponse([
+          if (request.uri.path.contains(metro1.id))
+            ride(inMinutes(9), ride: const Duration(minutes: 12)).toJson()
+          else
+            ride(inMinutes(3), ride: const Duration(minutes: 13)).toJson(),
+        ]));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    expect(find.text(currentL10n.journeysByArrival), findsOneWidget);
+    final cards = find.byType(JourneyCard);
+    expect(tester.widget<JourneyCard>(cards.at(0)).journey.rides.single.line, rerA);
+    final metro = tester.widget<JourneyCard>(cards.at(1)).journey;
+    expect(metro.arrival.difference(inMinutes(21)).inMinutes.abs(), lessThanOrEqualTo(1));
+    final arrival = formatClock(metro.arrival);
+    expect(find.descendant(of: cards.at(1), matching: find.textContaining(arrival, findRichText: true)), findsOneWidget);
+
+    // The detail says the same arrival
+    await tapOn(tester, cards.at(1));
+    expect(find.textContaining(currentL10n.arrivalAt(arrival), findRichText: true), findsWidgets);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('in a wheelchair: the choice kept, the broken elevators on the cards, "pas accessible" and another option',
+      (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = DateTime.now().toUtc().add(const Duration(minutes: 2));
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      return FakeResponse(JourneyPlan(journeys: [
+        // From Châtelet, whose elevator is out of order (the standard traffic); from Gare de Lyon, arriving later
+        journey([walk(start, 300), transit(at(5), 480, to: nation)]).copyWith(tags: ['asap']),
+        journey([walk(start, 900, to: point(gareDeLyon)), transit(at(15), 300, from: gareDeLyon, to: nation)]),
+      ]).toJson());
+    });
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
+    final store = await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    await tapOn(tester, find.byTooltip(currentL10n.wheelchairJourneys));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['wheelchair'], isTrue);
+    expect((await store.readJson('journey_preferences') as Map)['wheelchair'], isTrue);
+    final cards = find.byType(JourneyCard);
+    expect(find.descendant(of: cards.at(0), matching: find.text(currentL10n.elevatorsOutAt('Châtelet'))), findsOneWidget);
+    expect(find.descendant(of: cards.at(1), matching: find.textContaining(currentL10n.elevatorsOutAt(''))), findsNothing);
+
+    await tapOn(tester, cards.at(0));
+    expect(find.text(currentL10n.journeyNotAccessible), findsOneWidget);
+    final other = find.textContaining(currentL10n.otherAccessibleOption('').split('(').first);
+    expect(other, findsOneWidget);
+    await tapOn(tester, other);
+    // The option from Gare de Lyon, accessible
+    expect(find.text(currentL10n.journeyNotAccessible), findsNothing);
+    expect(find.text('Gare de Lyon'), findsWidgets);
+
+    // Kept for the next search, until turned off
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['wheelchair'], isTrue);
+    await tapOn(tester, find.byTooltip(currentL10n.wheelchairJourneysOn));
+    expect((await store.readJson('journey_preferences') as Map)['wheelchair'], isFalse);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the Vélib option among the first when it arrives as soon, and saved as a daily trip', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = DateTime.now().toUtc().add(const Duration(minutes: 2));
+      DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+      final bike = JourneySection(
+        kind: SectionKind.bike,
+        departure: at(3),
+        arrival: at(24),
+        duration: 1260,
+        from: const JourneyPoint(name: 'Station Vélib Châtelet - Rivoli', lat: 48.859, lon: 2.348),
+        to: const JourneyPoint(name: 'Station Vélib Gare de Lyon', lat: 48.844, lon: 2.373),
+        length: 5900,
+      );
+      // As Navitia lists them: the Vélib option last, after a long walk, arriving as soon as the first
+      return FakeResponse(JourneyPlan(journeys: [
+        journey([walk(start, 300), transit(at(5), 1200, to: gareDeLyon)]).copyWith(tags: ['asap']),
+        journey([walk(start, 240), transit(at(4), 1500, line: rerA, to: gareDeLyon)]),
+        journey([walk(start, 5640)]).copyWith(type: 'non_pt_walk'),
+        journey([walk(start, 180), bike, walk(at(24), 120)]).copyWith(type: 'bike_share'),
+      ]).toJson());
+    });
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
+    final store = await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.widgetWithText(FilterChip, currentL10n.journeyBikeShare));
+
+    final cards = find.byType(JourneyCard);
+    expect(tester.widget<JourneyCard>(cards.at(1)).journey.type, 'bike_share');
+    expect(tester.widget<JourneyCard>(cards.last).journey.type, 'non_pt_walk');
+
+    await tapOn(tester, cards.at(1));
+    await tapOn(tester, find.byTooltip(currentL10n.dailyTripSave));
+    expect(store.values[DailyTrips.key], contains('Station Vélib'));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a single option has no tag: nothing to tell it apart from', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = DateTime.now().toUtc().add(const Duration(minutes: 1));
+      return FakeResponse(JourneyPlan(journeys: [journey([walk(start, 600)]).copyWith(type: 'best', tags: ['proposal'])]).toJson());
+    });
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    expect(find.byType(JourneyCard), findsOneWidget);
+    expect(find.text(currentL10n.journeyBest), findsNothing);
 
     await closeApp(tester);
   });
@@ -521,6 +716,65 @@ void main() {
     final datetime = DateTime.parse(request['datetime'] as String).toLocal();
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     expect((datetime.year, datetime.month, datetime.day), (tomorrow.year, tomorrow.month, tomorrow.day));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('when to leave: "Arriver à" from now proposes half an hour later', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    await tapOn(tester, find.text(currentL10n.nowShort));
+    await tapOn(tester, find.text(currentL10n.timeArriveBy));
+    final proposed = DateTime.now().add(const Duration(minutes: 30));
+    // To the minute it was opened at (a minute may turn meanwhile)
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Text &&
+          [proposed, proposed.subtract(const Duration(minutes: 1))]
+              .any((time) => widget.data == currentL10n.timeSummaryArrive(formatClock(time.toUtc()), currentL10n.today))),
+      findsOneWidget,
+    );
+    await tapOn(tester, find.text(currentL10n.apply));
+    final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+    expect(request['arriveBy'], isTrue);
+    expect(DateTime.parse(request['datetime'] as String).difference(DateTime.now()).inMinutes, inInclusiveRange(28, 30));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a time already passed goes back to now: no options that left already, never "Partez maintenant" for them',
+      (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    // Arriving by a quarter of an hour ago, as a time chosen a while ago and kept: the search leaves now
+    final router = GoRouter.of(tester.element(find.byType(JourneyCard).first));
+    router.replace(Routes.journey(JourneyRequest(
+      from: const JourneyPlace.currentLocation(),
+      to: JourneyPlace.stopArea(name: gareDeLyon.name, id: gareDeLyon.id),
+      datetime: DateTime.now().subtract(const Duration(minutes: 15)),
+      arriveBy: true,
+    )));
+    await settle(tester);
+    final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+    expect(request['datetime'], isNull);
+    expect(request['arriveBy'], isNot(isTrue));
+    expect(find.text(currentL10n.nowShort), findsOneWidget);
+
+    // Chosen in the sheet: the same
+    await tapOn(tester, find.text(currentL10n.nowShort));
+    await tapOn(tester, find.text(currentL10n.timeLeaveAt));
+    await tapOn(tester, find.text(currentL10n.timeTodayCapital));
+    final hours = find.bySemanticsLabel(currentL10n.timeHours);
+    await tester.drag(hours, const Offset(0, 120));
+    await settle(tester);
+    await tapOn(tester, find.text(currentL10n.apply));
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'], isNull);
 
     await closeApp(tester);
   });

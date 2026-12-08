@@ -84,6 +84,30 @@ RideAlerts rideAlerts({
   );
 }
 
+/// The elevators out of order where [journey] gets on and off its rides, by stop area (each once: a transfer's stop
+/// is where one ride ends and the next starts), from each stop's disruptions ([disruptionsOf], null while unknown):
+/// what a wheelchair may not get past. Which of a station's elevators the way takes is unknown: all of them count.
+List<({String stop, List<Disruption> elevators})> elevatorOutages(
+  JourneyOption journey,
+  List<Disruption>? Function(String stopAreaId) disruptionsOf,
+) {
+  final seen = <String>{};
+  return [
+    for (final ride in journey.rides)
+      for (final point in [ride.from, ride.to])
+        if (point?.stopAreaId case final id? when seen.add(id))
+          if ([
+            for (final disruption in disruptionsOf(id) ?? const <Disruption>[])
+              if (disruption.active && disruption.category == DisruptionCategory.elevator) disruption,
+          ] case final elevators when elevators.isNotEmpty)
+            (stop: stopName(point!.name), elevators: elevators),
+  ];
+}
+
+/// [elevatorOutages] of [journey] from a widget: its stops' disruptions watched (the traffic snapshot's, no quota)
+List<({String stop, List<Disruption> elevators})> watchElevatorOutages(WidgetRef ref, JourneyOption journey) =>
+    elevatorOutages(journey, (id) => ref.watch(stopDisruptionsProvider(id)).value);
+
 /// What a ride's [RideAlerts] say in one line: the worst disruption's title (`Travaux sur la ligne J`), else what it
 /// is (`Trafic perturbé`), then its elevators out of order
 String rideAlertsText(RideAlerts alerts) {
