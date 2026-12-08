@@ -1483,5 +1483,7 @@
   "@firstDepartureAt": {"placeholders": {"time": {"type": "String"}}},
   "lastTrain": "Dernier",
   "moreAlertsHere": "{count, plural, =1{1 autre ici} other{{count} autres ici}}",
-  "@moreAlertsHere": {"placeholders": {"count": {"type": "int"}}}
+  "@moreAlertsHere": {"placeholders": {"count": {"type": "int"}}},
+  "moreLines": "{count, plural, =1{1 autre ligne} other{{count} autres lignes}}",
+  "@moreLines": {"placeholders": {"count": {"type": "int"}}}
 }

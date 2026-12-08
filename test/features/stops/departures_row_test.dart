@@ -84,6 +84,29 @@ void main() {
         ['Versailles Rive Droite', 'Saint-Nom-la-Bretèche', 'Paris Saint-Lazare', 'Saint-Cloud']);
   });
 
+  testWidgets('its last departure said first, the following ones up to it', (tester) async {
+    final departures = [for (final minutes in [7, 12, 47]) departure(inMinutes(minutes))];
+    Future<void> show(Departure? last) => tester.pumpWidget(MaterialApp(
+          theme: AppTheme.lightTheme,
+          locale: const Locale('fr'),
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: LineDeparturesRow(row: LineDepartures(line: bus38, destination: 'Gare de Lyon', departures: departures), now: now, last: last),
+          ),
+        ));
+    String details() => tester.widget<Text>(find.byWidgetPredicate((widget) => widget is Text && widget.textSpan != null)).textSpan!.toPlainText();
+    await show(departures[2]);
+    expect(details(), '${currentL10n.lastDepartureAt(formatClock(departures[2].time))} · puis 12 min');
+    // The next but one: nothing in between to list
+    await show(departures[1]);
+    expect(details(), currentL10n.lastDepartureAt(formatClock(departures[1].time)));
+    await show(departures[0]);
+    expect(details(), currentL10n.lastDeparture);
+    await show(null);
+    expect(details(), 'puis 12 et 47 min');
+  });
+
   group('a line and destination of a stop', () {
     Future<void> pump(WidgetTester tester, LineDepartures row, {bool realtimeAvailable = true}) => tester.pumpWidget(MaterialApp(
           theme: AppTheme.lightTheme,

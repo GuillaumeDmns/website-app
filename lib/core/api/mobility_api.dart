@@ -142,9 +142,13 @@ class MobilityApi {
           'date': '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
       });
 
-  /// First and last departures of the lines of [stopAreaId] over the service day running now, and their frequency
-  Future<StopServiceHours> stopServiceHours(String stopAreaId) =>
-      _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}/service-hours', StopServiceHours.fromJson);
+  /// First and last departures of the lines of [stopAreaId] over the service day [date] (the one running now when null),
+  /// and their frequency
+  Future<StopServiceHours> stopServiceHours(String stopAreaId, {DateTime? date}) =>
+      _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}/service-hours', StopServiceHours.fromJson, {
+        if (date != null)
+          'date': '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+      });
 
   /// First and last departures of each direction of [lineId] over the service day running now, and its frequency
   Future<LineServiceHours> lineServiceHours(String lineId) =>

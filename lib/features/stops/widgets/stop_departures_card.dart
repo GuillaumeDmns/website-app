@@ -10,15 +10,19 @@ import '../../../core/widgets/line_badge.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../journey/journey_labels.dart';
+import '../../service_hours/service_hours.dart';
 
 /// Minutes on foot for [meters] (about 80 m a minute)
 int walkingMinutes(int meters) => (meters / 80).ceil().clamp(1, 999);
 
 /// Next departures of a stop area, one row per line and destination (Citymapper's "nearby" card).
 class StopDeparturesCard extends StatelessWidget {
-  const StopDeparturesCard({super.key, required this.departures, required this.now, this.maxRows = 6, this.onLongPress});
+  const StopDeparturesCard({super.key, required this.departures, required this.now, this.maxRows = 6, this.onLongPress, this.hours});
 
   final StopDepartures departures;
+
+  /// The stop's service today, for a row's last departure; none while unknown
+  final StopServiceHours? hours;
   final DateTime now;
   final int maxRows;
 
@@ -67,7 +71,7 @@ class StopDeparturesCard extends StatelessWidget {
             ),
           for (final (index, row) in rows.take(maxRows).indexed) ...[
             if (index > 0) const Divider(indent: 48),
-            LineDeparturesRow(row: row, now: now, realtimeAvailable: departures.realtimeAvailable),
+            LineDeparturesRow(row: row, now: now, realtimeAvailable: departures.realtimeAvailable, last: lastOf(hours, row)),
           ],
           if (hidden > 0)
             Padding(
@@ -120,6 +124,12 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
   return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
 }
 
+/// The last departure today of [row]'s direction among its departures, from its stop's [hours] ([lastDepartureOf])
+Departure? lastOf(StopServiceHours? hours, LineDepartures row) {
+  final line = hours?.lines.where((line) => line.line.id == row.line.id).firstOrNull;
+  return line == null ? null : lastDepartureOfLine(line, row.departures, row.destination);
+}
+
 /// A stop's rows (a line towards a destination), the next departure first: the order of the home page's cards
 List<LineDepartures> nextFirst(Iterable<LineDepartures> rows) {
   DateTime? first(LineDepartures row) => row.departures.where((departure) => !departure.cancelled).firstOrNull?.time;
@@ -142,9 +152,14 @@ class LineDeparturesRow extends StatelessWidget {
     this.showBadge = true,
     this.approach,
     this.followed = false,
+    this.last,
   });
 
   final LineDepartures row;
+
+  /// Its direction's last departure today among those listed: said first in the warning color (`Dernier départ`,
+  /// `Dernier à 00:33`), the following ones listed up to it
+  final Departure? last;
   final DateTime now;
 
   /// False under its line's header (a stop's page): its place kept, the destinations in line with the header's text
@@ -169,8 +184,17 @@ class LineDeparturesRow extends StatelessWidget {
     final first = departures.firstOrNull;
     // Large text: fewer times, so that the line stays readable
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final following = followingDepartures(departures, now, mode: row.line.mode, count: textScale >= 1.3 ? 1 : 2);
+    final upToLast = last == null ? departures : departures.sublist(0, departures.indexOf(last!).clamp(0, departures.length));
+    final following = last == first ? null : followingDepartures(upToLast, now, mode: row.line.mode, count: textScale >= 1.3 ? 1 : 2);
+    final lastNote = switch (last) {
+      null => null,
+      final last when last == first => context.l10n.lastDeparture,
+      final last => context.l10n.lastDepartureAt(formatClock(last.aimedTime ?? last.time)),
+    };
+    // Its last departure first, never cut off at the end of the line (`Dernier à 00:33 · puis 12 et 30 min`)
+    final lastFirst = lastNote != null;
     final notes = [
+      ?lastNote,
       ?approach,
       ?following,
       if (first != null && !first.realtime && !first.cancelled && realtimeAvailable) context.l10n.goScheduled,
@@ -178,9 +202,24 @@ class LineDeparturesRow extends StatelessWidget {
       ?platformLabel(row.line, first?.platform)?.replaceAll(' ', '\u00a0'),
       if (first != null && first.shortTrain && !first.cancelled) context.l10n.shortTrain,
       ?first?.note,
-    ].join(' · ');
+    ];
     // `puis 12 et 47 min · voie 2` goes on from the departure on the right; alone, a note starts its own line
-    final details = (following != null && approach == null) || notes.isEmpty ? notes : '${notes[0].toUpperCase()}${notes.substring(1)}';
+    final capitalized = !((following != null && approach == null && !lastFirst) || notes.isEmpty);
+    final mutedStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: context.colors.muted,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final details = notes.isEmpty
+        ? null
+        : TextSpan(children: [
+            for (final (index, note) in notes.indexed) ...[
+              if (index > 0) const TextSpan(text: ' · '),
+              TextSpan(
+                text: index == 0 && capitalized ? '${note[0].toUpperCase()}${note.substring(1)}' : note,
+                style: note == lastNote ? TextStyle(color: context.colors.warning, fontWeight: FontWeight.w600) : null,
+              ),
+            ],
+          ]);
     final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -203,18 +242,15 @@ class LineDeparturesRow extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (details.isNotEmpty)
+                if (details != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
+                    child: Text.rich(
                       details,
                       // Large text: on two lines rather than cut to "puis 1 min · Mé…"
                       maxLines: textScale >= 1.3 ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.colors.muted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                      style: mutedStyle,
                     ),
                   ),
               ],
@@ -271,12 +307,16 @@ class TrainDepartureRow extends StatelessWidget {
     this.onLongPress,
     this.followed = false,
     this.showBadge = true,
+    this.last = false,
   });
 
   final LineSummary line;
 
   /// False under its line's header (a stop's page): its place kept, in line with the header's text
   final bool showBadge;
+
+  /// The last train of its direction today: `Dernier` by its mission, in the warning color
+  final bool last;
   final Departure departure;
   final String destination;
   final DateTime now;
@@ -323,6 +363,14 @@ class TrainDepartureRow extends StatelessWidget {
                 Row(
                   children: [
                     if (followed) const FollowedBell(),
+                    if (last)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Text(
+                          context.l10n.lastTrain,
+                          style: theme.textTheme.bodySmall?.copyWith(color: colors.warning, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     if (departure.mission case final mission?)
                       Padding(
                         padding: const EdgeInsets.only(right: 6),

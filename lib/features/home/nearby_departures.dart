@@ -22,6 +22,7 @@ import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_widgets.dart';
 import '../favorites/favorites_controller.dart';
+import '../service_hours/service_hours.dart';
 import '../stops/widgets/stop_departures_card.dart';
 
 typedef NearbyKey = ({double lat, double lon});
@@ -295,6 +296,7 @@ class NearbyDeparturesList extends ConsumerWidget {
                 child: StopDeparturesCard(
                   departures: departures,
                   now: now,
+                  hours: ref.watch(stopServiceHoursProvider(departures.stop.id)).value,
                   // A long press saves the stop (or takes it out, "Annuler" putting it back) without opening it
                   onLongPress: () {
                     final favorites = ref.read(favoritesProvider.notifier);

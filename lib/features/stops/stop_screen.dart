@@ -350,6 +350,7 @@ class _DepartureList extends ConsumerWidget {
     Widget departureRow(LineDepartures row, {bool showBadge = true}) => LineDeparturesRow(
           row: row,
           now: now,
+          last: lastOf(hours, row),
           realtimeAvailable: departures.realtimeAvailable,
           showBadge: showBadge,
           approach: switch (row.departures.firstOrNull) {
@@ -367,6 +368,36 @@ class _DepartureList extends ConsumerWidget {
         );
 
     final groups = _groups(rows);
+    // The lines without departure in the next two hours, what their service says in their place (closed ones aside: their
+    // chip and card say it); the next service day asked once one's is over, for when it resumes
+    final closed = ref.watch(stopClosedLinesProvider(stop.id)).value ?? const <String>{};
+    final listed = {for (final row in rows) row.line.id};
+    final silent = [
+      for (final line in stop.lines)
+        if (!listed.contains(line.id) && !closed.contains(line.id) && (keep == null || keep!.contains(line.id)))
+          if (hours?.lines.where((hours) => hours.line.id == line.id).firstOrNull case final lineHours?) (line, lineHours),
+    ];
+    final over = silent.any((entry) => entry.$2.directions.every((direction) => now.isAfter(direction.last)));
+    final next = over && hours != null
+        ? ref.watch(stopNextServiceHoursProvider((
+            stopAreaId: stop.id,
+            date: DateTime(hours.date.year, hours.date.month, hours.date.day + 1),
+          ))).value
+        : null;
+    int rank(LineSummary line) => ModeKind.transit.indexOf(ModeKind.of(line.mode));
+    // Those starting soon first (a night bus, the replacement buses tonight), in the order they start; the ones over last
+    DateTime soonest(LineServiceHours hours) => hours.directions.every((direction) => now.isAfter(direction.last))
+        ? DateTime(9999)
+        : hours.directions.map((direction) => direction.first).reduce((a, b) => a.isBefore(b) ? a : b);
+    final notes = [
+      for (final (line, lineHours) in silent)
+        if (lineServiceNote(lineHours, now, next: next?.lines.where((hours) => hours.line.id == line.id).firstOrNull)
+            case final note?)
+          (line: line, note: note, soonest: soonest(lineHours)),
+    ]..sort((a, b) {
+        final kind = rank(a.line).compareTo(rank(b.line));
+        return kind != 0 ? kind : a.soonest.compareTo(b.soonest);
+      });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -375,7 +406,7 @@ class _DepartureList extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: NoticeLine(icon: Icons.schedule, text: context.l10n.realtimeUnavailable),
           ),
-        if (rows.isEmpty)
+        if (rows.isEmpty && notes.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(context.l10n.noDepartureTwoHours, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
@@ -397,6 +428,10 @@ class _DepartureList extends ConsumerWidget {
                 destination: train.destination,
                 now: now,
                 showBadge: false,
+                last: switch (hours?.lines.where((line) => line.line.id == group.first.line.id).firstOrNull) {
+                  final line? => lastDepartureOfLine(line, [train.departure], train.destination) != null,
+                  null => false,
+                },
                 // That very train: where it is, the stations it served, its next ones
                 onTap: () => openDepartureVehicle(context, line: group.first.line, stopId: stop.id, departure: train.departure, destination: train.destination),
                 onLongPress: follow(group.first, train.destination, train.departure),
@@ -408,6 +443,11 @@ class _DepartureList extends ConsumerWidget {
               if (index > 0) const Divider(indent: 48),
               departureRow(row, showBadge: false),
             ],
+        ],
+        // A row each after the lines that leave soon, its header saying it; the many of a large station at night folded
+        if (notes.isNotEmpty) ...[
+          if (groups.isNotEmpty) const Divider(height: 1),
+          _SilentLines(lines: [for (final entry in notes) (line: entry.line, note: entry.note)], stopId: stop.id),
         ],
       ],
     );
@@ -457,11 +497,64 @@ String? vehicleApproach(Departure departure, String stopId, List<Vehicle> vehicl
   return null;
 }
 
+/// The lines of a stop without departure in the next two hours, a row each (its header with what its service says,
+/// `Service terminé, reprise 06:09`), at most [_shown] before "N autres lignes" unfolding them in place
+class _SilentLines extends StatefulWidget {
+  const _SilentLines({required this.lines, required this.stopId});
+
+  final List<({LineSummary line, String note})> lines;
+  final String stopId;
+
+  static const _shown = 4;
+
+  @override
+  State<_SilentLines> createState() => _SilentLinesState();
+}
+
+class _SilentLinesState extends State<_SilentLines> {
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = widget.lines;
+    final folded = !_all && lines.length > _SilentLines._shown + 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, entry) in (folded ? lines.take(_SilentLines._shown) : lines).indexed) ...[
+          if (index > 0) const Divider(height: 1, indent: 48),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: StopLineHeader(
+              line: entry.line,
+              frequency: entry.note,
+              onTap: () => context.push(Routes.line(entry.line.id, at: widget.stopId)),
+            ),
+          ),
+        ],
+        if (folded)
+          InkWell(
+            onTap: () => setState(() => _all = true),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(48, 10, 0, 10),
+              child: Text(
+                context.l10n.moreLines(lines.length - _SilentLines._shown),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// A line's badge over its departures, with how often it runs now (`toutes les 12–15 min`); a chevron: it opens the line
 class StopLineHeader extends StatelessWidget {
   const StopLineHeader({super.key, required this.line, required this.frequency, required this.onTap});
 
   final LineSummary line;
+
+  /// How often it runs now (`toutes les 12–15 min`); without departure soon, what its service says
   final String? frequency;
   final VoidCallback onTap;
 

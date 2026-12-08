@@ -12,6 +12,7 @@ import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../journey/journey_request.dart';
+import '../service_hours/service_hours.dart';
 import '../stops/stop_screen.dart';
 import '../traffic/traffic_providers.dart';
 import '../stops/widgets/stop_departures_card.dart';
@@ -336,7 +337,12 @@ class FavoriteStopsSection extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: switch (ref.watch(stopDeparturesProvider(stop.stopAreaId!))) {
-              AsyncValue(:final value?) => StopDeparturesCard(departures: value, now: now, maxRows: 4),
+              AsyncValue(:final value?) => StopDeparturesCard(
+                departures: value,
+                now: now,
+                maxRows: 4,
+                hours: ref.watch(stopServiceHoursProvider(stop.stopAreaId!)).value,
+              ),
               AsyncValue(:final error?) => Card(
                   child: ListTile(
                     title: Text(stop.label ?? ''),

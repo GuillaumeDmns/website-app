@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/service_hours/service_hours.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
@@ -10,6 +11,7 @@ import 'package:website_app/features/stops/widgets/stop_line_chips.dart';
 import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/fake_backend.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
@@ -155,6 +157,83 @@ void main() {
     await tapOn(tester, chip(rerA.id));
     expect(find.text('Nation'), findsOneWidget);
     expect(find.text(metroStopped.title!), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a stop's departures say their line's last one, and in the place of a line without any, its service",
+      (tester) async {
+    const replacementA = LineSummary(id: 'C01849', name: 'A', mode: TransportMode.bus, color: 'FF1400', replacement: true);
+    final now = DateTime.now().toUtc();
+    DateTime inMinutes(int minutes) => now.add(Duration(minutes: minutes));
+    final backend = standardBackend();
+    backend.get('/api/v2/stops/IDFM:70001', const StopAreaDetail(id: 'IDFM:70001', name: 'Châtelet', lat: 48.8584, lon: 2.3470,
+        lines: [metro1, rerA, replacementA]).toJson());
+    backend.get('/api/v2/stops/IDFM:70001/departures', StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
+      LineDepartures(line: metro1, destination: 'Nation', departures: [departure(inMinutes(3), aimed: inMinutes(2))]),
+    ]).toJson());
+    ServiceDirection direction(String name, int first, int last) => ServiceDirection(name: name, first: inMinutes(first), last: inMinutes(last));
+    StopServiceHours day(DateTime date, List<LineServiceHours> lines) => StopServiceHours(stop: chatelet, date: date, lines: lines);
+    final today = DateTime(2026, 12, 8);
+    backend.on('GET', '/api/v2/stops/IDFM:70001/service-hours', (request) => FakeResponse(switch (request.queryParameters['date']) {
+          // The next service day: the RER from 5:40, say
+          '2026-12-09' => day(DateTime(2026, 12, 9), [
+              LineServiceHours(line: rerA, date: DateTime(2026, 12, 9), directions: [direction('Fontenay-sous-Bois', 450, 1300)]),
+            ]),
+          _ => day(today, [
+              LineServiceHours(line: metro1, date: today, directions: [direction('Nation', -900, 2)]),
+              LineServiceHours(line: rerA, date: today, directions: [direction('Fontenay-sous-Bois', -900, -30)]),
+              LineServiceHours(line: replacementA, date: today, directions: [direction('Gare Saint-Lazare', 150, 190)]),
+            ]),
+        }.toJson()));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+
+    // The metro's next departure is its last one
+    final row = tester.widget<LineDeparturesRow>(find.byType(LineDeparturesRow));
+    expect(row.last, row.row.departures.first);
+    expect(find.textContaining(currentL10n.lastDeparture, findRichText: true), findsOneWidget);
+    // The RER over tonight, when it resumes; the replacement bus's first one
+    expect(find.text(currentL10n.serviceEndedResumes(formatClock(inMinutes(450)))), findsOneWidget);
+    expect(find.text(currentL10n.firstDepartureAt(formatClock(inMinutes(150)))), findsOneWidget);
+    expect(backend.requestsTo('/api/v2/stops/IDFM:70001/service-hours').map((request) => request.queryParameters['date']), contains('2026-12-09'));
+    // In the order of their kinds, under their headers
+    expect([for (final header in tester.widgetList<StopLineHeader>(find.byType(StopLineHeader))) header.line.id],
+        [metro1.id, rerA.id, replacementA.id]);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a large station at night: its lines without departure a row each, those starting soon first, the rest folded",
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    DateTime inMinutes(int minutes) => now.add(Duration(minutes: minutes));
+    final buses = [for (var n = 1; n <= 7; n++) LineSummary(id: 'B$n', name: '${100 + n}', mode: TransportMode.bus)];
+    final backend = standardBackend();
+    backend.get('/api/v2/stops/IDFM:70001', StopAreaDetail(id: 'IDFM:70001', name: 'Châtelet', lat: 48.8584, lon: 2.3470,
+        lines: [metro1, ...buses]).toJson());
+    backend.get('/api/v2/stops/IDFM:70001/departures', StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
+      LineDepartures(line: metro1, destination: 'Nation', departures: [departure(inMinutes(3))]),
+    ]).toJson());
+    final today = DateTime(2026, 12, 8);
+    backend.get('/api/v2/stops/IDFM:70001/service-hours', StopServiceHours(stop: chatelet, date: today, lines: [
+      for (final (index, bus) in buses.indexed)
+        LineServiceHours(line: bus, date: today, directions: [
+          // The last one a night bus starting in 40 min, the others over
+          index == 6
+              ? ServiceDirection(name: 'Nuit', first: inMinutes(40), last: inMinutes(300))
+              : ServiceDirection(name: 'Jour', first: inMinutes(-1000), last: inMinutes(-30)),
+        ]),
+    ]).toJson());
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+
+    final headers = [for (final header in tester.widgetList<StopLineHeader>(find.byType(StopLineHeader))) header];
+    // The metro, then the night bus first, three of those over, then "3 autres lignes"
+    expect([for (final header in headers) header.line.id], [metro1.id, 'B7', 'B1', 'B2', 'B3']);
+    expect(headers[1].frequency, currentL10n.firstDepartureAt(formatClock(inMinutes(40))));
+    await tapOn(tester, find.text(currentL10n.moreLines(3)));
+    expect(find.byType(StopLineHeader), findsNWidgets(8));
 
     await closeApp(tester);
   });
