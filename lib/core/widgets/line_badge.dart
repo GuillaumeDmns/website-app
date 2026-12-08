@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../utils/colors.dart';
 
-/// Line badge with the IDFM look: round metro, rounded RER/Transilien, framed tram, square bus.
+/// Line badge with the IDFM look: round metro, rounded RER/Transilien, framed tram, square bus. A bus replacing a train
+/// ([LineSummary.replacement], named `A`, `L` like it) is a bus badge never the train's: white, framed in the train's
+/// color, a bus before its name (the audit's S5: Place de Belgique's `A` read as the RER A).
 class LineBadge extends StatelessWidget {
   const LineBadge(this.line, {super.key, this.size = 28});
 
@@ -22,6 +24,24 @@ class LineBadge extends StatelessWidget {
       letterSpacing: -0.3,
     );
 
+    if (line.replacement) {
+      return _box(
+        minWidth: size * 1.3,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: background, width: size * 0.09),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.directions_bus, size: size * 0.5, color: Colors.black),
+            SizedBox(width: size * 0.04),
+            Text(name, style: textStyle.copyWith(color: Colors.black)),
+          ],
+        ),
+      );
+    }
     return switch (line.mode) {
       TransportMode.metro => _box(
           width: size,
