@@ -799,10 +799,12 @@ void main() {
         ),
       );
       final card = find.byType(GoRideCard);
-      // The user's dot is drawn last, over the rail and the stops
-      final me = tester.getCenter(find.descendant(of: card, matching: find.byType(Positioned)).last).dy;
-      final left = tester.getCenter(find.descendant(of: card, matching: find.text('Châtelet'))).dy;
-      final next = tester.getCenter(find.descendant(of: card, matching: find.text('Gare de Lyon'))).dy;
+      final me = tester.getCenter(find.descendant(of: card, matching: find.byKey(goUserDotKey))).dy;
+      // A stop's dot is in the middle of its row (its name is not, with a line under it)
+      double row(String name) =>
+          tester.getCenter(find.ancestor(of: find.descendant(of: card, matching: find.text(name)), matching: find.byType(Row)).first).dy;
+      final left = row('Châtelet');
+      final next = row('Gare de Lyon');
       await closeApp(tester);
       return (me - left) / (next - left);
     }
