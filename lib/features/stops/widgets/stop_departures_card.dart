@@ -71,7 +71,13 @@ class StopDeparturesCard extends StatelessWidget {
             ),
           for (final (index, row) in rows.take(maxRows).indexed) ...[
             if (index > 0) const Divider(indent: 48),
-            LineDeparturesRow(row: row, now: now, realtimeAvailable: departures.realtimeAvailable, last: lastOf(hours, row)),
+            LineDeparturesRow(
+              row: row,
+              now: now,
+              realtimeAvailable: departures.realtimeAvailable,
+              last: lastOf(hours, row),
+              sayShortTrain: shortTrainsDiffer(rows.where((other) => other.line.id == row.line.id)),
+            ),
           ],
           if (hidden > 0)
             Padding(
@@ -124,6 +130,11 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
   return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
 }
 
+/// Whether a short train among [rows] (a line's at a stop) is worth saying: only when another one is said long, not when
+/// they all are short (Bécon) or their length is unknown
+bool shortTrainsDiffer(Iterable<LineDepartures> rows) =>
+    rows.any((row) => row.departures.any((departure) => departure.trainLength == TrainLength.long));
+
 /// The last departure today of [row]'s direction among its departures, from its stop's [hours] ([lastDepartureOf])
 Departure? lastOf(StopServiceHours? hours, LineDepartures row) {
   final line = hours?.lines.where((line) => line.line.id == row.line.id).firstOrNull;
@@ -153,9 +164,13 @@ class LineDeparturesRow extends StatelessWidget {
     this.approach,
     this.followed = false,
     this.last,
+    this.sayShortTrain = true,
   });
 
   final LineDepartures row;
+
+  /// False when its short trains are no different from the others of the line there (all of them short: Bécon)
+  final bool sayShortTrain;
 
   /// Its direction's last departure today among those listed: said first in the warning color (`Dernier départ`,
   /// `Dernier à 00:33`), the following ones listed up to it
@@ -200,7 +215,7 @@ class LineDeparturesRow extends StatelessWidget {
       if (first != null && !first.realtime && !first.cancelled && realtimeAvailable) context.l10n.goScheduled,
       // Kept whole when the line wraps: never "voie" at the end of one line and "B" on the next
       ?platformLabel(row.line, first?.platform)?.replaceAll(' ', '\u00a0'),
-      if (first != null && first.shortTrain && !first.cancelled) context.l10n.shortTrain,
+      if (sayShortTrain && first != null && first.shortTrain && !first.cancelled) context.l10n.shortTrain,
       ?first?.note,
     ];
     // `puis 12 et 47 min · voie 2` goes on from the departure on the right; alone, a note starts its own line
@@ -308,7 +323,11 @@ class TrainDepartureRow extends StatelessWidget {
     this.followed = false,
     this.showBadge = true,
     this.last = false,
+    this.sayShortTrain = true,
   });
+
+  /// False when its being short is no different from the other trains of its board (all of them short)
+  final bool sayShortTrain;
 
   final LineSummary line;
 
@@ -380,7 +399,7 @@ class TrainDepartureRow extends StatelessWidget {
                   ],
                 ),
                 // Where to wait on the platform, what the real time says of this stop
-                if ([if (departure.shortTrain && !departure.cancelled) context.l10n.shortTrain, ?departure.note] case final notes
+                if ([if (sayShortTrain && departure.shortTrain && !departure.cancelled) context.l10n.shortTrain, ?departure.note] case final notes
                     when notes.isNotEmpty)
                   Text(
                     _capitalized(notes.join(' · ')),

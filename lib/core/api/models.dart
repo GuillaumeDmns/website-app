@@ -321,6 +321,9 @@ abstract class Connection with _$Connection {
     required String id,
     required String name,
     int? minTransferSeconds,
+
+    /// Its lines: what one finds there (none from a backend that doesn't say)
+    @Default([]) List<LineSummary> lines,
   }) = _Connection;
 
   factory Connection.fromJson(Map<String, dynamic> json) => _$ConnectionFromJson(json);

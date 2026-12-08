@@ -107,6 +107,15 @@ void main() {
     expect(details(), 'puis 12 et 47 min');
   });
 
+  test('a short train said only when another one is long', () {
+    LineDepartures row(List<TrainLength?> lengths) => LineDepartures(line: rerA, destination: 'Boissy', departures: [
+          for (final length in lengths) departure(inMinutes(5)).copyWith(trainLength: length),
+        ]);
+    expect(shortTrainsDiffer([row([TrainLength.short, TrainLength.short])]), isFalse);
+    expect(shortTrainsDiffer([row([TrainLength.short, null])]), isFalse);
+    expect(shortTrainsDiffer([row([TrainLength.short]), row([TrainLength.long])]), isTrue);
+  });
+
   group('a line and destination of a stop', () {
     Future<void> pump(WidgetTester tester, LineDepartures row, {bool realtimeAvailable = true}) => tester.pumpWidget(MaterialApp(
           theme: AppTheme.lightTheme,

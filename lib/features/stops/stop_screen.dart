@@ -268,6 +268,17 @@ class _StopContentState extends ConsumerState<_StopContent> {
                           ListTile(
                             leading: const IconBubble(Icons.directions_walk, size: 32),
                             title: Text(connection.name),
+                            // What one finds there, as in the search
+                            subtitle: connection.lines.isEmpty
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Wrap(
+                                      spacing: 4,
+                                      runSpacing: 4,
+                                      children: [for (final line in connection.lines) LineBadge(line, size: 20)],
+                                    ),
+                                  ),
                             trailing: connection.minTransferSeconds == null
                                 ? const Icon(Icons.chevron_right)
                                 : Text(
@@ -350,6 +361,7 @@ class _DepartureList extends ConsumerWidget {
     Widget departureRow(LineDepartures row, {bool showBadge = true}) => LineDeparturesRow(
           row: row,
           now: now,
+          sayShortTrain: shortTrainsDiffer(rows.where((other) => other.line.id == row.line.id)),
           last: lastOf(hours, row),
           realtimeAvailable: departures.realtimeAvailable,
           showBadge: showBadge,
@@ -428,6 +440,7 @@ class _DepartureList extends ConsumerWidget {
                 destination: train.destination,
                 now: now,
                 showBadge: false,
+                sayShortTrain: shortTrainsDiffer(group),
                 last: switch (hours?.lines.where((line) => line.line.id == group.first.line.id).firstOrNull) {
                   final line? => lastDepartureOfLine(line, [train.departure], train.destination) != null,
                   null => false,

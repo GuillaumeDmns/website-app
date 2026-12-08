@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
@@ -234,6 +235,50 @@ void main() {
     expect(headers[1].frequency, currentL10n.firstDepartureAt(formatClock(inMinutes(40))));
     await tapOn(tester, find.text(currentL10n.moreLines(3)));
     expect(find.byType(StopLineHeader), findsNWidgets(8));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('each thing said once: a line not stopping its chip crossed and its card; short trains only among long ones; '
+      'the walking connections with their lines', (tester) async {
+    final now = DateTime.now().toUtc();
+    DateTime inMinutes(int minutes) => now.add(Duration(minutes: minutes));
+    Departure train(int minutes, TrainLength length) => departure(inMinutes(minutes), mission: 'UPAC').copyWith(trainLength: length);
+    final backend = standardBackend();
+    backend.get('/api/v2/stops/IDFM:70001', const StopAreaDetail(id: 'IDFM:70001', name: 'Châtelet', lat: 48.8584, lon: 2.3470,
+        lines: [metro1, rerA, bus38],
+        connections: [Connection(id: 'IDFM:70007', name: 'Les Halles', minTransferSeconds: 240, lines: [metro1])]).toJson());
+    var lengths = [TrainLength.short, TrainLength.short];
+    backend.on('GET', '/api/v2/stops/IDFM:70001/departures', (_) => FakeResponse(StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
+          LineDepartures(line: rerA, destination: 'Boissy', departures: [train(4, lengths[0]), train(12, lengths[1])]),
+        ]).toJson()));
+    backend.get('/api/v2/stops/IDFM:70001/disruptions', [
+      (const Disruption(id: 'closed', severity: DisruptionSeverity.blocking, category: DisruptionCategory.traffic,
+          title: 'Bus 38 : arrêt Châtelet non desservi', active: true, lineIds: ['C02000'])).toJson()..['here'] = true,
+    ]);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+
+    // The bus 38 not stopping here (standard backend's closed lines): its chip crossed, its card, nothing else
+    expect(find.descendant(of: find.byType(StopLineChips), matching: find.byIcon(Icons.block)), findsOneWidget);
+    expect(find.text('Bus 38 : arrêt Châtelet non desservi'), findsOneWidget);
+    expect(find.text(currentL10n.notServedLines('Bus 38')), findsNothing);
+    // Every train short: none says so
+    expect(find.text('Train court'), findsNothing);
+    // Les Halles with its lines
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Les Halles'),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+      ),
+      findsOneWidget,
+    );
+
+    // A long one among them: the short one says it
+    lengths = [TrainLength.short, TrainLength.long];
+    ProviderScope.containerOf(tester.element(find.byType(StopScreen))).invalidate(stopDeparturesProvider(chatelet.id));
+    await settle(tester);
+    expect(find.text('Train court'), findsOneWidget);
 
     await closeApp(tester);
   });
