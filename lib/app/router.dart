@@ -20,6 +20,7 @@ import '../features/journey/journey_detail_screen.dart';
 import '../features/journey/journey_request.dart';
 import '../features/journey/journey_screen.dart';
 import '../features/lines/line_screen.dart';
+import '../features/vehicle/vehicle_screen.dart';
 import '../features/onboarding/onboarding.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/search/search_screen.dart';
@@ -168,6 +169,22 @@ final routerProvider = Provider<GoRouter>((ref) {
               lineId: state.uri.queryParameters['line'],
               date: DateTime.tryParse(state.uri.queryParameters['date'] ?? ''),
             ),
+          ),
+          _route(
+            path: '${Routes.vehiclesPath}/:lineId',
+            builder: (context, state) {
+              final query = state.uri.queryParameters;
+              return VehicleScreen(
+                lineId: state.pathParameters['lineId']!,
+                vehicle: query['vehicle'],
+                at: query['at'],
+                trainNumber: query['train'],
+                aimed: DateTime.tryParse(query['aimed'] ?? ''),
+                towards: query['to'],
+                follow: query['follow'] == '1',
+                line: state.extra is LineSummary ? state.extra! as LineSummary : null,
+              );
+            },
           ),
           _route(
             path: '/lines/:lineId',

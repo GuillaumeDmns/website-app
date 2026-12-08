@@ -17,7 +17,6 @@ import '../../core/platform/share.dart';
 import '../../core/utils/colors.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
-import '../../core/widgets/size_reporter.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/location/location_providers.dart';
 import '../../l10n/l10n.dart';
@@ -29,7 +28,6 @@ import 'line_graph.dart';
 import 'line_vehicles.dart';
 import 'vehicle_sheet.dart';
 import 'widgets/line_stop_tile.dart';
-import 'widgets/vehicle_follow_card.dart';
 
 final lineDetailProvider = FutureProvider.autoDispose.family<LineDetail, String>(
   (ref, lineId) => ref.mobilityApi.line(lineId),
@@ -72,50 +70,6 @@ class _LineScreenState extends ConsumerState<LineScreen> {
 
   BranchPath _pathOf(LineBranch branch) => _paths[branch] ??= BranchPath(branch);
 
-  /// Vehicle the map keeps in view ("Suivre" in its sheet), until stopped or gone: the page is then its card alone,
-  /// the sheet lowered to it
-  String? _followed;
-
-  /// The vehicle followed as last seen: found again in a fetch where its id changed ([sameVehicle])
-  Vehicle? _followedSeen;
-
-  /// The sheet is fitted to the follow card anew (a vehicle just followed)
-  bool _newFollow = false;
-
-  void _follow(Vehicle vehicle) {
-    setState(() {
-      _followed = vehicle.id;
-      _followedSeen = vehicle;
-      _newFollow = true;
-    });
-    _keepInAddress(vehicle: vehicle.id, follow: true);
-  }
-
-  void _stopFollowing() {
-    setState(() {
-      _followed = null;
-      _followedSeen = null;
-    });
-    PanelSheetScope.unfit(context);
-    _keepInAddress();
-  }
-
-  /// The page's address with the vehicle open or followed (none: neither), the rest of where the user came from kept:
-  /// going back to the page opens them again ([_reopen]). The same page, its state kept.
-  void _keepInAddress({String? vehicle, bool follow = false}) {
-    if (!mounted || (widget.vehicle == vehicle && widget.follow == follow)) {
-      return;
-    }
-    GoRouter.of(context).replace(Routes.line(
-      widget.lineId,
-      at: widget.at,
-      direction: widget.direction,
-      towards: widget.towards,
-      vehicle: vehicle,
-      follow: follow,
-    ));
-  }
-
   /// Where the user came from applied once, the line known: the direction (or the destination) it opens on
   bool _contextApplied = false;
 
@@ -142,55 +96,27 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     }
   }
 
-  /// The vehicle of the address opened again once it is fetched, while the page is the one shown: opened from
-  /// elsewhere with it, or back from a page its sheet opened (a stop)
-  bool _reopening = false;
+  /// A vehicle followed in the address (a link of an earlier version, when the line followed it): its page over the
+  /// line's, following it, the line's address without it
+  bool _reopened = false;
 
-  void _reopen(LineSummary line, List<({Vehicle vehicle, double progress})> vehicles) {
+  void _reopen() {
     final id = widget.vehicle;
-    if (id == null || _reopening || _opened != null || _followed != null || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+    if (id == null || !widget.follow || _reopened) {
       return;
     }
-    final vehicle = vehicles.where((entry) => entry.vehicle.id == id).firstOrNull?.vehicle;
-    if (vehicle == null) {
-      return;
-    }
-    _reopening = true;
+    _reopened = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _reopening = false;
-      if (!mounted || _opened != null || _followed != null) {
+      if (!mounted) {
         return;
       }
-      widget.follow ? _follow(vehicle) : unawaited(_open(line, vehicle));
+      final router = GoRouter.of(context);
+      router.replace(Routes.line(widget.lineId, at: widget.at, direction: widget.direction, towards: widget.towards));
+      router.push(Routes.vehicle(widget.lineId, vehicle: id, at: widget.at, follow: true));
     });
   }
 
-  /// The vehicle followed among [vehicles]: by its id, else the same one in a new fetch (its id then taken); null
-  /// when gone
-  ({Vehicle vehicle, double progress})? _followedIn(List<({Vehicle vehicle, double progress})> vehicles) {
-    final id = _followed;
-    if (id == null) {
-      return null;
-    }
-    final byId = vehicles.where((entry) => entry.vehicle.id == id).firstOrNull;
-    if (byId != null) {
-      _followedSeen = byId.vehicle;
-      return byId;
-    }
-    final seen = _followedSeen;
-    final found = seen == null ? null : sameVehicle(seen, [for (final entry in vehicles) entry.vehicle]);
-    if (found == null) {
-      return null;
-    }
-    _followedSeen = found;
-    _followed = found.id;
-    return vehicles.firstWhere((entry) => entry.vehicle.id == found.id);
-  }
-
-  /// Vehicle whose sheet is open, shown selected on the map like the one followed
-  String? _opened;
-
-  /// Opens the vehicles of a mark of the stop list: its sheet for one, a choice between them for several
+  /// Opens the vehicles of a mark of the stop list: its page for one, a choice between them for several
   Future<void> _openMark(LineSummary line, List<Vehicle> vehicles, DateTime now) async {
     if (vehicles.length == 1) {
       return _open(line, vehicles.single);
@@ -201,22 +127,9 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     }
   }
 
-  /// Opens [vehicle]'s sheet, the vehicle selected on the map while it is open and kept in the page's address: closed
-  /// to open another page (a stop of it), going back opens it again
-  Future<void> _open(LineSummary line, Vehicle vehicle) async {
-    setState(() => _opened = vehicle.id);
-    if (_followed == null) {
-      _keepInAddress(vehicle: vehicle.id);
-    }
-    final left = await showVehicleSheet(context, line: line, vehicle: vehicle, onFollow: () => _follow(vehicle));
-    if (mounted && _opened == vehicle.id) {
-      setState(() => _opened = null);
-      // Closed here (not followed, no page opened from it): out of the address
-      if (left != true && _followed == null) {
-        _keepInAddress();
-      }
-    }
-  }
+  /// Opens [vehicle]'s page, with the stop the user came to the line from
+  Future<void> _open(LineSummary line, Vehicle vehicle) =>
+      context.push(Routes.vehicle(line.id, vehicle: vehicle.id, at: widget.at), extra: line);
 
   /// The direction the stop list follows: the one chosen, else the first one (both ways, the other direction's
   /// vehicles run up the list)
@@ -246,21 +159,11 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       _applyContext(value);
     }
 
-    // The vehicles move every second: only the map and the stop list follow them, the rest of the page is kept. Back
-    // while a vehicle is followed stops following it and stays on the line
-    return PopScope(
-      canPop: _followed == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _followed != null) {
-          _stopFollowing();
-        }
-      },
-      child: Consumer(
+    _reopen();
+    // The vehicles move every second: only the map and the stop list follow them, the rest of the page is kept
+    return Consumer(
       builder: (context, ref, content) {
         final (:vehicles, :now) = _vehicles(ref, value);
-        if (value != null) {
-          _reopen(value.line, vehicles);
-        }
         return MapOverlayScope(
           overlay: value == null
               ? MapOverlay.empty
@@ -274,7 +177,6 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         page: true,
         data: (detail) => _content(context, detail),
       ),
-    ),
     );
   }
 
@@ -350,8 +252,6 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         for (final branch in _listedDirection(detail)?.branches ?? const <LineBranch>[])
           if (!shown.contains(branch)) branch,
     ];
-    _followedIn(vehicles);
-    final chosen = _followed ?? _opened;
     final placed = [
       for (final (:vehicle, :progress) in vehicles)
         if (vehicle.direction < detail.directions.length &&
@@ -363,15 +263,11 @@ class _LineScreenState extends ConsumerState<LineScreen> {
               vehicle: vehicle,
               place: place,
               atStop: isAtStop(vehicle, progress),
-              // Following one, the others faded like the line under its ride
-              faded: !_matches(detail, vehicle) || (_followed != null && vehicle.id != _followed),
+              faded: !_matches(detail, vehicle),
             ),
     ]
       // The ones the filter leaves out under the others, the selected one on top
-      ..sort((a, b) => _layer(a.vehicle, a.faded, chosen).compareTo(_layer(b.vehicle, b.faded, chosen)));
-    final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
-    // A vehicle followed: its own ride, terminus to terminus, over the rest of the line faded; the part it ran faded too
-    final ride = _rideOf(detail, vehicles);
+      ..sort((a, b) => _layer(a.vehicle, a.faded).compareTo(_layer(b.vehicle, b.faded)));
     // Both ways, the stops of every direction (those only the other one serves too)
     final stops = <String, StopRef>{
       for (final branch in _direction == null ? [for (final direction in detail.directions) ...direction.branches] : shown)
@@ -390,190 +286,59 @@ class _LineScreenState extends ConsumerState<LineScreen> {
           ];
     return MapOverlay(
       // The branches as one path each way they are drawn: their edges under all of them, where they part or meet
-      paths: ride != null
-          ? [
-              MapPath(
-                points: points(shown.isNotEmpty ? shown.first : ride.branch),
-                parts: [for (final branch in [...shown.skip(1), ...faded]) points(branch), ...otherWay],
-                color: color.withValues(alpha: 0.25),
-                width: 4,
-              ),
-              if (ride.done.length >= 2) MapPath(points: ride.done, color: color.withValues(alpha: 0.45), width: 6),
-              if (ride.ahead.length >= 2) MapPath(points: ride.ahead, color: color, width: 7),
-            ]
-          : [
-              if (faded.isNotEmpty)
-                MapPath(
-                  points: points(faded.first),
-                  parts: [for (final branch in faded.skip(1)) points(branch)],
-                  color: color.withValues(alpha: 0.35),
-                  width: 4,
-                ),
-              if (shown.isNotEmpty)
-                MapPath(
-                  points: points(shown.first),
-                  parts: [for (final branch in shown.skip(1)) points(branch), ...otherWay],
-                  color: color,
-                  width: 6,
-                ),
-              if (cut.isNotEmpty)
-                MapPath(points: cut.first, parts: cut.skip(1).toList(), color: Theme.of(context).colorScheme.outline, width: 6),
-            ],
+      paths: [
+        if (faded.isNotEmpty)
+          MapPath(
+            points: points(faded.first),
+            parts: [for (final branch in faded.skip(1)) points(branch)],
+            color: color.withValues(alpha: 0.35),
+            width: 4,
+          ),
+        if (shown.isNotEmpty)
+          MapPath(
+            points: points(shown.first),
+            parts: [for (final branch in shown.skip(1)) points(branch), ...otherWay],
+            color: color,
+            width: 6,
+          ),
+        if (cut.isNotEmpty)
+          MapPath(points: cut.first, parts: cut.skip(1).toList(), color: Theme.of(context).colorScheme.outline, width: 6),
+      ],
       pins: [
         for (final stop in stops.values)
           MapPin(
             point: LatLng(stop.lat, stop.lon),
             color: color,
             size: 8,
-            // Following a vehicle, its stops ahead only shown fully, those it served faded like the part it ran, the
-            // others like the rest of the line
-            opacity: closed.contains(stop.id)
-                ? 0.35
-                : ride == null || ride.stopsAhead.contains(stop.id)
-                    ? 1
-                    : ride.stopsDone.contains(stop.id)
-                        ? 0.45
-                        : 0.25,
+            opacity: closed.contains(stop.id) ? 0.35 : 1,
             label: stop.name,
             onTap: () => context.push(Routes.stop(stop.id)),
           ),
         for (final (:vehicle, :place, :atStop, :faded) in placed) ...[
-          // The whole capsule turned the way it goes, with the map
+          // The whole capsule turned the way it goes, with the map; the vehicle the line was opened from selected, its
+          // next stop over it
           MapPin(
             point: place.point,
             color: color,
             rotation: place.heading,
             label: vehicleLabel(vehicle, now, line.mode),
             onTap: () => _open(line, vehicle),
-            childSize: Size.square(VehicleCapsule.boxSize(selected: vehicle.id == chosen)),
-            image: VehicleCapsule.imageName(line, atStop: atStop, selected: vehicle.id == chosen, faded: faded),
-            child: VehicleCapsule(line: line, atStop: atStop, selected: vehicle.id == chosen, faded: faded),
+            childSize: Size.square(VehicleCapsule.boxSize(selected: vehicle.id == widget.vehicle)),
+            image: VehicleCapsule.imageName(line, atStop: atStop, selected: vehicle.id == widget.vehicle, faded: faded),
+            child: VehicleCapsule(line: line, atStop: atStop, selected: vehicle.id == widget.vehicle, faded: faded),
           ),
-          if (vehicle.id == chosen) _callout(vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: fontFamily),
+          if (vehicle.id == widget.vehicle)
+            vehicleCalloutPin(vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
         ],
       ],
       fit: [for (final branch in shown) ...points(branch)],
-    ).withFollow(_followView(placed));
-  }
-
-  /// The ride of the vehicle followed: its branch, cut where it is (the part run, the part ahead); null when none is
-  /// followed or it isn't placed on its branch
-  ({LineBranch branch, List<LatLng> done, List<LatLng> ahead, Set<String> stopsDone, Set<String> stopsAhead})? _rideOf(
-      LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles) {
-    final followed = _followed;
-    if (followed == null) {
-      return null;
-    }
-    for (final (:vehicle, :progress) in vehicles) {
-      if (vehicle.id != followed || vehicle.direction >= detail.directions.length) {
-        continue;
-      }
-      final branches = detail.directions[vehicle.direction].branches;
-      if (vehicle.branch >= branches.length) {
-        return null;
-      }
-      final branch = branches[vehicle.branch];
-      final path = _pathOf(branch);
-      final along = path.alongOf(vehicle, progress)?.along;
-      if (along == null) {
-        return null;
-      }
-      final (done, ahead) = path.line.split(along);
-      // The stop it is at still ahead: it hasn't left it; a stop served twice (a loop) ahead when it comes again
-      final stopsDone = <String>{}, stopsAhead = <String>{};
-      for (final (index, id) in path.stopIds.indexed) {
-        (path.stopAlongs[index] >= along - 30 ? stopsAhead : stopsDone).add(id);
-      }
-      return (branch: branch, done: done, ahead: ahead, stopsDone: stopsDone, stopsAhead: stopsAhead);
-    }
-    return null;
+    );
   }
 
   /// Drawing order on the map: left out by the filter, then the others, then the selected one
-  static int _layer(Vehicle vehicle, bool faded, String? chosen) => vehicle.id == chosen ? 2 : faded ? 0 : 1;
-
-  /// Over the selected vehicle: its next stop, when it gets there and its delay
-  static MapPin _callout(
-    Vehicle vehicle,
-    DateTime now,
-    TransportMode mode, {
-    required bool atStop,
-    required LatLng at,
-    String? fontFamily,
-  }) {
-    final stop = vehicle.toStopName ?? '';
-    final when = vehicleWhen(vehicle, now, mode, atStop: atStop);
-    final delay = vehicleDelay(vehicle);
-    final callout = VehicleCallout(stop: stop, when: when, delay: delay, fontFamily: fontFamily);
-    return MapPin(
-      point: at,
-      color: Colors.black,
-      above: true,
-      childSize: VehicleCallout.sizeOf(stop: stop, when: when, delay: delay, fontFamily: fontFamily),
-      image: callout.imageName,
-      child: callout,
-    );
-  }
-
-  /// The camera on the vehicle followed, north up; it stops when the vehicle is gone
-  MapFollow? _followView(List<({Vehicle vehicle, VehiclePlacement place, bool atStop, bool faded})> placed) {
-    final followed = _followed;
-    if (followed == null) {
-      return null;
-    }
-    final place = placed.where((entry) => entry.vehicle.id == followed).firstOrNull?.place;
-    if (place == null) {
-      // Gone: the page back to the whole line
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _followed == followed) {
-          _stopFollowing();
-        }
-      });
-      return null;
-    }
-    return MapFollow.overhead(place.point);
-  }
-
-  /// The vehicle followed: its card alone, the sheet lowered to it (the map above keeping the vehicle in view)
-  Widget _followContent(BuildContext context, LineDetail detail) {
-    final line = detail.line;
-    return ListView(
-      controller: PanelScrollScope.of(context),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      children: [
-        SizeReporter(
-          onSize: (size) {
-            if (!mounted || _followed == null) {
-              return;
-            }
-            PanelSheetScope.fitContent(context, size.height + 4 + 16 + MediaQuery.paddingOf(context).bottom, reset: _newFollow);
-            _newFollow = false;
-          },
-          child: Consumer(builder: (context, ref, _) {
-            final (:vehicles, :now) = _vehicles(ref, detail);
-            final followed = _followedIn(vehicles);
-            if (followed == null) {
-              return const SizedBox(height: 120);
-            }
-            return VehicleFollowCard(
-              line: line,
-              vehicle: followed.vehicle,
-              atStop: isAtStop(followed.vehicle, followed.progress),
-              now: now,
-              fetchedAt: ref.watch(lineVehiclesProvider(widget.lineId)).value?.fetchedAt,
-              onStops: () => _open(line, followed.vehicle),
-              onStop: _stopFollowing,
-            );
-          }),
-        ),
-      ],
-    );
-  }
+  int _layer(Vehicle vehicle, bool faded) => vehicle.id == widget.vehicle ? 2 : faded ? 0 : 1;
 
   Widget _content(BuildContext context, LineDetail detail) {
-    if (_followed != null) {
-      return _followContent(context, detail);
-    }
     final closed = ref.watch(lineClosedStopsProvider(detail.line.id)).value ?? const <String>{};
     final theme = Theme.of(context);
     final line = detail.line;
@@ -718,6 +483,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   ),
                   onOpen: (vehicles) => _openMark(line, vehicles, now),
                   scale: MediaQuery.textScalerOf(context).scale,
+                  origin: widget.at,
+                  selected: widget.vehicle,
                 );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -756,6 +523,8 @@ class _GraphRows {
     required List<GraphPlacement> placements,
     required this.onOpen,
     required this.scale,
+    this.origin,
+    this.selected,
   }) {
     for (final placement in placements) {
       if (placement.row case final row?) {
@@ -775,6 +544,12 @@ class _GraphRows {
 
   /// The text size's scale of a row height
   final double Function(double) scale;
+
+  /// The stop the user comes from, put forward
+  final String? origin;
+
+  /// The vehicle the line was opened from, put forward
+  final String? selected;
 
   final _standing = <int, List<GraphPlacement>>{};
   final _running = <GraphEdge, List<GraphPlacement>>{};
@@ -809,6 +584,7 @@ class _GraphRows {
         terminus: row.terminus,
         closed: closed.contains(row.stop.id),
         otherWayOnly: row.otherWayOnly,
+        origin: row.stop.id == origin ? (line.mode.isRail ? currentL10n.rideYourStation : currentL10n.rideYourStop) : null,
       ));
     }
     // Wider than the capsule, for the finger; as long as it, so that two back to back stay apart
@@ -839,6 +615,7 @@ class _GraphRows {
             atStop: atStop,
             label: _label(placements),
             onOpen: onOpen,
+            selected: placements.any((placement) => placement.vehicle.id == selected),
           ),
         ));
 

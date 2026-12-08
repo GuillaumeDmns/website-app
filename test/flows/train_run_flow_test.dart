@@ -6,6 +6,8 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/lines/line_screen.dart';
+import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/android_text_scaler.dart';
@@ -15,7 +17,7 @@ import '../support/test_app.dart';
 
 /// A train of a station's board opened: where it is, the stations it served with their real times, its next ones
 void main() {
-  Finder inSheet(Finder finder) => find.descendant(of: find.byType(BottomSheet), matching: finder);
+  Finder inSheet(Finder finder) => find.descendant(of: find.byType(VehicleScreen), matching: finder);
 
   Future<void> openTheTrain(WidgetTester tester) async {
     await tapOn(tester, find.text('Châtelet'));
@@ -52,15 +54,14 @@ void main() {
     final request = backend.requestsTo('/api/v2/lines/C01742/run').single;
     expect(request.queryParameters['trainNumber'], '154101');
     expect(request.queryParameters['stop'], chatelet.id);
-    expect(inSheet(find.text(currentL10n.towards('Fontenay-sous-Bois'))), findsOneWidget);
-    expect(inSheet(find.text('RER A · UPAC')), findsOneWidget);
+    // Its mission and where it goes; its platform here (V6); not when it left Auber, not measured
+    expect(inSheet(find.text('UPAC · Fontenay-sous-Bois')), findsOneWidget);
+    expect(inSheet(find.text('RER A')), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.vehiclePlatformAt(currentL10n.goPlatform('A'), 'Châtelet').replaceFirst('v', 'V'))), findsOneWidget);
     expect(inSheet(find.text(currentL10n.goMinutesLate(2))), findsOneWidget);
     expect(inSheet(find.text('Nation')), findsOneWidget);
-    // Its stations served folded, unfolded on a tap: when it left them, the planned times struck through
-    final served = '${currentL10n.vehicleServedStations(2)} · ${currentL10n.vehicleActualTimes}';
-    expect(inSheet(find.text(served)), findsOneWidget);
-    expect(inSheet(find.text('La Défense')), findsNothing);
-    await tapOn(tester, inSheet(find.text(served)));
+    // Its stations served at once, above where it is: when it left them, the planned times struck through; the
+    // station of the board in bold
     expect(inSheet(find.text('La Défense')), findsOneWidget);
     expect(inSheet(find.text('Auber')), findsOneWidget);
     expect(inSheet(find.text(formatClock(at(-9)))), findsOneWidget);
@@ -69,10 +70,13 @@ void main() {
     // In time order, before its next stops
     expect(tester.getCenter(inSheet(find.text('La Défense'))).dy, lessThan(tester.getCenter(inSheet(find.text('Auber'))).dy));
     expect(tester.getCenter(inSheet(find.text('Auber'))).dy, lessThan(tester.getCenter(inSheet(find.text('Nation'))).dy));
+    expect(tester.widget<Text>(inSheet(find.text('Châtelet'))).style?.fontWeight, FontWeight.w600);
+    expect(inSheet(find.text(currentL10n.rideYourStation)), findsOneWidget);
+    expect(tester.widget<Text>(inSheet(find.text('La Défense'))).style?.color, isNot(tester.widget<Text>(inSheet(find.text('Nation'))).style?.color));
 
     // Its line, which the row no longer opens
-    await tapOn(tester, find.byTooltip(currentL10n.vehicleSeeLine));
-    expect(find.byType(BottomSheet), findsNothing);
+    await tapOn(tester, find.text(currentL10n.vehicleLine));
+    expect(find.byType(LineScreen), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -133,7 +137,6 @@ void main() {
     ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.stop(chatelet.id));
     await settle(tester);
     await tapOn(tester, find.byType(TrainDepartureRow).first);
-    await tapOn(tester, inSheet(find.text('${currentL10n.vehicleServedStations(1)} · ${currentL10n.vehicleActualTimes}')));
     expect(inSheet(find.text('Gare de Lyon')), findsOneWidget);
     expect(inSheet(find.text('Vincennes')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -148,7 +151,7 @@ void main() {
 
     await openTheTrain(tester);
 
-    expect(inSheet(find.text(currentL10n.vehicleRunNotFound)), findsOneWidget);
+    expect(inSheet(find.text(currentL10n.vehicleRunNotFoundOf('train'))), findsOneWidget);
     expect(inSheet(find.text(currentL10n.towards('Fontenay-sous-Bois'))), findsOneWidget);
     await closeApp(tester);
   });

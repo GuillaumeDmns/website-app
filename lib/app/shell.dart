@@ -8,6 +8,7 @@ import '../core/map/main_map.dart';
 import '../core/map/map_overlay.dart';
 import '../core/map/map_panel.dart';
 import '../core/offline/offline_banner.dart';
+import '../core/widgets/size_reporter.dart';
 import '../features/follow/follow_widgets.dart';
 import '../features/go/go_bar.dart';
 import '../features/home/nearby_departures.dart';
@@ -163,6 +164,9 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
   double _topInset = 0;
   double _bottomInset = 0;
 
+  /// Height of the bars over the map that the sheet never covers (GO's, a departure followed), 0 without any
+  double _bars = 0;
+
   /// The sheet's scroll controller, which the page's list takes (see [PanelScrollScope])
   ScrollController? _pageList;
 
@@ -188,7 +192,15 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
   }
 
   SheetSizes _sizesOf(String location) => sheetSizes(location,
-      screen: _screen, topInset: _topInset, bottomInset: _bottomInset, fitted: _fitted[location], handle: _handleHeight);
+      screen: _screen,
+      // Under the bars of GO and of a departure followed: raised to its highest, the sheet still shows them
+      topInset: _topInset + (_bars > 0 ? _bars + _barsTop : 0),
+      bottomInset: _bottomInset,
+      fitted: _fitted[location],
+      handle: _handleHeight);
+
+  /// Where the bars over the map start under the status bar
+  static const _barsTop = 8.0;
 
   void _onSheetMoved() {
     final target = _animatingTo;
@@ -354,12 +366,27 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
               child: MainMap(panel: _panel, onLongPress: openMapPlace),
             ),
           ),
-          const Positioned(
-            top: 8,
+          Positioned(
+            top: _barsTop,
             left: 12,
             right: 12,
             child: SafeArea(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [GoBar(), FollowBar(), HomeMapKinds(), SizedBox(height: 8), OfflineBanner()]),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizeReporter(
+                    onSize: (size) {
+                      if ((size.height - _bars).abs() > 0.5 && mounted) {
+                        setState(() => _bars = size.height);
+                      }
+                    },
+                    child: const Column(mainAxisSize: MainAxisSize.min, children: [GoBar(), FollowBar()]),
+                  ),
+                  const HomeMapKinds(),
+                  const SizedBox(height: 8),
+                  const OfflineBanner(),
+                ],
+              ),
             ),
           ),
           DraggableScrollableSheet(

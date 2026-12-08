@@ -436,7 +436,7 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
         if (_following != null && _followPaused)
           ListenableBuilder(
             listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
-            builder: (context, _) => RecenterButton(bottom: _inset(widget.panel?.live), onPressed: _recenter),
+            builder: (context, _) => RecenterButton(bottom: _inset(widget.panel?.live), onPressed: _recenter, icon: _following?.icon),
           ),
         if (overlay.follow == null && user != null)
           ListenableBuilder(

@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
+import '../../core/map/map_overlay.dart';
 import '../../core/platform/app_shown.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/geo.dart';
@@ -359,16 +360,17 @@ class _CapsulePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
     if (arrow) {
-      // A chevron to its front, dark on a light line, white on a dark one
+      // A chevron to its front, dark on a light line, white on a dark one: wide and thick, the way it goes read at a
+      // glance in the stop list
       canvas.drawPath(
         Path()
-          ..moveTo(-w * 0.55, -hh + 9 * k)
-          ..lineTo(0, -hh + 4.5 * k)
-          ..lineTo(w * 0.55, -hh + 9 * k),
+          ..moveTo(-w * 0.7, -hh + 11 * k)
+          ..lineTo(0, -hh + 4 * k)
+          ..lineTo(w * 0.7, -hh + 11 * k),
         Paint()
           ..color = markOn(color)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
+          ..strokeWidth = 3
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
@@ -520,6 +522,29 @@ class _ArrowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArrowPainter old) => old.color != color;
+}
+
+/// Over a selected vehicle on the map: its next stop, when it gets there and its delay
+MapPin vehicleCalloutPin(
+  Vehicle vehicle,
+  DateTime now,
+  TransportMode mode, {
+  required bool atStop,
+  required LatLng at,
+  String? fontFamily,
+}) {
+  final stop = vehicle.toStopName ?? '';
+  final when = vehicleWhen(vehicle, now, mode, atStop: atStop);
+  final delay = vehicleDelay(vehicle);
+  final callout = VehicleCallout(stop: stop, when: when, delay: delay, fontFamily: fontFamily);
+  return MapPin(
+    point: at,
+    color: Colors.black,
+    above: true,
+    childSize: VehicleCallout.sizeOf(stop: stop, when: when, delay: delay, fontFamily: fontFamily),
+    image: callout.imageName,
+    child: callout,
+  );
 }
 
 /// When [vehicle] gets to its next stop: `1 min` (still on its way when due), `à quai` (`à l'arrêt`) when there, its
