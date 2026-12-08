@@ -114,6 +114,9 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
 - **Already riding the next vehicle**: if the next step is a ride and the fix is seen riding it (`_riding`, see §3; "far"
   only when off the walk, > 60 m from it), the move is done.
 - **Hurry**: the next ride leaves before the user can walk the rest at 1.2 m/s plus a minute → alert `hurry-<step>`.
+  GO's header says it ("Pressez le pas", "Vous allez le rater") at least 20 s and 20 s past the last moment it applied,
+  the weightier of the two (`GoState.tone`, `nextToneMemo`, `goToneHold`): no flicker with the next turn, which is said
+  under it when within 50 m.
 - **No fix for 60 s**: done at the step's arrival time + `shift`; the next step is then `byClock`.
 
 ---

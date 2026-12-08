@@ -179,6 +179,20 @@ void main() {
     expect(glance.tone, GoTone.warn);
   });
 
+  test('a warning holds 20 s: no flicker back to the walk, the weightier one kept', () {
+    // 100 m left at 8:00, plenty of time by itself, but "Vous allez le rater" was said a moment ago
+    final walking = state(tracker.initial().copyWith(along: tracker.steps[0].line.length - 100));
+    expect(goGlance(walking, at(0)).tone, GoTone.ok);
+    GoState held(GoWarning warning, DateTime seen) =>
+        walking.copyWith(tone: () => GoToneMemo(warning: warning, step: 0, phase: GoPhase.moving, since: seen, seen: seen));
+    final late = goGlance(held(GoWarning.late, at(0).subtract(const Duration(seconds: 10))), at(0));
+    expect(late.action, currentL10n.goMarginLate);
+    expect(late.tone, GoTone.warn);
+    expect(goGlance(held(GoWarning.late, at(0).subtract(goToneHold)), at(0)).tone, GoTone.ok);
+    // Too slow by itself at 8:05 ("Pressez le pas" or worse), "Vous allez le rater" a moment ago: the latter
+    expect(goGlance(held(GoWarning.late, at(5)), at(5)).action, currentL10n.goMarginLate);
+  });
+
   test('off the way: said first, no recalculation coming on its own', () {
     final off = tracker.initial().copyWith(issue: () => GoIssue.offRoute);
     final glance = goGlance(state(off), at(1));

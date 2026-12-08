@@ -59,6 +59,9 @@ class GoGlance {
 /// On the last stretch of a ride, getting off is what to do now (red) from this long before the arrival
 const getOffSoon = Duration(minutes: 2);
 
+/// A turn this close is said under a warning held over it (m)
+const _turnUnder = 50.0;
+
 /// `120` `m`, `1,2` `km`: a distance as a figure and its unit, rounded as people read it while walking
 (String, String) _distance(double meters) {
   if (meters < 1000) {
@@ -197,7 +200,15 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
 
     case GoPhase.moving:
       final margin = walkMargin(state, now);
-      final late = margin != null && margin.level != MarginLevel.ahead;
+      // Too slow for the ride: now, or a moment ago (a warning holds [goToneHold]: no flicker between "Pressez le pas",
+      // "Vous allez le rater" and the next turn), the weightier of the two
+      final raw = rawWarning(state, now);
+      final held = switch (heldWarning(state, now)) {
+        final warning? when warning == GoWarning.hurry || warning == GoWarning.late => warning,
+        _ => null,
+      };
+      final warning = raw == null || held != null && held.index > raw.index ? held : raw;
+      final late = margin != null && warning != null;
       final tone = issue || late ? GoTone.warn : GoTone.ok;
       final nextStep = progress.step + 1 < tracker.steps.length ? tracker.steps[progress.step + 1] : null;
       final nextLine = nextStep != null && nextStep.isRide ? nextStep.section.line : null;
@@ -220,17 +231,19 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
         return switched;
       }
       final maneuver = turns ? nextManeuver(step, progress.along) : null;
-      // Too slow for the ride: walking faster is what to do, unless a turn is right there
-      if (late && nextLine != null && (maneuver == null || maneuver.meters > 30)) {
+      // Too slow for the ride: walking faster is what to do, a turn right there said under it
+      if (late && nextLine != null) {
         final (figure, unit) = _distance(meters);
         final vehicle = state.vehicleStep == progress.step + 1 ? state.vehicle : null;
         return GoGlance(
           icon: Icons.directions_run,
           kicker: currentL10n.goKickerTowards(mode, towards),
-          action: margin.level == MarginLevel.hurry ? currentL10n.goMarginHurry : currentL10n.goMarginLate,
+          action: warning == GoWarning.hurry ? currentL10n.goMarginHurry : currentL10n.goMarginLate,
           hero: figure,
           heroUnit: unit,
           place: [
+            if (maneuver != null && maneuver.meters <= _turnUnder)
+              '${maneuver.label} ${currentL10n.goInDistance(formatDistance(maneuver.meters.round())).toLowerCase()}',
             // The meters left are the figure beside it: not said twice
             currentL10n.goHurryPlace(nextLine.label, math.max(0, margin.departure.difference(now).inMinutes)),
             ?platformLabel(nextLine, vehicle?.platform),
@@ -314,7 +327,6 @@ GoGlance? _switched(GoState state, DateTime now, int ride) {
   final section = step.section;
   final line = section.line;
   final departure = state.tracker.expectedDeparture(step, state.progress, vehicle);
-  final minutes = minutesLeft(departure.difference(now));
   final name = missionOf([vehicle.mission]) ?? currentL10n.goLineAt(line?.label ?? '', formatClock(vehicle.aimedTime ?? vehicle.time));
   final headsign = section.headsign;
   return GoGlance(
