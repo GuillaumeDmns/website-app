@@ -30,7 +30,8 @@ class StopDeparturesCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
     final stop = departures.stop;
-    final rows = departures.lines.where((line) => line.departures.isNotEmpty).toList();
+    // The next departure first, whatever the line and destination (never in the order of their names)
+    final rows = nextFirst(departures.lines.where((line) => line.departures.isNotEmpty));
     final hidden = rows.length - maxRows;
 
     return AppCard(
@@ -84,12 +85,16 @@ class StopDeparturesCard extends StatelessWidget {
 
 /// `puis 12 et 47 min`: the departures after the first one (cancelled ones left out), at most [count]; null without
 /// any. On the app's scale of nearness ([departureLabel]), lowered within the sentence (`puis à quai et 10 min`), the
-/// minutes counted once (`12 et 47 min`), other labels said whole (`puis 58 min et 14:05`), and the same one twice
-/// said once (`puis 2 min ×2`).
+/// minutes counted once (`12 et 47 min`), the same one twice said once (`puis 2 min ×2`); one unit in the sentence: as
+/// soon as one of them is an hour away or more, they are all said as clock times (`puis 23:25 et 23:53`, never
+/// `puis 53 min et 23:53`).
 String? followingDepartures(List<Departure> departures, DateTime now, {TransportMode? mode, int count = 2}) {
+  final following = departures.skip(1).where((departure) => !departure.cancelled).take(count).toList();
+  final clock = RegExp(r'^\d\d?:\d\d$');
+  final asClocks = following.any((departure) => clock.hasMatch(departureLabel(departure, now, mode: mode)));
   final labels = [
-    for (final departure in departures.skip(1).where((departure) => !departure.cancelled).take(count))
-      inSentence(departureLabel(departure, now, mode: mode)),
+    for (final departure in following)
+      asClocks ? formatClock(departure.time) : inSentence(departureLabel(departure, now, mode: mode)),
   ];
   if (labels.isEmpty) {
     return null;
@@ -113,6 +118,15 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
       ? items.single
       : '${items.sublist(0, items.length - 1).join(', ')} ${currentL10n.and} ${items.last}';
   return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
+}
+
+/// A stop's rows (a line towards a destination), the next departure first: the order of the home page's cards
+List<LineDepartures> nextFirst(Iterable<LineDepartures> rows) {
+  DateTime? first(LineDepartures row) => row.departures.where((departure) => !departure.cancelled).firstOrNull?.time;
+  return [...rows]..sort((a, b) {
+      final (x, y) = (first(a), first(b));
+      return x == null || y == null ? (x == null ? (y == null ? 0 : 1) : -1) : x.compareTo(y);
+    });
 }
 
 /// Line badge, the destination in clear, the next departure large on the right; the following ones under the

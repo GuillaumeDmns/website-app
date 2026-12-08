@@ -86,17 +86,17 @@ void main() {
       findsOneWidget,
     );
     final rows = tester.widgetList<LineDeparturesRow>(find.byType(LineDeparturesRow)).toList();
-    // Under their line's header, which opens the line
+    // Under their line's header, which opens the line; the metro before the bus, each line's next departure first
     expect([for (final row in rows) (row.row.destination, row.showBadge)], [
       ('Nation', false),
-      ('Gare de Lyon', false),
       ("Porte d'Orléans", false),
+      ('Gare de Lyon', false),
     ]);
     expect([for (final header in tester.widgetList<StopLineHeader>(find.byType(StopLineHeader))) header.line.id], [metro1.id, bus38.id]);
     // Where its next bus is
-    expect(rows[1].approach, currentL10n.departureVehicleAway(2));
+    expect(rows[2].approach, currentL10n.departureVehicleAway(2));
     expect(find.textContaining(currentL10n.departureVehicleAway(2).replaceFirst('à', 'À')), findsOneWidget);
-    expect(rows[2].approach, isNull);
+    expect(rows[1].approach, isNull);
 
     // A bus's departure opens that bus too, like a train's (V3): found by its planned time here, this stop in bold on
     // its ride

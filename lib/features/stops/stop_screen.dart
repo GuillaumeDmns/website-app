@@ -11,6 +11,7 @@ import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/platform/share.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
@@ -412,13 +413,21 @@ class _DepartureList extends ConsumerWidget {
     );
   }
 
-  /// The rows of each line together, lines in their order
+  /// The rows of each line together, the next departure first; the lines by kind as their chips (metro, RER · Train,
+  /// tram, bus), the next departure first within a kind
   static List<List<LineDepartures>> _groups(List<LineDepartures> rows) {
     final lines = <String, List<LineDepartures>>{};
-    for (final row in rows) {
+    for (final row in nextFirst(rows)) {
       lines.putIfAbsent(row.line.id, () => []).add(row);
     }
-    return lines.values.toList();
+    int rank(LineDepartures row) => ModeKind.transit.indexOf(ModeKind.of(row.line.mode));
+    // By kind, then in the order of their first departure (the order they were met in)
+    final groups = lines.values.toList();
+    final order = {for (final (index, group) in groups.indexed) group: index};
+    return groups..sort((a, b) {
+        final kind = rank(a.first).compareTo(rank(b.first));
+        return kind != 0 ? kind : order[a]!.compareTo(order[b]!);
+      });
   }
 
   /// At most, per train line: the timetable has the others

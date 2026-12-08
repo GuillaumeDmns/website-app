@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/departure_time.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -39,15 +40,48 @@ void main() {
       expect(followingDepartures(const [], now), isNull);
     });
 
-    test('over an hour ahead, a clock time said whole; a cancelled one left out', () {
+    test('over an hour ahead, every one a clock time: one unit in the sentence; a cancelled one left out', () {
       final departures = [
         departure(inMinutes(7)),
         departure(inMinutes(20), status: DepartureStatus.cancelled),
         departure(inMinutes(58)),
         departure(DateTime.utc(2026, 11, 14, 8, 5)),
       ];
-      expect(followingDepartures(departures, now), matches(RegExp(r'^puis 58 min et \d\d:05$')));
+      expect(followingDepartures(departures, now), 'puis ${formatClock(departures[2].time)} et ${formatClock(departures[3].time)}');
+      // Within the hour, minutes
+      expect(followingDepartures(departures.take(3).toList(), now), 'puis 58 min');
     });
+  });
+
+  test("a stop's rows, the next departure first (never by their names), those without any last", () {
+    LineDepartures row(String destination, List<int> minutes) =>
+        LineDepartures(line: rerA, destination: destination, departures: [for (final m in minutes) departure(inMinutes(m))]);
+    final rows = [row('Boissy', [16]), row('Cergy', [6]), row('Marne-la-Vallée', []), row('Poissy', [5])];
+    expect([for (final row in nextFirst(rows)) row.destination], ['Poissy', 'Cergy', 'Boissy', 'Marne-la-Vallée']);
+  });
+
+  testWidgets("a stop's card (Mes arrêts, À proximité): the next departure first", (tester) async {
+    LineDepartures row(String destination, int minutes) =>
+        LineDepartures(line: rerA, destination: destination, departures: [departure(inMinutes(minutes))]);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      locale: const Locale('fr'),
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: StopDeparturesCard(
+          now: now,
+          departures: StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
+            row('Paris Saint-Lazare', 6),
+            row('Saint-Cloud', 16),
+            row('Saint-Nom-la-Bretèche', 5),
+            row('Versailles Rive Droite', 1),
+          ]),
+        ),
+      ),
+    ));
+    expect([for (final row in tester.widgetList<LineDeparturesRow>(find.byType(LineDeparturesRow))) row.row.destination],
+        ['Versailles Rive Droite', 'Saint-Nom-la-Bretèche', 'Paris Saint-Lazare', 'Saint-Cloud']);
   });
 
   group('a line and destination of a stop', () {
