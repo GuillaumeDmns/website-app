@@ -30,6 +30,7 @@ class GoState {
     this.retained,
     this.alightAlertsOff = const {},
     this.locationOff = false,
+    this.tone,
   });
 
   final GoTracker tracker;
@@ -83,6 +84,9 @@ class GoState {
   /// The device's location is turned off: the schedule leads until it is back
   final bool locationOff;
 
+  /// The warning GO's glance holds (`goGlance`: a tone said stays at least [goToneHold]), kept by the controller
+  final GoToneMemo? tone;
+
   JourneyOption get journey => tracker.journey;
 
   /// Vehicle of the current ride (null when the next ride is not the current step)
@@ -106,6 +110,7 @@ class GoState {
     ({int step, Duration later, bool cancelled})? Function()? retained,
     Set<int>? alightAlertsOff,
     bool? locationOff,
+    GoToneMemo? Function()? tone,
   }) =>
       GoState(
         tracker: tracker ?? this.tracker,
@@ -128,7 +133,45 @@ class GoState {
         retained: retained != null ? retained() : this.retained,
         alightAlertsOff: alightAlertsOff ?? this.alightAlertsOff,
         locationOff: locationOff ?? this.locationOff,
+        tone: tone != null ? tone() : this.tone,
       );
+}
+
+/// A warning GO's glance said ([GoWarning]), for the step and phase it was said on: when it was first said and last
+/// seen (`goGlance` holds it [goToneHold] past both)
+@immutable
+class GoToneMemo {
+  const GoToneMemo({required this.warning, required this.step, required this.phase, required this.since, required this.seen});
+
+  final GoWarning warning;
+  final int step;
+  final GoPhase phase;
+  final DateTime since;
+  final DateTime seen;
+}
+
+/// What GO's glance warns of, by increasing weight: walking too slowly for the ride ("Pressez le pas", then "Vous allez
+/// le rater"), taken back off a vehicle the clock had the user on ("Toujours à …")
+enum GoWarning { hurry, late, notBoarded }
+
+/// A warning said at a glance holds at least this long, and as long past the last moment it applied: no flicker
+/// between "Pressez le pas", "Vous allez le rater" and a turn (GO's header, the notification)
+const goToneHold = Duration(seconds: 20);
+
+/// [memo] after [raw], the warning that applies at [now] on [step] in [phase] (null: none): a new one replaces the one
+/// held once it was said [goToneHold], at once when weightier; the one held stays [goToneHold] past when it last applied
+GoToneMemo? nextToneMemo(GoToneMemo? memo, GoWarning? raw, {required int step, required GoPhase phase, required DateTime now}) {
+  final held = memo != null && memo.step == step && memo.phase == phase ? memo : null;
+  if (held == null) {
+    return raw == null ? null : GoToneMemo(warning: raw, step: step, phase: phase, since: now, seen: now);
+  }
+  if (raw == held.warning) {
+    return GoToneMemo(warning: raw!, step: step, phase: phase, since: held.since, seen: now);
+  }
+  if (raw != null && (raw.index > held.warning.index || now.difference(held.since) >= goToneHold)) {
+    return GoToneMemo(warning: raw, step: step, phase: phase, since: now, seen: now);
+  }
+  return now.difference(held.seen) < goToneHold ? held : (raw == null ? null : GoToneMemo(warning: raw, step: step, phase: phase, since: now, seen: now));
 }
 
 /// How the position fixes of GO come, for the development builds: is the device's GPS giving a fix every second?

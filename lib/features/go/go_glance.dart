@@ -7,10 +7,12 @@ import '../../core/api/models.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_labels.dart';
+import '../lines/line_vehicles.dart' show atStopLabel;
 import 'go_guidance.dart';
 import 'go_instruction.dart';
 import 'go_state.dart';
 import 'go_tracker.dart';
+import 'go_vehicle_match.dart' show sameVehicleDeparture;
 
 /// How a moment of GO feels: all well, needs attention (late, missed, off the way), act now (get off, leaving)
 enum GoTone { ok, warn, urgent }
@@ -106,6 +108,24 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
           tone: GoTone.warn,
         );
       }
+      // Taken back off a vehicle the clock had the user on (still at the stop): said, never a silent step back, with what
+      // GO aims at now: the same vehicle when it hasn't left, else the next one
+      if (heldWarning(state, now) == GoWarning.notBoarded) {
+        final refused = progress.refusedVehicle;
+        final vehicle = state.currentVehicle;
+        final same = refused != null && vehicle != null && sameVehicleDeparture(refused, vehicle);
+        return GoGlance(
+          line: line,
+          kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
+          action: currentL10n.goStillAt(stopName(section.from?.name ?? '')),
+          hero: _departureFigure(departure, now, vehicle, line),
+          heroUnit: minutes == 0 ? null : currentL10n.minutesUnit,
+          place: same
+              ? currentL10n.goNotLeftYet(line?.label ?? '', formatClock(vehicle.aimedTime ?? vehicle.time))
+              : currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
+          tone: GoTone.warn,
+        );
+      }
       // A train's platform changed: the new one is what to do, the old one recalled
       final previous = platform == null ? null : previousPlatform(state);
       if (platform != null && previous != null) {
@@ -124,7 +144,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
         icon: Icons.directions_transit,
         kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
         action: instruction.title,
-        hero: departure.isBefore(now) && minutes == 0 ? null : (minutes == 0 ? currentL10n.now : '$minutes'),
+        hero: _departureFigure(departure, now, state.currentVehicle, line),
         heroUnit: minutes == 0 ? null : currentL10n.minutesUnit,
         place: [
           towards,
@@ -247,6 +267,39 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
     case GoPhase.arrived:
       throw StateError('handled above');
   }
+}
+
+/// The warning GO's glance holds at [now] ([GoState.tone]): said on the step and phase in progress, and applying
+/// [goToneHold] ago at most; null otherwise
+GoWarning? heldWarning(GoState state, DateTime now) {
+  final memo = state.tone;
+  final progress = state.progress;
+  if (memo == null || memo.step != progress.step || memo.phase != progress.phase || now.difference(memo.seen) >= goToneHold) {
+    return null;
+  }
+  return memo.warning;
+}
+
+/// The warning that applies to [state] at [now] by itself, before any hold: on a walk, too slow for the ride after it
+GoWarning? rawWarning(GoState state, DateTime now) {
+  if (state.progress.phase != GoPhase.moving || state.progress.issue != null) {
+    return null;
+  }
+  return switch (walkMargin(state, now)?.level) {
+    MarginLevel.hurry => GoWarning.hurry,
+    MarginLevel.late => GoWarning.late,
+    _ => null,
+  };
+}
+
+/// The figure of a departure waited for: its minutes, "maintenant" within 30 s and once its time is past (a late
+/// vehicle not gone yet), "À quai" when the real time says it is there: never a red header without a figure
+String _departureFigure(DateTime departure, DateTime now, Departure? vehicle, LineSummary? line) {
+  final minutes = minutesLeft(departure.difference(now));
+  if (minutes > 0) {
+    return '$minutes';
+  }
+  return vehicle?.atStop == true && line != null ? atStopLabel(line.mode) : currentL10n.now;
 }
 
 /// The platform announced before the current one for the ride waited for, when it changed (from the platform

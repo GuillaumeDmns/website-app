@@ -38,8 +38,9 @@ import '../../support/go_replay.dart';
 ///
 /// Checked for every session: played to its end; the departure aimed at never swaps back and forth before boarding
 /// (A, B, then A again within 3 minutes, the user choosing nothing); never waiting for a departure gone 2.5 min ago
-/// without saying it is missed; the end reached when the trace reached it; and on board each ride, never before the
-/// departure GO follows left (a minute's leeway), that departure the one taken.
+/// without saying it is missed (but for one the user was taken back off, kept 5 min: they may be seated in it); the end
+/// reached when the trace reached it; and on board each ride, never before the departure GO follows left (a minute's
+/// leeway), that departure the one taken.
 void main() {
   final folder = Directory('traces');
   final sessions = _sessions(folder);
@@ -113,7 +114,11 @@ void main() {
         for (final (:at, :state) in said['onBoard'] == false ? const <GoReplayed>[] : replayed) {
           final progress = state.progress;
           final vehicle = state.vehicleStep == step ? state.vehicle : null;
-          if (progress.step == step && progress.phase == GoPhase.waiting && vehicle != null && vehicle.atStop != true &&
+          // The vehicle the user was taken back off (still at the stop) is kept a while: they may be seated in it, late
+          final kept = progress.refusedVehicle;
+          final refused = kept != null && vehicle != null && sameVehicleDeparture(vehicle, kept) &&
+              vehicle.time.isAfter(at.subtract(const Duration(minutes: 5)));
+          if (progress.step == step && progress.phase == GoPhase.waiting && vehicle != null && vehicle.atStop != true && !refused &&
               vehicle.time.isBefore(at.subtract(const Duration(minutes: 2, seconds: 30))) && progress.issue == null) {
             fail('ride $step: at ${_clock(at)} still waiting for ${_identity(vehicle)}, gone at ${_clock(vehicle.time)}');
           }

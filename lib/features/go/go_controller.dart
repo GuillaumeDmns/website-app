@@ -24,6 +24,7 @@ import '../journey/journey_providers.dart';
 import '../journey/journey_request.dart';
 import '../journey/journey_retime.dart';
 import 'go_cards.dart';
+import 'go_glance.dart';
 import 'go_guidance.dart';
 import 'go_live.dart';
 import 'go_smoother.dart';
@@ -144,6 +145,10 @@ class GoController extends Notifier<GoState?> {
   /// On the platform, a departure aimed at that left is kept this long, the time to see the user on board; after, still
   /// waiting, they let it go and the next one is aimed at
   static const _letGo = Duration(seconds: 90);
+
+  /// A vehicle the user was taken back off (still at the stop by the fixes, `GoProgress.refused`) is kept aimed at this
+  /// long past its last time unless said departed: they may be seated in it, late at the platform
+  static const _refusedHold = Duration(minutes: 5);
 
   /// The departure the user chose in a card for a ride, kept while it can be caught ([choose], [_retarget])
   ({int step, Departure departure})? _chosenByUser;
@@ -322,6 +327,7 @@ class GoController extends Notifier<GoState?> {
       vehicleStep: step,
       alightAlertsOff: latest.alightAlertsOff,
       locationOff: latest.locationOff,
+      tone: latest.tone,
     );
     // Waiting for it: the vehicle taken is worked out with that one as the one aimed at
     if (_match case final match? when match.step == step) {
@@ -953,7 +959,16 @@ class GoController extends Notifier<GoState?> {
     if (fix != null) {
       _relocateNext = false;
     }
-    final (progress, alerts) = current.tracker.update(current.progress, input);
+    var (progress, alerts) = current.tracker.update(current.progress, input);
+    // Taken back off a vehicle the clock had the user on: which one, the one the journey followed on board (the tracker
+    // is given the departures of the next ride then)
+    if (progress.refused != null && progress.refusedVehicle == null && progress.phase == GoPhase.waiting &&
+        current.progress.phase == GoPhase.onBoard && progress.step == current.progress.step) {
+      final on = (_match?.step == progress.step ? _match?.followedDeparture : null) ?? current.currentVehicle;
+      if (on != null) {
+        progress = progress.copyWith(refusedVehicle: on);
+      }
+    }
 
     final changed = progress.step != current.progress.step ||
         progress.phase != current.progress.phase ||
@@ -972,6 +987,9 @@ class GoController extends Notifier<GoState?> {
         when progress.step != retained.step || progress.phase != GoPhase.waiting) {
       next = next.copyWith(retained: () => null);
     }
+    // The warning said at a glance holds a while (no flicker): taken back off a vehicle, else too slow for the ride
+    final warning = alerts.any((alert) => alert.id.startsWith('$notBoardedAlert-')) ? GoWarning.notBoarded : rawWarning(next, input.now);
+    next = next.copyWith(tone: () => nextToneMemo(next.tone, warning, step: progress.step, phase: progress.phase, now: input.now));
     // Felt in the app; the ongoing notification says what to do now, and only what must be done at once rings in a
     // notification of its own while the app isn't on screen
     if (alerts.isNotEmpty) {
@@ -1063,6 +1081,14 @@ class GoController extends Notifier<GoState?> {
     // When the one aimed at leaves: its real time, else its planned time (gone from the departures once left)
     final leaves = state.tracker.expectedDeparture(ride, progress, aimed);
     if (waitingHere && leaves.isBefore(now) && now.difference(leaves) < _letGo) {
+      return;
+    }
+    // Taken back off it, the user may be seated in it at the platform (Saint-Lazare, Nov 30: the 18:20 dropped from the
+    // list at 18:24, listed again at 18:25 and leaving at 18:26 with them): never let go of on the departures' silence
+    // alone, nor another train on another platform aimed at meanwhile; only once said departed, or long past its time
+    final refused = progress.refusedVehicle;
+    if (waitingHere && aimed != null && refused != null && sameVehicleDeparture(aimed, refused) && aimed.departed != true &&
+        now.difference(leaves) < _refusedHold) {
       return;
     }
     // The user's own choice: never swapped for one arriving earlier, only once it can't be caught

@@ -209,6 +209,7 @@ class GoProgress {
     this.refusedVehicle,
     this.hintStop = 0,
     this.pendingHintStop,
+    this.behindAt,
   });
 
   /// Index in [GoTracker.steps]
@@ -284,6 +285,11 @@ class GoProgress {
   final int hintStop;
   final int? pendingHintStop;
 
+  /// On board, put back on board by a fix after the clock got the user off (`GoTracker._backOnBoard`): when a fresh fix,
+  /// however rough, last saw them on the line well before where they get off (`GoTracker._roughlyBehind`); the clock's
+  /// "get off" waits [GoTracker.behindHold] past it (no flapping off and on board on a train slower than its times)
+  final DateTime? behindAt;
+
   GoProgress copyWith({
     int? step,
     GoPhase? phase,
@@ -310,6 +316,7 @@ class GoProgress {
     Departure? refusedVehicle,
     int? hintStop,
     int? Function()? pendingHintStop,
+    DateTime? Function()? behindAt,
   }) =>
       GoProgress(
         step: step ?? this.step,
@@ -337,6 +344,7 @@ class GoProgress {
         refusedVehicle: refusedVehicle ?? this.refusedVehicle,
         hintStop: hintStop ?? this.hintStop,
         pendingHintStop: pendingHintStop != null ? pendingHintStop() : this.pendingHintStop,
+        behindAt: behindAt != null ? behindAt() : this.behindAt,
       );
 
   Map<String, dynamic> toJson() => {
@@ -411,6 +419,9 @@ class GoInput {
 
   Departure? vehicleOf(int step) => vehicleStep == step ? vehicle : null;
 }
+
+/// The alert said when the clock's boarding is undone, the user still at the stop (`notboarded-<step>-<when>`)
+const notBoardedAlert = 'notboarded';
 
 class GoAlert {
   const GoAlert({required this.id, required this.title, this.body, this.urgent = false});
@@ -866,6 +877,10 @@ class GoTracker {
     final departure = expectedDeparture(ride, progress, vehicle);
     final untilDeparture = departure.difference(input.now);
     var current = progress;
+    // The one aimed at when the user was taken back off it: that vehicle, by what it is
+    if (current.refused != null && current.refusedVehicle == null && vehicle != null) {
+      current = current.copyWith(refusedVehicle: vehicle);
+    }
 
     final cancelled = vehicle?.cancelled == true;
     if (cancelled && current.issue == null) {
@@ -970,10 +985,6 @@ class GoTracker {
     // No position, or only rough ones (underground station): assume the user boarded; not while the GPS gave a precise
     // fix a moment ago (indoors, the network's positions come between the GPS's)
     final unseen = fix == null ? _noFixFor(current, input.now) : !precise && !_recentlyPrecise(current, input.now);
-    // The one aimed at when the user was taken back off it: that vehicle, by what it is
-    if (current.refused != null && current.refusedVehicle == null && vehicle != null) {
-      current = current.copyWith(refusedVehicle: vehicle);
-    }
     // Not on one the user was seen not to take (principle 8: [_ride] took them back off it), whatever its real time
     // says since
     final refusedOne = current.refused != null &&
@@ -1231,6 +1242,11 @@ class GoTracker {
         current = current.copyWith(stillSince: () => still ? current.stillSince ?? at : null);
       }
       if (still == true && at.difference(current.stillSince!) >= _stillFor) {
+        // Never silently back to waiting (the card said "get off in 5 min"): said, with what GO aims at now (`goGlance`)
+        alerts.add(GoAlert(
+          id: '$notBoardedAlert-${current.step}-${departed.millisecondsSinceEpoch ~/ 1000}',
+          title: currentL10n.goStillAt(stopName(ride.section.from?.name ?? '')),
+        ));
         return GoProgress(
           step: current.step,
           phase: GoPhase.waiting,
@@ -1280,6 +1296,15 @@ class GoTracker {
       current = _hint(ride, current, position, accuracy, at);
     }
 
+    // A fix still well before where the user gets off, however rough (principle 8)
+    final fresh = _freshFix(input);
+    final behind = fresh != null && !precise && _roughlyBehind(ride, fresh, accuracy);
+    // Once put back on board by such a fix, each one holds the clock's "get off" back a while: no flapping off and on
+    // board between rough fixes on a train slower than its times (Saint-Lazare → Bécon, Nov 30)
+    if (behind && current.behindAt != null) {
+      current = current.copyWith(behindAt: () => at);
+    }
+
     final shiftedArrival = (withStops ? ride.stopTime(last) : ride.section.arrival).add(current.shift);
     var index = current.stopIndex;
     var arrived = gpsArrived;
@@ -1297,10 +1322,8 @@ class GoTracker {
         }
       }
       index = math.max(current.stopFloor, clockIndex);
-      // A fix still well before where the user gets off, however rough (principle 8)
-      final fresh = _freshFix(input);
-      final behind = fresh != null && !precise && _roughlyBehind(ride, fresh, accuracy);
-      arrived = arrived || !now.isBefore(shiftedArrival) && (!withStops || ride.stopAlongs[last] <= reach) && !behind;
+      final heldBack = current.behindAt != null && now.difference(current.behindAt!) < behindHold;
+      arrived = arrived || !now.isBefore(shiftedArrival) && (!withStops || ride.stopAlongs[last] <= reach) && !behind && !heldBack;
     }
     current = current.copyWith(stopIndex: index);
 
@@ -1332,6 +1355,9 @@ class GoTracker {
 
   /// The delay measured by a precise fix moves the clock by at most this (fixes a few seconds apart smooth it)
   static const _maxRecalibration = Duration(seconds: 30);
+
+  /// A fix seeing the user well before where they get off holds the clock's "get off" back this long ([GoProgress.behindAt])
+  static const behindHold = Duration(seconds: 60);
 
   /// Back on board the ride the clock got the user off: on its line this far before where they get off, or moving
   static const _backOnBoardMeters = 500.0;
@@ -1474,6 +1500,7 @@ class GoTracker {
       shift: progress.shift,
       lastFixAt: progress.lastFixAt,
       fired: {...progress.fired}..remove('alight-$previous'),
+      behindAt: input.fixAt ?? input.now,
     );
   }
 

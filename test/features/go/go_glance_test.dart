@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_glance.dart';
 import 'package:website_app/features/go/go_live.dart';
 import 'package:website_app/features/go/go_state.dart';
@@ -65,6 +66,54 @@ void main() {
     expect(now.hero, currentL10n.now);
     expect(now.heroUnit, isNull);
     expect(now.tone, GoTone.urgent);
+  });
+
+  test('waiting, its time past and not gone yet: a figure, never a red header without one', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    final late = goGlance(state(waiting), at(8));
+    expect(late.tone, GoTone.urgent);
+    expect((late.hero, late.heroUnit), (currentL10n.now, null));
+    expect(goLiveUpdate(state(waiting), at(8)).chip, currentL10n.now);
+    // The real time says it is there
+    final there = state(waiting).copyWith(vehicle: () => departure(at(6)).copyWith(atStop: true));
+    expect(goGlance(there, at(8)).hero, currentL10n.vehicleAtPlatform);
+  });
+
+  test('taken back off a vehicle the clock had the user on: said for a while, with what GO aims at', () {
+    final refused = departure(at(6));
+    final waiting = tracker.jumpTo(tracker.initial(), 1).copyWith(refused: at(6), refusedVehicle: refused);
+    final said = state(waiting).copyWith(
+        tone: () => GoToneMemo(warning: GoWarning.notBoarded, step: 1, phase: GoPhase.waiting, since: at(7), seen: at(7)));
+    final glance = goGlance(said, at(7));
+    expect(glance.action, currentL10n.goStillAt('Châtelet'));
+    expect(glance.place, currentL10n.goNotLeftYet('RER A', formatClock(at(6))));
+    expect(glance.tone, GoTone.warn);
+    // Another one aimed at meanwhile: that one said
+    final other = said.copyWith(vehicle: () => departure(at(12)));
+    expect(goGlance(other, at(7)).place, currentL10n.goNextOneAt('RER A', formatClock(at(12))));
+    // Then the usual moment
+    expect(goGlance(said, at(7).add(goToneHold)).action, currentL10n.goTake('RER A'));
+  });
+
+  test('a warning holds: a new one replaces it after a while, at once when weightier, it stays past the last time it applied', () {
+    GoToneMemo? memo;
+    GoToneMemo? next(GoWarning? raw, DateTime now) =>
+        memo = nextToneMemo(memo, raw, step: 0, phase: GoPhase.moving, now: now);
+    final t0 = at(1);
+    expect(next(GoWarning.hurry, t0)?.warning, GoWarning.hurry);
+    // Gone a moment: still said
+    expect(next(null, t0.add(const Duration(seconds: 5)))?.warning, GoWarning.hurry);
+    // Weightier: at once
+    expect(next(GoWarning.late, t0.add(const Duration(seconds: 6)))?.warning, GoWarning.late);
+    // Lighter: only once the late one was said its while
+    expect(next(GoWarning.hurry, t0.add(const Duration(seconds: 10)))?.warning, GoWarning.late);
+    expect(next(GoWarning.hurry, t0.add(const Duration(seconds: 27)))?.warning, GoWarning.hurry);
+    // Nothing applies any more: kept 20 s past the last time it did
+    expect(next(null, t0.add(const Duration(seconds: 40))), isNotNull);
+    expect(next(null, t0.add(const Duration(seconds: 48))), isNull);
+    // Another step: forgotten
+    memo = GoToneMemo(warning: GoWarning.late, step: 0, phase: GoPhase.moving, since: t0, seen: t0);
+    expect(nextToneMemo(memo, null, step: 1, phase: GoPhase.waiting, now: t0), isNull);
   });
 
   test('on board: the stops left, then get off at the next one in red', () {

@@ -205,7 +205,13 @@ signals may be anywhere, and someone there isn't waiting at the stop; or the fix
 there (`GoProgress.stillSince`). Boarded by the clock, two such fixes 30 s
 apart take them back off it (`_ride`: principle 4, a guess undone), and the clock never puts them on that vehicle again
 (`GoProgress.refused`, `refusedVehicle`, whatever its real time says since): only a sign of leaving does (Saint-Lazare,
-Nov 30: the 18:20 said gone at 18:20, then 18:23, leaving at 18:26 with the user). Waiting, two such fixes count as a
+Nov 30: the 18:20 said gone at 18:20, then 18:23, leaving at 18:26 with the user). Never silently: the step back is
+said (alert `notboarded-<step>-<time>`, GO's header "Toujours à Gare Saint-Lazare" over "Le Transilien L de 18:20 n'est
+pas encore parti", or the next departure aimed at, held 20 s: `GoWarning.notBoarded`). The vehicle followed on board
+(`VehicleMatch.followedDeparture`, the tracker being given the next ride's departures then) is `refusedVehicle`: the
+user may well be seated in it at the platform, so it stays the one aimed at while it hasn't been said `departed`, up to
+5 min past its last time (`GoController._refusedHold`), whatever the list's silence (the 18:20 dropped at 18:24, listed
+again at 18:25): no other train on another platform ("Allez voie 4") meanwhile. Waiting, two such fixes count as a
 precise one still at the stop: missed or let go.
 
 `shift` = departure taken − planned (clamped to −30 min … +60 min).
@@ -339,7 +345,10 @@ Example, metro 2 min late: a hint near S2 at 8:06:10 (planned 8:04) → `shift` 
 
 If the user was got off **by the clock** (`byClock`) and the next move's path isn't joined yet, a P fix within 50 m of
 the ride's line puts them back on board when it is more than 500 m before the alighting stop, or moving ≥ 4 m/s more
-than 40 m before it. `stopIndex` from the GPS, the `alight` alert re-armed.
+than 40 m before it. `stopIndex` from the GPS, the `alight` alert re-armed. Back on board, each fresh fix, however
+rough, still on the line well before the alighting stop (`_roughlyBehind`) holds the clock's "get off" back 60 s
+(`GoProgress.behindAt`, `behindHold`): a train slower than its API times (the Saint-Lazare 18:20 of Nov 30, arriving at
+Bécon 4 min after its time) is no longer got off and on again with every rough fix.
 
 ---
 
@@ -396,7 +405,7 @@ Relocation also runs after a **restart** (the session restored, its last fix not
 | The train aimed at leaves, the user on the platform before it | let go: the next one aimed at without a word after 90 s |
 | Only rough fixes on board, the direct running through three stations at 18 m/s | the direct followed: the crossings are sure as far as the fixes' accuracy tells (Bécon → Saint-Lazare, Nov 30) |
 | The clock got the user off, the train crawling 600 m out of the terminus | never off the way: the fixes are on its line give or take their accuracy (Saint-Lazare, Nov 30) |
-| Boarded by the clock, rough fixes still under the station's roof minutes later | taken back off it, never on it again by the clock; on board once seen leaving (Saint-Lazare, the 18:20 leaving at 18:26, Nov 30) |
+| Boarded by the clock, rough fixes still under the station's roof minutes later | taken back off it, said ("Toujours à …"), never on it again by the clock but still aimed at while not said gone; on board once seen leaving (Saint-Lazare, the 18:20 leaving at 18:26, Nov 30) |
 | Vehicle only scheduled, not seen | given up 3 min after its time (90 s with real time) |
 | Metro, GPS stuck at the entrance | stale → clock from the departure, `shift` from the last measure |
 | Metro, positions near some stations | hints set the clock; one behind ignored unless confirmed |

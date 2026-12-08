@@ -344,8 +344,12 @@ void main() {
     // Still there, give or take 80 m, at 8:08 and 8:08:30: the metro is surely beyond that by then
     (progress, _) = tracker.update(progress, input(at(8), position: ride.line.pointAt(15), accuracy: 80));
     expect(progress.phase, GoPhase.onBoard);
-    (progress, _) = tracker.update(progress, input(at(8, 30), position: ride.line.pointAt(5), accuracy: 80));
+    List<GoAlert> alerts;
+    (progress, alerts) = tracker.update(progress, input(at(8, 30), position: ride.line.pointAt(5), accuracy: 80));
     expect(progress.phase, GoPhase.waiting);
+    // Never silently: said, still at the stop
+    expect(alerts.map((alert) => alert.id), contains(startsWith('$notBoardedAlert-1-')));
+    expect(alerts.firstWhere((alert) => alert.id.startsWith(notBoardedAlert)).title, currentL10n.goStillAt('Châtelet'));
     // Never put on that one again by the clock
     (progress, _) = tracker.update(progress, input(at(9, 30), position: ride.line.pointAt(12), accuracy: 80, vehicleStep: 1, realtime: true));
     expect(progress.phase, GoPhase.waiting);
@@ -827,6 +831,25 @@ void main() {
       // Off by the GPS: walking along the line out of the station is no ride
       final (walking, _) = rer.update(progress, input(at(16, 30), position: along(ride.stopAlongs[2] - 600)));
       expect(walking.step, 2);
+    });
+
+    test('put back on board by a rough fix: the clock\'s "get off" waits for the fixes, no flapping off and on', () {
+      final onBoard = rer.next(waiting);
+      // Underground: off at 8:14 by the clock; a rough fix on the line 1.5 km before Nation puts the user back on board
+      var (progress, _) = rer.update(onBoard, GoInput(now: at(14, 1)));
+      expect(progress.step, 2);
+      (progress, _) = rer.update(progress, input(at(14, 20), position: along(ride.stopAlongs[2] - 1500), accuracy: 100));
+      expect(progress.phase, GoPhase.onBoard);
+      // The same position given again (stale) says nothing: the clock would have them off at once, it waits a minute
+      (progress, _) = rer.update(progress, GoInput(now: at(14, 50)));
+      expect(progress.phase, GoPhase.onBoard);
+      (progress, _) = rer.update(progress, input(at(15), position: along(ride.stopAlongs[2] - 1200), accuracy: 100));
+      expect((progress.phase, progress.behindAt), (GoPhase.onBoard, at(15)));
+      (progress, _) = rer.update(progress, GoInput(now: at(15, 40)));
+      expect(progress.phase, GoPhase.onBoard);
+      // No fix saying so for a minute: off by the clock
+      (progress, _) = rer.update(progress, GoInput(now: at(16, 5)));
+      expect(progress.step, 2);
     });
 
     test('above ground, the precise fixes measure the delay: the clock in a tunnel goes on from it', () {
