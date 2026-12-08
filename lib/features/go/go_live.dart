@@ -33,7 +33,9 @@ LiveJourneyUpdate goLiveUpdate(GoState state, DateTime now) {
   final status = [
     chip,
     if (glance.place case final place? when place.isNotEmpty) place,
-    if (platform != null && !(glance.place ?? '').contains(platform) && !glance.kicker.toLowerCase().contains(platform)) platform,
+    if (platform != null && !(glance.place ?? '').toLowerCase().contains(platform.toLowerCase()) &&
+        !glance.kicker.toLowerCase().contains(platform.toLowerCase()))
+      platform,
   ].join(' · ');
 
   return LiveJourneyUpdate(

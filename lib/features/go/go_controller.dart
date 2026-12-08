@@ -327,7 +327,9 @@ class GoController extends Notifier<GoState?> {
       vehicleStep: step,
       alightAlertsOff: latest.alightAlertsOff,
       locationOff: latest.locationOff,
-      tone: latest.tone,
+      // The user's own choice: nothing of GO's to say of it
+      tone: byUser ? null : latest.tone,
+      switched: byUser ? null : latest.switched,
     );
     // Waiting for it: the vehicle taken is worked out with that one as the one aimed at
     if (_match case final match? when match.step == step) {
@@ -1124,8 +1126,26 @@ class GoController extends Notifier<GoState?> {
     if (current != null && !sameDeparture(target, current)) {
       _leftTarget = (step: of.step, departure: current.departure, at: now);
     }
+    // Another train aimed at while the one before is still to come: said as such (Q5: what GO does, never a question),
+    // with the new direction when it changes; one gone (let go) is simply followed by the next one. Only a train told
+    // apart (its mission, its platform) or another direction: the next metro or bus is just the next one
+    final switching = current != null && !gone && !sameDeparture(target, current) &&
+        (target.departure.mission != null || target.departure.platform != null || !sameDestination(target.destination, current.destination));
+    final headsign = ride.section.headsign;
     _retargeting = true;
-    choose(of.step, target).whenComplete(() => _retargeting = false);
+    choose(of.step, target).then((_) {
+      final latest = this.state;
+      if (!switching || latest == null || latest.vehicleStep != of.step || latest.vehicle == null ||
+          !sameVehicleDeparture(latest.vehicle!, target.departure)) {
+        return;
+      }
+      final progress = latest.progress;
+      this.state = latest.copyWith(
+        switched: () => (step: of.step, headsign: headsign),
+        tone: () => nextToneMemo(latest.tone, GoWarning.switched, step: progress.step, phase: progress.phase, now: _now()),
+      );
+      _publishLive(this.state!);
+    }).whenComplete(() => _retargeting = false);
   }
 
   /// The ride [step] of the journey on the times the API now gives [ride], the departure it follows, once they moved

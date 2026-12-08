@@ -885,7 +885,7 @@ void main() {
       expect(alerts.where((alert) => alert.id.startsWith('platform')), isEmpty);
 
       (progress, alerts) = rerTracker.update(progress, input(at(3, 30), position: position(chatelet), vehicle: withPlatform('2'), vehicleStep: 1));
-      expect(alerts.single.id, 'platform-1-2');
+      expect(alerts.single.id, 'platform-1-${goVehicleKey(withPlatform('2'))}-2');
       expect(alerts.single.title, currentL10n.alertPlatform('RER A', '2'));
       expect(alerts.single.urgent, isFalse);
 
@@ -896,11 +896,18 @@ void main() {
       (progress, alerts) = rerTracker.update(progress, input(at(4, 10), position: position(chatelet), vehicle: withPlatform('4'), vehicleStep: 1));
       expect(alerts.single.title, currentL10n.alertPlatformChanged('RER A', '4'));
       expect(alerts.single.urgent, isTrue);
+
+      // Another train aimed at, on another platform: announced, no platform change (G1)
+      final other = departure(at(9), trainNumber: '135000').copyWith(platform: '6');
+      (progress, alerts) = rerTracker.update(progress, input(at(4, 20), position: position(chatelet), vehicle: other, vehicleStep: 1));
+      final announced = alerts.singleWhere((alert) => alert.kind == 'platform');
+      expect(announced.title, currentL10n.alertPlatform('RER A', '6'));
+      expect(announced.urgent, isFalse);
     });
 
     test('also while walking to the station', () {
       final (_, alerts) = rerTracker.update(rerTracker.initial(), input(at(1), vehicle: withPlatform('1'), vehicleStep: 1));
-      expect(alerts.map((alert) => alert.id), contains('platform-1-1'));
+      expect(alerts.map((alert) => alert.id), contains('platform-1-${goVehicleKey(withPlatform('1'))}-1'));
     });
 
     test('nothing for the metro, whose platform never changes', () {

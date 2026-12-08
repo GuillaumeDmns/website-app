@@ -34,18 +34,18 @@ void main() {
 
   final base = DateTime.now().toUtc();
   DateTime at(int minutes, [int seconds = 0]) => base.add(Duration(minutes: minutes, seconds: seconds));
-  Ride train(String number, DateTime aimed, DateTime departs, {String? platform, String? mission}) =>
-      ride(departs, aimed: aimed, trainNumber: number).copyWith(
+  Ride train(String? number, DateTime aimed, DateTime departs, {String? platform, String? mission, int perStop = 4}) =>
+      ride(departs, aimed: aimed, trainNumber: number, ride: Duration(minutes: 2 * perStop)).copyWith(
         departure: departure(departs, aimed: aimed, trainNumber: number).copyWith(platform: platform, mission: mission),
         stops: [
           for (final (index, stop) in [chatelet, gareDeLyon, nation].indexed)
-            JourneyStop(name: stop.name, lat: stop.lat, lon: stop.lon, time: departs.add(Duration(minutes: 4 * index))),
+            JourneyStop(name: stop.name, lat: stop.lat, lon: stop.lon, time: departs.add(Duration(minutes: perStop * index))),
         ],
       );
 
   /// GO started on the RER A of [planned] (minutes from now), the departures listed being [listed]'s
   Future<({ProviderContainer container, GoController controller, void Function(List<Ride>) list, void Function(int, int, {double accuracy, double along}) fix, DateTime Function() now, void Function(DateTime) setNow})>
-      harness(List<Ride> listed, {int planned = 6}) async {
+      harness(List<Ride> listed, {int planned = 6, LineSummary line = lineL}) async {
     var time = at(0);
     var rides = listed;
     final backend = standardBackend();
@@ -61,7 +61,7 @@ void main() {
     ]);
     container.listen(goControllerProvider, (_, _) {});
     final controller = container.read(goControllerProvider.notifier);
-    controller.start(journey([transit(at(planned), 480, line: lineL, via: [gareDeLyon])]), const JourneyRequest());
+    controller.start(journey([transit(at(planned), 480, line: line, via: [gareDeLyon])]), const JourneyRequest());
     await pumpEventQueue();
     final step = container.read(goControllerProvider)!.tracker.steps.single;
     return (
@@ -122,5 +122,27 @@ void main() {
     await pumpEventQueue();
     expect(state().vehicle?.trainNumber, 'A');
     go.controller.stop();
+  });
+
+  test('a direct train arriving first aimed at instead of the planned stopping one: said as such, a metro is not', () async {
+    final stopping = train('135000', at(6), at(6), platform: 'A', mission: 'POPE');
+    final direct = train('134000', at(8), at(8), platform: 'C', mission: 'PEBU', perStop: 1);
+    // GO started: the direct aimed at at once, said
+    final go = await harness([stopping, direct]);
+    final state = go.container.read(goControllerProvider)!;
+    expect(state.vehicle?.trainNumber, '134000');
+    final glance = goGlance(state, go.now());
+    expect(glance.action, currentL10n.goTakeInstead('PEBU'));
+    expect(glance.place, 'Voie C');
+    // Never "Changement de voie" for another train
+    expect(glance.kicker, isNot(currentL10n.goPlatformChangedKicker));
+    go.controller.stop();
+
+    // The metro: the next one is just the next one
+    final metro = await harness([train(null, at(6), at(6)), train(null, at(8), at(8), perStop: 1)], line: metro1);
+    final aimed = metro.container.read(goControllerProvider)!;
+    expect(aimed.vehicle?.time, at(8));
+    expect(goGlance(aimed, metro.now()).action, currentL10n.goTake(metro1.label));
+    metro.controller.stop();
   });
 }

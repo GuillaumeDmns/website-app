@@ -31,6 +31,7 @@ class GoState {
     this.alightAlertsOff = const {},
     this.locationOff = false,
     this.tone,
+    this.switched,
   });
 
   final GoTracker tracker;
@@ -87,6 +88,10 @@ class GoState {
   /// The warning GO's glance holds (`goGlance`: a tone said stays at least [goToneHold]), kept by the controller
   final GoToneMemo? tone;
 
+  /// GO aimed at another departure of the ride [step] on its own (`GoController._retarget`), the one aimed at before
+  /// still to come: said at a glance ([GoWarning.switched]); [headsign] the direction before, to say a new one
+  final ({int step, String? headsign})? switched;
+
   JourneyOption get journey => tracker.journey;
 
   /// Vehicle of the current ride (null when the next ride is not the current step)
@@ -111,6 +116,7 @@ class GoState {
     Set<int>? alightAlertsOff,
     bool? locationOff,
     GoToneMemo? Function()? tone,
+    ({int step, String? headsign})? Function()? switched,
   }) =>
       GoState(
         tracker: tracker ?? this.tracker,
@@ -134,6 +140,7 @@ class GoState {
         alightAlertsOff: alightAlertsOff ?? this.alightAlertsOff,
         locationOff: locationOff ?? this.locationOff,
         tone: tone != null ? tone() : this.tone,
+        switched: switched != null ? switched() : this.switched,
       );
 }
 
@@ -151,8 +158,9 @@ class GoToneMemo {
 }
 
 /// What GO's glance warns of, by increasing weight: walking too slowly for the ride ("Pressez le pas", then "Vous allez
-/// le rater"), taken back off a vehicle the clock had the user on ("Toujours à …")
-enum GoWarning { hurry, late, notBoarded }
+/// le rater"), another departure aimed at ("Prenez plutôt le PEBU"), taken back off a vehicle the clock had the user on
+/// ("Toujours à …")
+enum GoWarning { hurry, late, switched, notBoarded }
 
 /// A warning said at a glance holds at least this long, and as long past the last moment it applied: no flicker
 /// between "Pressez le pas", "Vous allez le rater" and a turn (GO's header, the notification)

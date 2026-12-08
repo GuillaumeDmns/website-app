@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_glance.dart';
 import 'package:website_app/features/go/go_live.dart';
@@ -198,13 +199,45 @@ void main() {
   });
 
   test('a platform change: the new platform is the instruction, the old one recalled', () {
-    final waiting = tracker.jumpTo(tracker.initial(), 1).copyWith(fired: {'platform-1-3'});
+    final key = goVehicleKey(departure(at(6)));
+    final waiting = tracker.jumpTo(tracker.initial(), 1).copyWith(fired: {'platform-1-$key-3'});
     final glance = goGlance(state(waiting, platform: '5'), at(2));
     expect(glance.kicker, currentL10n.goPlatformChangedKicker);
     expect(glance.action, currentL10n.goGoToPlatform('voie 5'));
     expect(glance.place, contains(currentL10n.goPlatformInsteadOf('voie 5', 'voie 3')));
     // Announced once, without a change: the usual moment
-    final announced = tracker.jumpTo(tracker.initial(), 1).copyWith(fired: {'platform-1-5'});
+    final announced = tracker.jumpTo(tracker.initial(), 1).copyWith(fired: {'platform-1-$key-5'});
     expect(goGlance(state(announced, platform: '5'), at(2)).action, currentL10n.goTake('RER A'));
+    // Another train's platform: no change of this one's
+    final another = tracker.jumpTo(tracker.initial(), 1).copyWith(fired: {'platform-1-135000-3'});
+    expect(goGlance(state(another, platform: '5'), at(2)).action, currentL10n.goTake('RER A'));
+  });
+
+  test('another train aimed at on its own: named, "instead", its platform, its direction when it is another one', () {
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    GoState switched({String? headsign, Departure? vehicle}) => state(waiting).copyWith(
+          vehicle: () => vehicle ?? departure(at(6)).copyWith(mission: 'PEBU', platform: 'C'),
+          switched: () => (step: 1, headsign: headsign ?? plan.sections[1].headsign),
+          tone: () => GoToneMemo(warning: GoWarning.switched, step: 1, phase: GoPhase.waiting, since: at(2), seen: at(2)));
+    final glance = goGlance(switched(), at(2));
+    expect(glance.action, currentL10n.goTakeInstead('PEBU'));
+    expect((glance.hero, glance.heroUnit), ('4', currentL10n.minutesUnit));
+    expect(glance.place, 'Voie C');
+    expect(glance.tone, GoTone.warn);
+    // At the platform: the figure says it, not the place again
+    final there = goGlance(switched(vehicle: departure(at(6)).copyWith(mission: 'PEBU', platform: 'C', atStop: true)), at(2));
+    expect(there.hero, currentL10n.vehicleAtPlatform);
+    expect(there.place, isEmpty);
+    // Another direction than before: said
+    expect(goGlance(switched(headsign: 'Cergy le Haut'), at(2)).place, contains(currentL10n.towards(plan.sections[1].headsign ?? '')));
+    // Without a mission: the line and its time
+    expect(goGlance(switched(vehicle: departure(at(6))), at(2)).action, currentL10n.goTakeInstead(currentL10n.goLineAt('RER A', formatClock(at(6)))));
+    // Said its while, then the usual moment
+    expect(goGlance(switched(), at(2).add(goToneHold)).action, currentL10n.goTake('RER A'));
+  });
+
+  test('two names of the same terminus are the same destination', () {
+    expect(sameDestination('La Défense (Grande Arche)', 'La Défense'), isTrue);
+    expect(sameDestination('Cergy le Haut', 'Saint-Nom-la-Bretèche - Forêt de Marly'), isFalse);
   });
 }

@@ -241,7 +241,14 @@ board, after every progress and every departures refresh, for every ride ahead (
   however tight ("Pressez le pas" says when it is); chosen while waiting, it is the one `VehicleMatch` aims at
   (`follow`).
 
-It is chosen like a tap in the departures card (`choose`), without a word: the cards show the new train's API times.
+It is chosen like a tap in the departures card (`choose`), and said when it is another train while the one aimed at
+before is still to come (Q5 of the UX audit: what GO does, never a question nor a choice): GO's header (and the
+notification) "Prenez plutôt le PEBU" (else "le Métro 3 de 18:57"), the figure its minutes (or "à quai"), its platform,
+and its direction when it is another one ("Vers Cergy le Haut"; `sameDestination`: `La Défense (Grande Arche)` is `La
+Défense`), held 20 s (`GoState.switched`, `GoWarning.switched`). Only for a train told apart by its mission or its
+platform, or another direction: the next metro or bus is just the next one, not said. A departure let go (gone) is
+followed by the next one without a word. "Changement de voie" is the same train's platform moved only: the platform
+alerts are per train (`platform-<step>-<train>-<platform>`, `goVehicleKey`: its number, else its scheduled minute).
 While a ride waits, the vehicle followed's API times are taken up as they move (`_followTimes`, ≥ 30 s): only API
 times are shown for transport, GO's `shift` never rewrites them.
 

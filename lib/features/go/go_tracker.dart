@@ -420,6 +420,11 @@ class GoInput {
   Departure? vehicleOf(int step) => vehicleStep == step ? vehicle : null;
 }
 
+/// A departure's key in GO's alerts (`platform-<step>-<key>-<platform>`): its train number, else the minute of its
+/// scheduled time
+String goVehicleKey(Departure departure) =>
+    departure.trainNumber ?? '${(departure.aimedTime ?? departure.time).millisecondsSinceEpoch ~/ 60000}';
+
 /// The alert said when the clock's boarding is undone, the user still at the stop (`notboarded-<step>-<when>`)
 const notBoardedAlert = 'notboarded';
 
@@ -702,9 +707,11 @@ class GoTracker {
       return;
     }
     final lineLabel = line?.label ?? '';
-    final changed = progress.fired.any((id) => id.startsWith('platform-$index-') && id != 'platform-$index-$platform');
+    // A change of platform is the same train's: another train aimed at on another platform is no platform change
+    final prefix = 'platform-$index-${goVehicleKey(input.vehicle!)}-';
+    final changed = progress.fired.any((id) => id.startsWith(prefix) && id != '$prefix$platform');
     alerts.add(GoAlert(
-      id: 'platform-$index-$platform',
+      id: '$prefix$platform',
       title: changed ? currentL10n.alertPlatformChanged(lineLabel, platform) : currentL10n.alertPlatform(lineLabel, platform),
       body: currentL10n.direction(section.headsign ?? ''),
       urgent: changed,

@@ -555,6 +555,8 @@
   "goCardNow": "in progress",
   "goCardOf": "Step {index} of {count}",
   "goTimeLeftAndArrival": "{minutes} min, arriving at {time}",
+  "goLineAt": "{time} {line}",
+  "goTakeInstead": "Take the {name} instead",
   "goNextOneAt": "Next departure: the {time} {line}",
   "goNotLeftYet": "The {time} {line} hasn't left yet",
   "goStillAt": "Still at {stop}",

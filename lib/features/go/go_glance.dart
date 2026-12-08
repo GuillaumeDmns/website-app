@@ -8,6 +8,7 @@ import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_labels.dart';
 import '../lines/line_vehicles.dart' show atStopLabel;
+import '../vehicle/vehicle_ride.dart' show missionOf;
 import 'go_guidance.dart';
 import 'go_instruction.dart';
 import 'go_state.dart';
@@ -119,12 +120,16 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
           kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
           action: currentL10n.goStillAt(stopName(section.from?.name ?? '')),
           hero: _departureFigure(departure, now, vehicle, line),
-          heroUnit: minutes == 0 ? null : currentL10n.minutesUnit,
+          heroUnit: _unitOf(_departureFigure(departure, now, vehicle, line)),
           place: same
               ? currentL10n.goNotLeftYet(line?.label ?? '', formatClock(vehicle.aimedTime ?? vehicle.time))
               : currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
           tone: GoTone.warn,
         );
+      }
+      // Another departure aimed at on its own: said as such, the train named
+      if (_switched(state, now, progress.step) case final switched?) {
+        return switched;
       }
       // A train's platform changed: the new one is what to do, the old one recalled
       final previous = platform == null ? null : previousPlatform(state);
@@ -145,7 +150,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
         kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
         action: instruction.title,
         hero: _departureFigure(departure, now, state.currentVehicle, line),
-        heroUnit: minutes == 0 ? null : currentL10n.minutesUnit,
+        heroUnit: _unitOf(_departureFigure(departure, now, state.currentVehicle, line)),
         place: [
           towards,
           if (boarding.isNotEmpty && boarding.length < 3) currentL10n.goBoard(boardingPositionNames(boarding)),
@@ -209,6 +214,10 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
           place: state.recalculating ? currentL10n.recalculate : null,
           tone: GoTone.warn,
         );
+      }
+      // The next ride's departure aimed at changed: said first
+      if (_switched(state, now, progress.step + 1) case final switched?) {
+        return switched;
       }
       final maneuver = turns ? nextManeuver(step, progress.along) : null;
       // Too slow for the ride: walking faster is what to do, unless a turn is right there
@@ -292,25 +301,67 @@ GoWarning? rawWarning(GoState state, DateTime now) {
   };
 }
 
-/// The figure of a departure waited for: its minutes, "maintenant" within 30 s and once its time is past (a late
-/// vehicle not gone yet), "À quai" when the real time says it is there: never a red header without a figure
-String _departureFigure(DateTime departure, DateTime now, Departure? vehicle, LineSummary? line) {
-  final minutes = minutesLeft(departure.difference(now));
-  if (minutes > 0) {
-    return '$minutes';
+/// GO aims at another departure of the ride [ride] than before, on its own ([GoState.switched], held [goToneHold]):
+/// "Prenez plutôt le PEBU", at the platform or on which one, in which direction when it is another one
+GoGlance? _switched(GoState state, DateTime now, int ride) {
+  final switched = state.switched;
+  final vehicle = state.vehicleStep == ride ? state.vehicle : null;
+  if (switched == null || switched.step != ride || vehicle == null || ride >= state.tracker.steps.length ||
+      heldWarning(state, now) != GoWarning.switched) {
+    return null;
   }
-  return vehicle?.atStop == true && line != null ? atStopLabel(line.mode) : currentL10n.now;
+  final step = state.tracker.steps[ride];
+  final section = step.section;
+  final line = section.line;
+  final departure = state.tracker.expectedDeparture(step, state.progress, vehicle);
+  final minutes = minutesLeft(departure.difference(now));
+  final name = missionOf([vehicle.mission]) ?? currentL10n.goLineAt(line?.label ?? '', formatClock(vehicle.aimedTime ?? vehicle.time));
+  final headsign = section.headsign;
+  return GoGlance(
+    line: line,
+    kicker: stopName(section.from?.name ?? ''),
+    action: currentL10n.goTakeInstead(name),
+    hero: _departureFigure(departure, now, vehicle, line),
+    heroUnit: _unitOf(_departureFigure(departure, now, vehicle, line)),
+    place: [
+      // At the platform: the figure says it
+      if (vehicle.atStop != true) ?platformLabel(line, vehicle.platform)?._capitalized,
+      if (headsign != null && headsign.isNotEmpty && !sameDestination(headsign, switched.headsign)) currentL10n.towards(headsign),
+    ].join(' · '),
+    tone: GoTone.warn,
+  );
 }
 
-/// The platform announced before the current one for the ride waited for, when it changed (from the platform
-/// alerts given: `platform-<step>-<platform>`); null otherwise
+/// Two names of a vehicle's destination are the same place: `La Défense (Grande Arche)` is `La Défense`
+bool sameDestination(String? a, String? b) {
+  String bare(String? name) => (name ?? '').replaceAll(RegExp(r'\s*\(.*?\)'), '').trim().toLowerCase();
+  final (x, y) = (bare(a), bare(b));
+  return x == y || x.isNotEmpty && y.isNotEmpty && (x.startsWith(y) || y.startsWith(x));
+}
+
+/// The unit under a departure's figure: minutes for a number, none for a word ("maintenant", "à quai")
+String? _unitOf(String figure) => int.tryParse(figure) == null ? null : currentL10n.minutesUnit;
+
+/// The figure of a departure waited for: "à quai" when the real time says it is there, else its minutes, "maintenant"
+/// within 30 s and once its time is past (a late vehicle not gone yet): never a red header without a figure
+String _departureFigure(DateTime departure, DateTime now, Departure? vehicle, LineSummary? line) {
+  // As the departure lists say it (F1): at the platform whatever its time
+  if (vehicle?.atStop == true && line != null) {
+    return atStopLabel(line.mode);
+  }
+  final minutes = minutesLeft(departure.difference(now));
+  return minutes > 0 ? '$minutes' : currentL10n.now;
+}
+
+/// The platform announced before the current one for the train waited for, when that train's platform changed (from
+/// the platform alerts given: `platform-<step>-<train>-<platform>`); null otherwise
 String? previousPlatform(GoState state) {
   final step = state.progress.step;
   final current = state.currentVehicle?.platform?.trim();
   if (current == null || current.isEmpty) {
     return null;
   }
-  final prefix = 'platform-$step-';
+  final prefix = 'platform-$step-${goVehicleKey(state.currentVehicle!)}-';
   return state.progress.fired
       .where((id) => id.startsWith(prefix) && id != '$prefix$current')
       .map((id) => id.substring(prefix.length))
