@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -73,6 +74,39 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   /// Where the user came from applied once, the line known: the direction (or the destination) it opens on
   bool _contextApplied = false;
 
+  /// The row of the stop the user comes from ([LineScreen.at])
+  final _originKey = GlobalKey();
+
+  /// The list scrolled to that row once, the page open
+  bool _scrolledToHere = false;
+
+  /// The stop list scrolled once to the stop the user comes from: at the top of what shows, a stop and a half above
+  /// it (the vehicle coming), what comes next under it; near the end of the list, as far as it goes. Not when it shows
+  /// already: the page's top stays.
+  void _scrollToHere() {
+    if (_scrolledToHere || widget.at == null) {
+      return;
+    }
+    _scrolledToHere = true;
+    // Once the sheet is at the page's height (it moves for 250 ms as a page opens): scrolled in the sheet as it rests
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      final row = _originKey.currentContext?.findRenderObject();
+      final position = _originKey.currentContext == null ? null : Scrollable.maybeOf(_originKey.currentContext!)?.position;
+      final viewport = row == null ? null : RenderAbstractViewport.maybeOf(row);
+      if (!mounted || row == null || position == null || viewport == null) {
+        return;
+      }
+      final rowHeight = MediaQuery.textScalerOf(context).scale(LineStopTile.height);
+      // Already in view with the stop after it: the page's top stays
+      if (viewport.getOffsetToReveal(row, 1).offset + rowHeight <= position.pixels) {
+        return;
+      }
+      final above = rowHeight * 1.5;
+      final target = (viewport.getOffsetToReveal(row, 0).offset - above).clamp(position.minScrollExtent, position.maxScrollExtent);
+      unawaited(position.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOut));
+    });
+  }
+
   void _applyContext(LineDetail detail) {
     if (_contextApplied) {
       return;
@@ -81,18 +115,32 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     final directions = detail.directions;
     var index = widget.direction == null ? -1 : directions.indexWhere((direction) => direction.directionId == widget.direction);
     final towards = widget.towards;
+    // A departure's destination, or a stop's direction ("Nation / Château de Vincennes"): the branch going there
+    final names = towards?.split(' / ').toList() ?? const <String>[];
+    bool goesTo(LineBranch branch) => names.any((name) => branchGoesTo(branch, name));
     if (index < 0 && towards != null) {
-      index = directions.indexWhere((direction) => direction.branches.any((branch) => branch.headsign == towards));
+      index = directions.indexWhere((direction) => direction.branches.any(goesTo));
+    }
+    // From a stop and nothing more (its badge): the direction leaving it, when only one does (a terminus, a one-way
+    // street)
+    final at = widget.at;
+    if (index < 0 && at != null) {
+      final leaving = [
+        for (final (i, direction) in directions.indexed)
+          if (direction.branches.any((branch) => leaves(branch, at))) i,
+      ];
+      if (leaving.length == 1) {
+        index = leaving.single;
+      }
     }
     if (index < 0) {
       return;
     }
     _direction = index;
     // Its destination too when the direction has several
-    if (towards != null &&
-        directions[index].branches.any((branch) => branch.headsign == towards) &&
-        directions[index].branches.map((branch) => branch.headsign).toSet().length > 1) {
-      _destination = towards;
+    final going = {for (final branch in directions[index].branches) if (goesTo(branch)) branch.headsign};
+    if (going.length == 1 && directions[index].branches.map((branch) => branch.headsign).toSet().length > 1) {
+      _destination = going.single;
     }
   }
 
@@ -351,43 +399,49 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       controller: PanelScrollScope.of(context),
       padding: const EdgeInsets.fromLTRB(4, 0, 16, 32),
       children: [
+        // As a stop's page: the title with its star, then a row of labelled actions
         Row(
           children: [
             IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
-            const Spacer(),
-            FavoriteLineButton(line: line),
-            IconButton(
-              tooltip: context.l10n.share,
-              icon: const Icon(Icons.ios_share),
-              onPressed: () => shareLink(
-                context,
-                title: line.label,
-                location: Routes.line(line.id),
-              ),
+            LineBadge(line, size: 32),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(line.label, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
+            FavoriteLineButton(line: line),
           ],
         ),
+        if (line.longName != null && line.longName != line.name && line.longName != line.label)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
+            child: Text(line.longName!, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+          ),
         Padding(
-          padding: const EdgeInsets.only(left: 12),
+          padding: const EdgeInsets.fromLTRB(12, 16, 0, 4),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              LineBadge(line, size: 44),
-              const SizedBox(width: 14),
+              // The timetable at the stop the user comes from, else where the direction shown starts
+              if (widget.at ?? _listedDirection(detail)?.branches.firstOrNull?.stops.firstOrNull?.id case final stopId?)
+                Expanded(
+                  child: RoundAction(
+                    icon: Icons.schedule,
+                    label: context.l10n.timetableShort,
+                    onPressed: () => context.push(Routes.timetable(stopId, lineId: line.id)),
+                  ),
+                ),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(line.label, style: theme.textTheme.headlineSmall),
-                    if (line.longName != null && line.longName != line.name && line.longName != line.label)
-                      Text(line.longName!, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-                  ],
+                child: RoundAction(
+                  icon: Icons.ios_share,
+                  label: context.l10n.share,
+                  onPressed: () => shareLink(context, title: line.label, location: Routes.line(line.id)),
                 ),
               ),
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 16, 0, 0),
+          padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
           child: _LineDisruptions(line: line),
         ),
         // Both ways, then each direction (design: direction, then destination)
@@ -446,7 +500,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
-          child: LineServiceHoursSummary(lineId: line.id, direction: (_direction ?? 0).clamp(0, math.max(0, detail.directions.length - 1))),
+          child: LineServiceHoursSummary(
+            lineId: line.id,
+            direction: _direction?.clamp(0, math.max(0, detail.directions.length - 1)),
+            at: widget.at,
+            destinations: [for (final direction in detail.directions) destinationsOf(direction)],
+          ),
         ),
         if (shown.isNotEmpty)
           Padding(
@@ -485,17 +544,37 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   scale: MediaQuery.textScalerOf(context).scale,
                   origin: widget.at,
                   selected: widget.vehicle,
+                  originKey: _originKey,
                 );
+                _scrollToHere();
+                // The runs ending short of the terminus, said apart: "1 bus vers Petit Gennevilliers · terminus
+                // partiel (travaux)" under "3 bus vers Argenteuil"
+                final partial = <String, int>{};
+                for (final (:vehicle, progress: _) in listed) {
+                  if (partialTerminus(detail, vehicle) case final stop?) {
+                    partial[stop] = (partial[stop] ?? 0) + 1;
+                  }
+                }
+                final disruptions = partial.isEmpty
+                    ? const <Disruption>[]
+                    : ref.watch(lineDisruptionsProvider(line.id)).value ?? const <Disruption>[];
+                final toTerminus = listed.length - partial.values.fold<int>(0, (sum, count) => sum + count);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (fetchedAt != null && listed.isNotEmpty)
+                    if (fetchedAt != null && toTerminus > 0)
                       _LiveVehiclesHeader(
-                        count: listed.length,
+                        count: toTerminus,
                         mode: line.mode,
                         destination: direction == null ? null : _destination ?? termini(direction).join(' / '),
                         fetchedAt: fetchedAt,
                         now: now,
+                      ),
+                    for (final MapEntry(key: stop, value: count) in partial.entries)
+                      _PartialTerminusLine(
+                        vehicles: vehiclesCount(line.mode, count),
+                        stop: stop,
+                        cause: partialTerminusCause(disruptions, stop),
                       ),
                     rows.build(),
                   ],
@@ -525,6 +604,7 @@ class _GraphRows {
     required this.scale,
     this.origin,
     this.selected,
+    this.originKey,
   }) {
     for (final placement in placements) {
       if (placement.row case final row?) {
@@ -548,6 +628,9 @@ class _GraphRows {
   /// The stop the user comes from, put forward
   final String? origin;
 
+  /// The row of [origin] (the first one, for a stop served twice), for the list scrolled to it
+  final GlobalKey? originKey;
+
   /// The vehicle the line was opened from, put forward
   final String? selected;
 
@@ -562,7 +645,9 @@ class _GraphRows {
     final width = railWidth(graph.laneCount);
     final rows = <Widget>[];
     var y = 0.0;
+    var originFound = false;
     for (final row in graph.rows) {
+      final isOrigin = row.stop.id == origin;
       if (row.gapBefore) {
         final gap = scale(16);
         rows.add(SizedBox(height: gap));
@@ -572,6 +657,7 @@ class _GraphRows {
       _rowY.add(y + height / 2);
       y += height;
       rows.add(LineStopTile(
+        key: isOrigin && !originFound ? originKey : null,
         stop: row.stop,
         rail: RailSpec(
           color: color,
@@ -584,8 +670,9 @@ class _GraphRows {
         terminus: row.terminus,
         closed: closed.contains(row.stop.id),
         otherWayOnly: row.otherWayOnly,
-        origin: row.stop.id == origin ? (line.mode.isRail ? currentL10n.rideYourStation : currentL10n.rideYourStop) : null,
+        origin: isOrigin ? (line.mode.isRail ? currentL10n.rideYourStation : currentL10n.rideYourStop) : null,
       ));
+      originFound |= isOrigin;
     }
     // Wider than the capsule, for the finger; as long as it, so that two back to back stay apart
     final tapWidth = math.max(LineVehicleMark.size, 40.0);
@@ -681,6 +768,12 @@ String? headsignOf(LineDetail detail, Vehicle vehicle) {
   return vehicle.branch < branches.length ? branches[vehicle.branch].headsign : null;
 }
 
+/// Whether [branch] leaves the stop area [stopId]: it serves it before its terminus
+bool leaves(LineBranch branch, String stopId) {
+  final index = branch.stops.indexWhere((stop) => stop.id == stopId);
+  return index >= 0 && index < branch.stops.length - 1;
+}
+
 /// The destinations of [direction]'s branches, the busiest first
 List<String> destinationsOf(LineDirection direction) {
   final trips = <String, int>{};
@@ -688,6 +781,66 @@ List<String> destinationsOf(LineDirection direction) {
     trips[branch.headsign] = (trips[branch.headsign] ?? 0) + branch.tripCount;
   }
   return trips.keys.toList()..sort((a, b) => trips[b]!.compareTo(trips[a]!));
+}
+
+/// A stop's name to compare with another source's: lower case, without accents nor punctuation
+String plainName(String name) {
+  const accents = {'à': 'a', 'â': 'a', 'ä': 'a', 'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'î': 'i', 'ï': 'i',
+    'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ÿ': 'y', 'œ': 'oe'};
+  final lower = name.toLowerCase().split('').map((char) => accents[char] ?? char).join();
+  return lower.replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+}
+
+/// Whether [branch] goes to [destination], a departure's: its headsign (a stop area, "La Défense") or its last stop
+/// (a quay, "La Défense (voie Perronet Nord)"), the one starting with the other's words
+bool branchGoesTo(LineBranch branch, String destination) {
+  final plain = plainName(destination);
+  bool resembles(String name) {
+    final other = plainName(name);
+    return other.isNotEmpty && (other == plain || plain.startsWith('$other ') || other.startsWith('$plain '));
+  }
+
+  return resembles(branch.headsign) || (branch.stops.isNotEmpty && resembles(branch.stops.last.name));
+}
+
+/// The stop where [vehicle] ends its run short of its branch's terminus, as the real time says (a bus turned back
+/// before it for works): its destination named after a stop of its branch other than the last, and none of its
+/// direction's destinations. Null when it runs to a terminus or its destination is no stop of its branch.
+String? partialTerminus(LineDetail detail, Vehicle vehicle) {
+  final destination = vehicle.destination;
+  if (destination == null || vehicle.direction >= detail.directions.length) {
+    return null;
+  }
+  final direction = detail.directions[vehicle.direction];
+  if (vehicle.branch >= direction.branches.length) {
+    return null;
+  }
+  final plain = plainName(destination);
+  if (plain.isEmpty || destinationsOf(direction).any((terminus) => plainName(terminus) == plain)) {
+    return null;
+  }
+  final stops = direction.branches[vehicle.branch].stops;
+  for (final (index, stop) in stops.indexed) {
+    if (plainName(stop.name) == plain) {
+      return index < stops.length - 1 ? stop.name : null;
+    }
+  }
+  return null;
+}
+
+/// Why a run ends at [stop]: the kind of the line's active disruption naming it (works, or another trouble), null when
+/// none does
+DisruptionCategory? partialTerminusCause(List<Disruption> disruptions, String stop) {
+  final plain = plainName(stop);
+  for (final disruption in disruptions) {
+    if (!disruption.active || disruption.category == DisruptionCategory.elevator) {
+      continue;
+    }
+    if (plainName('${disruption.title ?? ''} ${disruption.message ?? ''}').contains(plain)) {
+      return disruption.category;
+    }
+  }
+  return null;
 }
 
 /// [direction]'s termini, the busiest first
@@ -735,6 +888,49 @@ class _LineDisruptions extends ConsumerWidget {
       AsyncValue(:final error?) => Text(context.l10n.trafficUnavailable('$error'), style: theme.textTheme.bodySmall),
       _ => const LinearProgressIndicator(),
     };
+  }
+}
+
+/// Over the stop list, under how many vehicles run this way: those ending their run short of the terminus, and why
+/// when a disruption of the line names the stop
+class _PartialTerminusLine extends StatelessWidget {
+  const _PartialTerminusLine({required this.vehicles, required this.stop, required this.cause});
+
+  /// `1 bus`
+  final String vehicles;
+  final String stop;
+  final DisruptionCategory? cause;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final why = switch (cause) {
+      DisruptionCategory.works => l10n.partialTerminusWorks,
+      null => null,
+      _ => l10n.partialTerminusDisruption,
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 0, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(cause == DisruptionCategory.works ? worksIcon : Icons.u_turn_left, size: 15, color: context.colors.warning),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: l10n.towardsVehicles(vehicles, stop), style: const TextStyle(fontWeight: FontWeight.w600)),
+                TextSpan(text: ' · ${why == null ? l10n.partialTerminus : '${l10n.partialTerminus} ($why)'}'),
+              ]),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

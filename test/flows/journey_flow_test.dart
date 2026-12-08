@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/features/traffic/disruption_widgets.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/platform/live_journey.dart';
@@ -363,7 +364,7 @@ void main() {
     // The line interrupted and Châtelet's elevator, written in clear under the line's row, in red: not a lone icon
     final alerts = find.byType(RideAlertsLine);
     expect(find.descendant(of: alerts, matching: find.text('${metroStopped.title!} · ${currentL10n.brokenElevators(1)}')), findsOneWidget);
-    expect(find.descendant(of: alerts, matching: find.byIcon(Icons.block)), findsOneWidget);
+    expect(find.descendant(of: alerts, matching: find.byIcon(severityIcon(DisruptionSeverity.blocking))), findsOneWidget);
 
     // A tap: their messages at once, the elevators under their stop
     await tapOn(tester, alerts);

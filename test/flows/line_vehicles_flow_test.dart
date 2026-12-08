@@ -79,6 +79,13 @@ void main() {
       ),
     );
 
+    // From Châtelet, the end of its way back: opened towards Nation, both ways a tap away
+    expect(tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected, {0});
+    tester.state<ScrollableState>(find.ancestor(of: find.byType(LineStopTile).first, matching: find.byType(Scrollable)).first)
+        .position.jumpTo(0);
+    await settle(tester);
+    await tapOn(tester, find.text(currentL10n.lineBothDirections));
+
     // On the map, a capsule turned the way it goes (the map turns it), nothing of its delay on it
     final map = find.byType(fm.FlutterMap);
     final onMap = find.descendant(of: map, matching: find.byType(VehicleCapsule));
@@ -278,6 +285,49 @@ void main() {
     expect(find.textContaining(formatClock(now.add(const Duration(seconds: 150)))), findsOneWidget);
     await tapOn(tester, find.textContaining('Gare de Lyon · 3 min'));
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a run ending short of the terminus is said apart, with why', (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    backend.get('/api/v2/lines/C01371/vehicles', [
+      for (final (id, destination) in [('to-nation', 'Nation'), ('short', 'Gare de Lyon')])
+        Vehicle(
+          id: id,
+          destination: destination,
+          direction: 0,
+          branch: 0,
+          fromStopId: chatelet.id,
+          toStopId: gareDeLyon.id,
+          toStopName: 'Gare de Lyon',
+          progress: 0.5,
+          expectedAt: now.add(const Duration(seconds: 60)),
+        ).toJson(),
+    ]);
+    backend.get('/api/v2/lines/C01371/disruptions', [
+      const Disruption(
+        id: 'works',
+        severity: DisruptionSeverity.disrupted,
+        category: DisruptionCategory.works,
+        title: 'Métro 1 : travaux',
+        message: 'Un train sur deux a pour terminus Gare de Lyon.',
+        active: true,
+        lineIds: ['C01371'],
+      ).toJson(),
+    ]);
+    await pumpApp(tester, backend);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    container.read(routerProvider).push(Routes.line(metro1.id, direction: 0));
+    await settle(tester);
+
+    expect(find.textContaining(currentL10n.liveTrains(1, 'Nation')), findsOneWidget);
+    expect(
+      find.textContaining('${currentL10n.towardsVehicles(currentL10n.liveTrainsCount(1), 'Gare de Lyon')} · '
+          '${currentL10n.partialTerminus} (${currentL10n.partialTerminusWorks})'),
+      findsOneWidget,
+    );
 
     await closeApp(tester);
   });

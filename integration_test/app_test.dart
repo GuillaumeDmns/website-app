@@ -38,7 +38,9 @@ void main() {
       ),
     );
     expect(find.text('Gare de Lyon'), findsWidgets);
-    await tapOn(tester, find.byTooltip(currentL10n.back));
+    // Back as on a phone: the page opened scrolled to Châtelet in its stop list, its back button above
+    await tester.binding.handlePopRoute();
+    await settle(tester);
 
     // Journey
     await tapOn(tester, find.text(currentL10n.goThere));

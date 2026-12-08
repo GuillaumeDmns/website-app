@@ -17,12 +17,17 @@ Color severityColor(DisruptionSeverity? severity, ColorScheme scheme) {
   };
 }
 
+/// A level's icon, the same in a sentence (traffic page, cards) and on a badge's corner ([SeverityDot]): a disc with its
+/// glyph
 IconData severityIcon(DisruptionSeverity? severity) => switch (severity) {
-      DisruptionSeverity.blocking => Icons.block,
-      DisruptionSeverity.disrupted => Icons.warning_amber_rounded,
-      DisruptionSeverity.info => Icons.info_outline,
-      null => Icons.check_circle_outline,
+      DisruptionSeverity.blocking => Icons.cancel,
+      DisruptionSeverity.disrupted => Icons.error,
+      DisruptionSeverity.info => Icons.info,
+      null => Icons.check_circle,
     };
+
+/// Works going on a line (nothing worse): its sign's glyph, in a sentence as on a badge's corner ([WorksSign])
+const worksIcon = Icons.construction;
 
 String severityLabel(DisruptionSeverity? severity) => switch (severity) {
       DisruptionSeverity.blocking => currentL10n.severityBlocking,
@@ -31,11 +36,12 @@ String severityLabel(DisruptionSeverity? severity) => switch (severity) {
       null => currentL10n.severityNormal,
     };
 
-/// Small round severity marker, drawn on a corner of a line badge
+/// Small round severity marker, drawn on a corner of a line badge: the level's icon ([severityIcon]) on a ring of the
+/// page's color, as next to its word ([TrafficMark])
 class SeverityDot extends StatelessWidget {
   const SeverityDot({super.key, required this.severity, this.size = 14});
 
-  final DisruptionSeverity severity;
+  final DisruptionSeverity? severity;
   final double size;
 
   @override
@@ -44,21 +50,18 @@ class SeverityDot extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: severityColor(severity, scheme),
-        shape: BoxShape.circle,
-        border: Border.all(color: scheme.surface, width: 1.5),
+      decoration: BoxDecoration(color: scheme.surface, shape: BoxShape.circle),
+      // The glyph's disc fills five sixths of its box: a ring of the page's color around it
+      child: OverflowBox(
+        maxWidth: size * 1.15,
+        maxHeight: size * 1.15,
+        child: Icon(severityIcon(severity), size: size * 1.15, color: severityColor(severity, scheme)),
       ),
-      child: switch (severity) {
-        DisruptionSeverity.blocking => Icon(Icons.close, size: size * 0.65, color: Colors.white),
-        DisruptionSeverity.disrupted => Icon(Icons.priority_high, size: size * 0.65, color: Colors.white),
-        DisruptionSeverity.info => null,
-      },
     );
   }
 }
 
-/// Works sign drawn on a corner of a line badge, like the network's screens: a white traffic cone on orange
+/// Works sign drawn on a corner of a line badge: the works glyph ([worksIcon]) in white on orange
 class WorksSign extends StatelessWidget {
   const WorksSign({super.key, this.size = 14});
 
@@ -67,57 +70,61 @@ class WorksSign extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = context.colors;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: colors.warning,
+        color: context.colors.warning,
         shape: BoxShape.circle,
         border: Border.all(color: scheme.surface, width: 1.5),
       ),
-      child: CustomPaint(painter: _ConePainter(colors.warning)),
+      child: Icon(worksIcon, size: size * 0.6, color: Colors.white),
     );
   }
 }
 
-/// A traffic cone in white, its band in [band], within a box of side 1 scaled to the size
-class _ConePainter extends CustomPainter {
-  const _ConePainter(this.band);
+/// A line's traffic as one mark, the same on its badge's corner and next to its word: works when that is all there is
+/// ([LineTraffic.works]), else its level
+class TrafficMark extends StatelessWidget {
+  const TrafficMark({super.key, required this.severity, this.works = false, this.size = 16});
 
-  final Color band;
+  final DisruptionSeverity? severity;
+  final bool works;
+  final double size;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    canvas.translate((size.width - s) / 2, (size.height - s) / 2);
-    canvas.scale(s);
-    final white = Paint()..color = Colors.white;
-    // Body, then its base
-    canvas.drawPath(
-      Path()
-        ..moveTo(0.44, 0.2)
-        ..lineTo(0.56, 0.2)
-        ..lineTo(0.7, 0.72)
-        ..lineTo(0.3, 0.72)
-        ..close(),
-      white,
-    );
-    canvas.drawRRect(RRect.fromLTRBR(0.22, 0.7, 0.78, 0.8, const Radius.circular(0.03)), white);
-    // The band across it
-    canvas.drawPath(
-      Path()
-        ..moveTo(0.4, 0.38)
-        ..lineTo(0.6, 0.38)
-        ..lineTo(0.63, 0.5)
-        ..lineTo(0.37, 0.5)
-        ..close(),
-      Paint()..color = band,
+  Widget build(BuildContext context) => works ? WorksSign(size: size) : SeverityDot(severity: severity, size: size);
+}
+
+/// What a line's traffic is called: "Travaux" for works alone, else its level's word
+String trafficLabel(DisruptionSeverity? severity, {bool works = false}) =>
+    works ? currentL10n.severityWorks : severityLabel(severity);
+
+/// The color of a line's traffic: works alone in the works' orange, else its level's
+Color trafficColor(BuildContext context, DisruptionSeverity? severity, {bool works = false}) =>
+    works ? context.colors.warning : severityColor(severity, Theme.of(context).colorScheme);
+
+/// What the marks on the badges mean, under a grid of lines
+class TrafficLegend extends StatelessWidget {
+  const TrafficLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted);
+    Widget entry(Widget mark, String label) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [mark, const SizedBox(width: 6), Text(label, style: style)],
+        );
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final severity in DisruptionSeverity.values.reversed)
+          entry(SeverityDot(severity: severity), severityLabel(severity)),
+        entry(const WorksSign(), context.l10n.severityWorks),
+      ],
     );
   }
-
-  @override
-  bool shouldRepaint(_ConePainter oldDelegate) => oldDelegate.band != band;
 }
 
 /// Line badge (or any child) with a severity dot on its top right corner when disrupted, or the works sign when its
@@ -142,7 +149,7 @@ class WithSeverity extends StatelessWidget {
         Positioned(
           top: -dotSize / 3,
           right: -dotSize / 3,
-          child: works ? WorksSign(size: dotSize) : SeverityDot(severity: severity!, size: dotSize),
+          child: TrafficMark(severity: severity, works: works, size: dotSize),
         ),
       ],
     );
@@ -167,25 +174,12 @@ class DisruptionList extends StatelessWidget {
     final elevators = disruptions.where((d) => d.category == DisruptionCategory.elevator && d.active).toList();
     final active = disruptions.where((d) => d.active && d.category != DisruptionCategory.elevator).toList();
     final upcoming = disruptions.where((d) => !d.active).toList();
-    final theme = Theme.of(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final disruption in active) DisruptionCard(disruption: disruption, leading: leading?.call(disruption), expanded: expanded),
         if (elevators.isNotEmpty) _ElevatorCard(disruptions: elevators, expanded: expanded),
-        if (upcoming.isNotEmpty)
-          Theme(
-            data: theme.copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: Text(context.l10n.upcomingDisruptions(upcoming.length),
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-              children: [
-                for (final disruption in upcoming) DisruptionCard(disruption: disruption, leading: leading?.call(disruption)),
-              ],
-            ),
-          ),
+        if (upcoming.isNotEmpty) _UpcomingCard(disruptions: upcoming, leading: leading),
       ],
     );
   }
@@ -204,8 +198,8 @@ class DisruptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = disruption.active ? severityColor(disruption.severity, theme.colorScheme) : theme.colorScheme.onSurfaceVariant;
-    final period = _period(disruption, DateTime.now());
-    final subtitle = [..._sections(disruption), ?period].join('\n');
+    final period = DisruptionCard.period(disruption, DateTime.now());
+    final subtitle = [...sections(disruption), ?period].join('\n');
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -223,7 +217,7 @@ class DisruptionCard extends StatelessWidget {
           tilePadding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           expandedAlignment: Alignment.topLeft,
-          leading: leading ?? Icon(disruption.category == DisruptionCategory.works ? Icons.construction : severityIcon(disruption.severity), color: color),
+          leading: leading ?? Icon(disruption.category == DisruptionCategory.works ? worksIcon : severityIcon(disruption.severity), color: color),
           title: Text(disruption.title ?? severityLabel(disruption.severity),
               style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
           subtitle: subtitle.isEmpty ? null : Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -236,12 +230,12 @@ class DisruptionCard extends StatelessWidget {
   }
 
   /// "Between Châtelet and Nation", for each impacted section
-  static List<String> _sections(Disruption disruption) => [
+  static List<String> sections(Disruption disruption) => [
         for (final section in disruption.sections)
           if (section.fromName != null && section.toName != null) currentL10n.betweenStops(section.fromName!, section.toName!),
       ];
 
-  static String? _period(Disruption disruption, DateTime now) {
+  static String? period(Disruption disruption, DateTime now) {
     final start = disruption.start;
     final end = disruption.end;
     if (!disruption.active && start != null) {
@@ -287,7 +281,7 @@ class DisruptionLine extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(disruption.category == DisruptionCategory.works ? Icons.construction : severityIcon(disruption.severity),
+            Icon(disruption.category == DisruptionCategory.works ? worksIcon : severityIcon(disruption.severity),
                 size: 16, color: color),
             const SizedBox(width: 6),
             Expanded(
@@ -376,6 +370,83 @@ class _ElevatorCard extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(left: 10),
                         child: Text(disruption.message!, style: theme.textTheme.bodySmall?.copyWith(color: color)),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The upcoming disruptions as one card, like the elevators out of order: the same shape as the ones going on, faded
+/// (no level's color yet); unfolded, each with when it starts and where, its message
+class _UpcomingCard extends StatelessWidget {
+  const _UpcomingCard({required this.disruptions, this.leading});
+
+  final List<Disruption> disruptions;
+
+  /// Shown before each one's title instead of its icon (the line badges of a stop's page)
+  final Widget? Function(Disruption disruption)? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final now = DateTime.now();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: 0,
+      color: context.colors.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radius)),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          expandedAlignment: Alignment.topLeft,
+          leading: Icon(Icons.event_outlined, color: muted),
+          title: Text(
+            context.l10n.upcomingDisruptions(disruptions.length),
+            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          children: [
+            for (final (index, disruption) in disruptions.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, right: 6),
+                          child: leading?.call(disruption) ??
+                              Icon(
+                                disruption.category == DisruptionCategory.works ? worksIcon : severityIcon(disruption.severity),
+                                size: 16,
+                                color: muted,
+                              ),
+                        ),
+                        Expanded(
+                          child: Text(disruption.title ?? severityLabel(disruption.severity),
+                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                        ),
+                      ],
+                    ),
+                    for (final line in [...DisruptionCard.sections(disruption), ?DisruptionCard.period(disruption, now)])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 22),
+                        child: Text(line, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+                      ),
+                    if (disruption.message != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 4, 0, 0),
+                        child: SelectableText(disruption.message!, style: theme.textTheme.bodySmall),
                       ),
                   ],
                 ),

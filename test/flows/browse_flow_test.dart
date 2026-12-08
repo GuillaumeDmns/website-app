@@ -11,6 +11,7 @@ import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/follow/follow_widgets.dart';
 import 'package:website_app/features/map_place/map_place_sheet.dart';
+import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
@@ -89,7 +90,10 @@ void main() {
     expect(find.text('${currentL10n.serviceHoursTitle} ${currentL10n.serviceCountedAt('Châtelet')}'), findsOneWidget);
     expect(find.text(currentL10n.lastDepartureIn('40\u00a0min')), findsOneWidget);
 
-    // Saved on the device (guest)
+    // Saved on the device (guest), from the page's top (it opened scrolled to Châtelet in its stop list)
+    tester.state<ScrollableState>(find.ancestor(of: find.byType(LineStopTile).first, matching: find.byType(Scrollable)).first)
+        .position.jumpTo(0);
+    await settle(tester);
     await tapOn(tester, find.byTooltip(currentL10n.favoriteAdd));
     expect(find.byTooltip(currentL10n.favoriteRemove), findsOneWidget);
     expect(store.values['favorites'], contains('C01371'));
@@ -222,11 +226,12 @@ void main() {
     expect(find.descendant(of: find.byType(TrafficSummaryCard), matching: find.textContaining('perturbée')), findsOneWidget);
     await tapOn(tester, find.byType(TrafficSummaryCard));
     expect(find.textContaining('Métro 1 : trafic interrompu'), findsWidgets);
-    // Bus lines are folded
+    // Bus lines under their own title, the ones around the user
     expect(find.textContaining('ligne de bus perturbée'), findsOneWidget);
-    // The RER A in works: the works sign on its badge, not a severity dot, and said so to a screen reader
-    await scrollTo(tester, find.byType(WorksSign));
-    expect(find.byType(WorksSign), findsOneWidget);
+    // The RER A in works: the works sign on its badge, not a severity dot, and said so to a screen reader (the
+    // legend has the other one)
+    await scrollTo(tester, find.byType(TrafficLegend));
+    expect(find.byType(WorksSign), findsNWidgets(2));
     expect(find.ancestor(of: find.byType(WorksSign), matching: find.byWidgetPredicate(
         (widget) => widget is Tooltip && (widget.message ?? '').endsWith('travaux'))), findsOneWidget);
 

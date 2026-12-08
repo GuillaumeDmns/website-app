@@ -8,6 +8,7 @@ import '../../core/api/models.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/skeleton.dart';
+import '../../app/theme.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import 'disruption_widgets.dart';
@@ -83,18 +84,7 @@ class TrafficScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    if (others.isNotEmpty)
-                      Theme(
-                        data: theme.copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
-                          title: Text(
-                            context.l10n.disruptedBusLines(others.length),
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          children: [for (final line in others) _LineTrafficTile(traffic: line)],
-                        ),
-                      ),
+                    if (others.isNotEmpty) _BusLines(lines: others),
                     if (informations.isNotEmpty)
                       Theme(
                         data: theme.copyWith(dividerColor: Colors.transparent),
@@ -117,6 +107,7 @@ class TrafficScreen extends ConsumerWidget {
                             if (lines.where((line) => line.line.mode == mode).toList() case final modeLines
                                 when modeLines.isNotEmpty)
                               _ModeGrid(mode: mode, lines: modeLines),
+                          const Padding(padding: EdgeInsets.only(top: 18), child: TrafficLegend()),
                         ],
                       ),
                     ),
@@ -155,7 +146,7 @@ class _ModeGrid extends StatelessWidget {
                 Tooltip(
                   message: context.l10n.lineSeverity(
                     line.line.label,
-                    (line.works ? context.l10n.severityWorks : severityLabel(line.severity)).toLowerCase(),
+                    trafficLabel(line.severity, works: line.works).toLowerCase(),
                   ),
                   child: InkWell(
                     onTap: () => context.push(Routes.line(line.line.id)),
@@ -170,6 +161,89 @@ class _ModeGrid extends StatelessWidget {
   }
 }
 
+/// The disrupted bus lines, too many to read (hundreds some evenings): those around the user, theirs, or all of them
+class _BusLines extends ConsumerWidget {
+  const _BusLines({required this.lines});
+
+  final List<LineTraffic> lines;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final around = ref.watch(aroundLinesProvider).value;
+    final mine = ref.watch(myLinesProvider);
+    final filter = busFilterOf(chosen: ref.watch(busFilterProvider), located: around != null, hasLines: mine.isNotEmpty);
+    List<LineTraffic> among(Set<String> ids) => [for (final line in lines) if (ids.contains(line.line.id)) line];
+    final aroundLines = around == null ? const <LineTraffic>[] : among(around);
+    final myLines = among(mine);
+    final shown = switch (filter) {
+      BusFilter.around => aroundLines,
+      BusFilter.mine => myLines,
+      BusFilter.all => lines,
+    };
+    ButtonSegment<BusFilter> segment(BusFilter value, String label, int count) => ButtonSegment(
+          value: value,
+          // How many under the name: the same two lines in each, never a name cut
+          label: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+              // The segment's own color (light on the one chosen), smaller
+              Text(
+                context.l10n.linesCount(count),
+                style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize, fontWeight: FontWeight.w400),
+              ),
+            ],
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(context.l10n.disruptedBusLines(lines.length)),
+        // Like the line page's directions: one choice among them
+        SegmentedButton<BusFilter>(
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          segments: [
+            if (around != null) segment(BusFilter.around, context.l10n.trafficFilterAround, aroundLines.length),
+            segment(BusFilter.mine, context.l10n.trafficFilterMine, myLines.length),
+            segment(BusFilter.all, context.l10n.trafficFilterAll, lines.length),
+          ],
+          selected: {filter},
+          onSelectionChanged: (selection) => ref.read(busFilterProvider.notifier).choose(selection.first),
+        ),
+        const SizedBox(height: 8),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+          child: shown.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    switch (filter) {
+                      BusFilter.around => context.l10n.trafficAroundNone,
+                      _ when mine.isEmpty => context.l10n.trafficMineHint,
+                      _ => context.l10n.trafficMineNone,
+                    },
+                    style: theme.textTheme.bodyMedium?.copyWith(color: context.colors.muted),
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, line) in shown.indexed) ...[
+                      if (index > 0) const Divider(indent: 42),
+                      _LineTrafficTile(traffic: line),
+                    ],
+                  ],
+                ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
 class _LineTrafficTile extends StatelessWidget {
   const _LineTrafficTile({required this.traffic});
 
@@ -178,7 +252,7 @@ class _LineTrafficTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = severityColor(traffic.severity, theme.colorScheme);
+    final color = trafficColor(context, traffic.severity, works: traffic.works);
     return InkWell(
       onTap: () => context.push(Routes.line(traffic.line.id)),
       child: Padding(
@@ -194,10 +268,11 @@ class _LineTrafficTile extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(severityIcon(traffic.severity), size: 16, color: color),
-                      const SizedBox(width: 4),
+                      // The same mark as on its badge in the grid
+                      TrafficMark(severity: traffic.severity, works: traffic.works),
+                      const SizedBox(width: 6),
                       Text(
-                        severityLabel(traffic.severity),
+                        trafficLabel(traffic.severity, works: traffic.works),
                         style: TextStyle(color: color, fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -240,7 +315,7 @@ class TrafficSummaryCard extends ConsumerWidget {
     final below = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     final badges = [
       for (final line in disrupted.take(3))
-        WithSeverity(severity: line.severity, dotSize: 10, child: LineBadge(line.line, size: 22)),
+        WithSeverity(severity: line.severity, works: line.works, dotSize: 10, child: LineBadge(line.line, size: 22)),
       if (disrupted.length > 3) Text('+${disrupted.length - 3}', style: theme.textTheme.bodySmall),
     ];
     // One line: what the traffic is like, the worst lines, the way to the page
