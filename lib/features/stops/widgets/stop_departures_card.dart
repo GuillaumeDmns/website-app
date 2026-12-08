@@ -256,9 +256,13 @@ class TrainDepartureRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.followed = false,
+    this.showBadge = true,
   });
 
   final LineSummary line;
+
+  /// False under its line's header (a stop's page): its place kept, in line with the header's text
+  final bool showBadge;
   final Departure departure;
   final String destination;
   final DateTime now;
@@ -279,7 +283,7 @@ class TrainDepartureRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          SizedBox(width: 48, child: Align(alignment: Alignment.centerLeft, child: LineBadge(line, size: 28))),
+          SizedBox(width: 48, child: showBadge ? Align(alignment: Alignment.centerLeft, child: LineBadge(line, size: 28)) : null),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

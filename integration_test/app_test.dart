@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/features/traffic/traffic_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -29,20 +29,16 @@ void main() {
     expect(find.text(currentL10n.walkingConnections), findsOneWidget);
 
     // Line
-    // Its badge in the page (the stop's marker on the map has one too)
-    await tapOn(
-      tester,
-      find.descendant(
-        of: find.byType(Scrollable),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == 'C01371'),
-      ),
-    );
+    // Its header over its departures (its chip filters them)
+    await tapOn(tester, find.byWidgetPredicate((widget) => widget is StopLineHeader && widget.line.id == 'C01371'));
     expect(find.text('Gare de Lyon'), findsWidgets);
     // Back as on a phone: the page opened scrolled to Châtelet in its stop list, its back button above
     await tester.binding.handlePopRoute();
     await settle(tester);
 
-    // Journey
+    // Journey, from the stop's page back at its top (left scrolled to the line's header)
+    tester.state<ScrollableState>(find.descendant(of: find.byType(StopScreen), matching: find.byType(Scrollable)).first).position.jumpTo(0);
+    await settle(tester);
     await tapOn(tester, find.text(currentL10n.goThere));
     expect(find.byType(JourneyCard), findsWidgets);
     await tapOn(tester, find.byType(JourneyCard));

@@ -4,7 +4,9 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/service_hours/service_hours.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
+import 'package:website_app/features/stops/widgets/stop_alerts.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/stops/widgets/stop_line_chips.dart';
 import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -65,8 +67,9 @@ void main() {
     await pumpApp(tester, backend);
     await tapOn(tester, find.text('Châtelet'));
 
-    // The replacement bus apart, under its own title
-    expect(find.text(currentL10n.stopReplacementLines), findsOneWidget);
+    // The replacement bus a chip of its own, after the lines that always stop here
+    final chips = tester.widget<StopLineChips>(find.byType(StopLineChips));
+    expect([for (final filter in chips.filters) filter.line?.id], [metro1.id, bus38.id, replacementA.id]);
     // (once in the page: the stop's marker on the map has its lines too)
     expect(
       find.descendant(
@@ -83,11 +86,13 @@ void main() {
       findsOneWidget,
     );
     final rows = tester.widgetList<LineDeparturesRow>(find.byType(LineDeparturesRow)).toList();
+    // Under their line's header, which opens the line
     expect([for (final row in rows) (row.row.destination, row.showBadge)], [
-      ('Nation', true),
+      ('Nation', false),
       ('Gare de Lyon', false),
       ("Porte d'Orléans", false),
     ]);
+    expect([for (final header in tester.widgetList<StopLineHeader>(find.byType(StopLineHeader))) header.line.id], [metro1.id, bus38.id]);
     // Where its next bus is
     expect(rows[1].approach, currentL10n.departureVehicleAway(2));
     expect(find.textContaining(currentL10n.departureVehicleAway(2).replaceFirst('à', 'À')), findsOneWidget);
@@ -107,6 +112,49 @@ void main() {
     expect(request.queryParameters.containsKey('trainNumber'), isFalse);
     expect(find.text('Hôtel de Ville'), findsOneWidget);
     expect(find.text(currentL10n.rideYourStop), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a large stop's page (design B): its lines as chips filtering what follows, what touches it first, the rest folded",
+      (tester) async {
+    final backend = standardBackend();
+    Map<String, dynamic> at(Disruption disruption, bool here) => disruption.toJson()..['here'] = here;
+    backend.get('/api/v2/stops/IDFM:70001/disruptions', [
+      at(elevatorOutage, true),
+      at(metroStopped, true),
+      at(const Disruption(id: 'rer-a-far', severity: DisruptionSeverity.disrupted, category: DisruptionCategory.works,
+          title: 'RER A : travaux à Boissy', active: true, lineIds: ['C01742']), false),
+    ]);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+
+    // What touches the stop over its departures, one row each; works elsewhere on its lines folded under them
+    expect(find.descendant(of: find.byType(StopAlerts), matching: find.text(metroStopped.title!)), findsOneWidget);
+    expect(find.descendant(of: find.byType(StopAlerts), matching: find.text(currentL10n.brokenElevators(1))), findsOneWidget);
+    expect(find.text(currentL10n.elsewhereOnLines(1)), findsOneWidget);
+    expect(find.text('RER A : travaux à Boissy'), findsNothing);
+    expect(tester.getTopLeft(find.byType(StopAlerts)).dy, lessThan(tester.getTopLeft(find.text(currentL10n.nextDepartures)).dy));
+    expect(tester.getTopLeft(find.text(currentL10n.elsewhereOnLines(1))).dy, greaterThan(tester.getTopLeft(find.text('UPAC')).dy));
+
+    // The RER's chip: its departures alone, and what touches the stop or that line
+    Finder chip(String lineId) => find.descendant(
+          of: find.byType(StopLineChips),
+          matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == lineId),
+        );
+    await tapOn(tester, chip(rerA.id));
+    expect(find.text('UPAC'), findsOneWidget);
+    expect(find.text('Nation'), findsNothing);
+    expect(find.text(metroStopped.title!), findsNothing);
+    expect(find.text(currentL10n.brokenElevators(1)), findsOneWidget);
+    expect(find.text(currentL10n.elsewhereOnLines(1)), findsOneWidget);
+    // Its timetable from there
+    expect(tester.widget<StopLineHeader>(find.byType(StopLineHeader)).line.id, rerA.id);
+
+    // Again: every line
+    await tapOn(tester, chip(rerA.id));
+    expect(find.text('Nation'), findsOneWidget);
+    expect(find.text(metroStopped.title!), findsOneWidget);
 
     await closeApp(tester);
   });

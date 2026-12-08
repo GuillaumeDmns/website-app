@@ -7,7 +7,6 @@ import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
-import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/features/lines/line_screen.dart';
 import 'package:website_app/features/lines/line_vehicles.dart';
@@ -87,7 +86,7 @@ void main() {
       tester,
       find.descendant(
         of: find.byType(DraggableScrollableSheet),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+        matching: find.byWidgetPredicate((widget) => widget is StopLineHeader && widget.line.id == metro1.id),
       ),
     );
   }
@@ -179,12 +178,12 @@ void main() {
     ]).toJson());
     await pumpApp(tester, backend);
     await tapOn(tester, find.text('Châtelet'));
-    // Its badge on the stop's page (a departure opens its vehicle)
+    // Its header on the stop's page (a departure opens its vehicle, its chip filters)
     await tapOn(
       tester,
       find.descendant(
         of: find.byType(DraggableScrollableSheet),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+        matching: find.byWidgetPredicate((widget) => widget is StopLineHeader && widget.line.id == metro1.id),
       ),
     );
     expect(find.byType(LineScreen), findsOneWidget);
@@ -213,7 +212,7 @@ void main() {
       tester,
       find.descendant(
         of: find.byType(DraggableScrollableSheet),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+        matching: find.byWidgetPredicate((widget) => widget is StopLineHeader && widget.line.id == metro1.id),
       ),
     );
     // Châtelet is the end of the way back: towards Nation
