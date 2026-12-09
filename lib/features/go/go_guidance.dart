@@ -238,12 +238,26 @@ double movePace(GoState state, GoStep step) => step.section.kind == SectionKind.
     ? (state.walkSpeed ?? 4.2).clamp(2.5, 8.0)
     : (state.walkSpeed ?? defaultWalkSpeed).clamp(0.8, 2.0);
 
-/// Meters left on the move in progress: along the path, at least the straight distance to its end (away from it)
+/// Meters left on the move in progress: along the path, at least the straight distance to its end (away from it); out
+/// of a ride, before the path is joined (still in the station, its rough positions jumping), along the path only: no
+/// "684 m" then "1,1 km" 22 s later (G7)
 double metersToGo(GoState state) {
   final step = state.tracker.stepOf(state.progress);
   final end = step?.end;
   final position = state.position;
-  return math.max(state.tracker.metersLeft(state.progress), end == null || position == null ? 0.0 : metersBetween(position, end));
+  final left = state.tracker.metersLeft(state.progress);
+  if (goInStation(state)) {
+    return left;
+  }
+  return math.max(left, end == null || position == null ? 0.0 : metersBetween(position, end));
+}
+
+/// Off a ride, the move after it not joined yet: still in the station (on the platform, its corridors); its turns are
+/// not what to do yet (the way out is)
+bool goInStation(GoState state) {
+  final progress = state.progress;
+  return progress.phase == GoPhase.moving && !progress.joined && progress.step > 0 && progress.step < state.tracker.steps.length &&
+      state.tracker.steps[progress.step - 1].isRide;
 }
 
 /// When the user arrives, as GO's header and notification say it: on the last moves (no ride left to take) at their
@@ -327,6 +341,11 @@ MapFollow? goFollow(GoState state, int shownStep, {double startAlong = 0}) {
   if (afterRide && (!progress.joined || progress.along < startAlong)) {
     return null;
   }
+  // The walk's first meters, the user not on its path yet (at their door): from above, its way seen at once (tilted,
+  // the buildings around hid it, G7)
+  if (!afterRide && (!progress.joined || progress.along < _overheadFirst)) {
+    return MapFollow.overhead(position, user: true);
+  }
   // First person on foot and by bike, tilted to see the way ahead; overhead in a car, or in whatever goes faster than
   // the move (followed close up, a vehicle is a blur)
   final firstPerson = !state.inVehicle &&
@@ -344,6 +363,57 @@ MapFollow? goFollow(GoState state, int shownStep, {double startAlong = 0}) {
     pitch: MapFollow.firstPersonPitch,
     user: true,
   );
+}
+
+/// A walk's first meters are seen from above (see [goFollow])
+const _overheadFirst = 30.0;
+
+/// The user's pace on a move (m/s), from the fixes' speeds while really moving (G9): the device's speed only counts
+/// when the position went farther, over [_span] to [_kept], than the two fixes' accuracies together (10 m at least),
+/// at a pace not far below that speed. A phone lying on a desk reports a few m/s of GPS noise and stays put: 14 min of walk
+/// no longer become 9.
+class GoWalkPace {
+  /// Over this long at least, the position must have moved
+  static const _span = Duration(seconds: 8);
+
+  /// Fixes kept to look back that far
+  static const _kept = Duration(seconds: 30);
+
+  final _fixes = <({DateTime at, LatLng position, double accuracy})>[];
+  double? _pace;
+
+  /// The pace measured, null until known
+  double? get pace => _pace;
+
+  void reset() {
+    _fixes.clear();
+    _pace = null;
+  }
+
+  /// A fix at [position] of [accuracy] (m), [at], the device saying [speed] (m/s, its sure part)
+  void add(LatLng position, DateTime at, double accuracy, double? speed) {
+    if (accuracy > 30) {
+      return;
+    }
+    _fixes
+      ..removeWhere((fix) => at.difference(fix.at) > _kept)
+      ..add((at: at, position: position, accuracy: accuracy));
+    if (speed == null || speed < 0.5 || speed > 9) {
+      return;
+    }
+    // From the oldest fix kept: over up to 30 s, the accuracies matter less than the way walked
+    final earlier = _fixes.first;
+    final seconds = at.difference(earlier.at).inMilliseconds / 1000;
+    if (seconds < _span.inSeconds) {
+      return;
+    }
+    final moved = metersBetween(earlier.position, position);
+    if (moved < math.max(10, earlier.accuracy + accuracy) || moved / seconds < speed / 2) {
+      return;
+    }
+    final pace = _pace;
+    _pace = pace == null ? speed : pace + (speed - pace) * 0.2;
+  }
 }
 
 /// Whether a move is ridden in a vehicle the journey doesn't know of: faster than on foot (4.5 m/s) or by bike (9 m/s)
@@ -414,7 +484,8 @@ DateTime? rideArrival(Ride ride) => ride.arrivalAt ?? ride.stops.lastOrNull?.tim
 /// see [readyAtRide]): principle 7 of `docs/go-tracking.md`. Of the departures they can catch, those leaving
 /// [catchMargin] after it (none once on the platform, [onPlatform]: the one there is tried), the one arriving first
 /// (the earlier of two arriving together): the user at their next connection as early as can be, a direct train never
-/// swapped for a stopping one leaving first. [current] when [held] (the user's own choice) until it leaves ([now]: the
+/// swapped for a stopping one leaving first; on the platform, one the real time says is there counts, its time past or
+/// not. [current] when [held] (the user's own choice) until it leaves ([now]: the
 /// "hurry" alert says when it is tight); on the platform, when it just left (the user may be on it); without any to
 /// catch, the one aimed at stays.
 Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? current, bool held = false, bool onPlatform = false}) {
@@ -432,7 +503,10 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
   DateTime? bestArrival;
   for (final ride in rides) {
     final arrival = rideArrival(ride);
-    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from)) {
+    // On the platform, a train the real time says is there is caught, whatever its time says (a late one's stale time:
+    // the one at the platform is tried, G5)
+    final there = onPlatform && ride.departure.atStop == true && !ride.departure.departed;
+    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from) && !there) {
       continue;
     }
     if (best == null || arrival.isBefore(bestArrival!) || arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
@@ -441,6 +515,14 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
     }
   }
   return best ?? kept;
+}
+
+/// The departures of the ride [step] GO can't have the user catch (principle 7): those leaving before [readyAtRide]
+/// plus [catchMargin] (on its platform, before now), but one the real time says is at the platform; the departures card
+/// fades them (G5)
+DateTime catchableFrom(GoState state, int step, DateTime now) {
+  final ready = readyAtRide(state, step, now);
+  return ready.isAfter(now) ? ready.add(catchMargin) : now;
 }
 
 /// When the user gets onto the platform of the ride [step], from where they are at [now] (principle 7): the walk left
@@ -453,9 +535,16 @@ DateTime readyAtRide(GoState state, int step, DateTime now) {
   final tracker = state.tracker;
   final progress = state.progress;
   var at = now;
+  // Started away from where the journey starts (G8): the walk there first, the straight way a third longer, at the
+  // walking speed set in the app
+  final position = state.position;
+  final toStart = progress.away && position != null ? tracker.toStart(position, progress) : null;
+  if (toStart != null) {
+    at = at.add(Duration(seconds: (toStart * 1.3 / state.request.walkingSpeed.metersPerSecond).round()));
+  }
   if (progress.step == step && progress.phase == GoPhase.waiting) {
     final onPlatform = tracker.onPlatformAt(progress);
-    return onPlatform != null && onPlatform.isAfter(now) ? onPlatform : now;
+    return onPlatform != null && onPlatform.isAfter(at) ? onPlatform : at;
   }
   for (var i = progress.step; i < step && i < tracker.steps.length; i++) {
     final move = tracker.steps[i];

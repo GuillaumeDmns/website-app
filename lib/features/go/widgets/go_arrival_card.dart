@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
 import '../../../app/theme.dart';
+import 'package:latlong2/latlong.dart';
+
 import '../../../core/api/models.dart';
+import '../../../core/utils/geo.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/size_reporter.dart';
 import '../../../l10n/l10n.dart';
@@ -57,7 +60,8 @@ class GoArrivalCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text('$destination · ${formatClock(eta)}', style: theme.textTheme.bodyLarge?.copyWith(color: muted)),
-                  if (arrived) ...[
+                  // Said arrived far from the destination ("Je suis arrivé" tapped 500 m off): no summary (G10)
+                  if (arrived && !_arrivedFar(state)) ...[
                     const SizedBox(height: 12),
                     _Summary(state: state, arrivedAt: eta),
                   ],
@@ -98,6 +102,16 @@ class GoArrivalCard extends ConsumerWidget {
     return GoCardFrame(children: [SizeReporter(onSize: (size) => onHeadSize?.call(size), child: content)]);
   }
 
+  /// The last position known farther than [_farFromDestination] from the destination
+  static bool _arrivedFar(GoState state) {
+    final to = state.journey.sections.lastOrNull?.to;
+    final position = state.position;
+    return to != null && position != null && metersBetween(position, LatLng(to.lat, to.lon)) > _farFromDestination;
+  }
+
+  /// Farther than this from the destination (m), an arrival said by the user has nothing to sum up
+  static const _farFromDestination = 300.0;
+
   /// From here (the destination) to where the journey started, leaving now
   static JourneyRequest _wayBack(GoState state) {
     final fixed = state.request.forSharing(state.journey);
@@ -120,7 +134,12 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final late = arrivedAt.difference(state.plannedArrival).roundedMinutes;
+    // On the minutes shown ("Arrivé à 18:12, prévu à 18:16": 4 min d'avance, not 3 from the seconds, G10)
+    DateTime minute(DateTime time) {
+      final local = time.toLocal();
+      return DateTime(local.year, local.month, local.day, local.hour, local.minute);
+    }
+    final late = minute(arrivedAt).difference(minute(state.plannedArrival)).inMinutes;
     final (label, color) = switch (late) {
       0 => (context.l10n.goOnTime, context.colors.live),
       > 0 => (context.l10n.goMinutesLate(late), late >= 5 ? theme.colorScheme.error : context.colors.warning),

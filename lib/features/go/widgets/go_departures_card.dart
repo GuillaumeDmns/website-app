@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -28,7 +27,9 @@ import '../go_glance.dart';
 import '../go_guidance.dart';
 import '../go_state.dart';
 import '../go_tracker.dart';
+import '../go_vehicle_match.dart' show sameDeparture;
 import 'go_card_parts.dart';
+import 'go_walk_card.dart' show goWalkTurns;
 
 /// A ride's departures, like Citymapper's card before boarding: the departure followed in the header (its time and
 /// punctuality, mission and destination, the minutes left and the platform), the transfer walked to it, the line's
@@ -103,10 +104,11 @@ class GoDeparturesCard extends ConsumerWidget {
     final glance = live && waiting ? goGlance(state, now) : null;
     final lineLabel = line?.label ?? '';
     final header = issue != null
-        // Missed or cancelled, the next one not kept yet: choose
+        // Missed or cancelled, the next one about to be kept on GO's own (Q5: said, never a choice offered)
         ? GoCardHeader(
             leading: line != null ? LineBadge(line, size: 30) : const Icon(Icons.directions_transit, size: 30, color: Colors.white),
-            title: issue == GoIssue.cancelled ? context.l10n.goCancelledChoose(lineLabel) : context.l10n.goMissedChoose(lineLabel),
+            title: issue == GoIssue.cancelled ? context.l10n.goCancelledShort(lineLabel) : context.l10n.goMissedShort(lineLabel),
+            subtitle: context.l10n.alertMissedBody,
             live: true,
             tone: GoTone.warn,
           )
@@ -121,6 +123,7 @@ class GoDeparturesCard extends ConsumerWidget {
                 .join(' '),
             figure: done ? null : (minutes <= 0 ? context.l10n.now : '$minutes'),
             unit: done || minutes <= 0 ? null : context.l10n.minutesUnit,
+            figureLabel: context.l10n.goFigureLeaves,
             note: done ? null : platformLabel(line, vehicle?.platform),
             live: live,
             done: done,
@@ -141,8 +144,7 @@ class GoDeparturesCard extends ConsumerWidget {
               ? (metersToGo(state) / movePace(state, transfer)).round()
               : transfer.section.duration)),
         ),
-      if (issue != null) _IssueActions(state: state, issue: issue),
-      if (live && state.retained != null)
+      if (live && (issue != null || state.retained != null))
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -160,6 +162,12 @@ class GoDeparturesCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (index, part) in head.indexed) ...[if (index > 0) const SizedBox(height: 12), part],
+              // Walking the transfer: its instructions, as the walk card lists them (G7)
+              if (walkingTransfer && live)
+                for (final turn in goWalkTurns(context, state, transfer, moving: true, pace: movePace(state, transfer))) ...[
+                  const SizedBox(height: 12),
+                  turn,
+                ],
               if (!done) ...[
                 const SizedBox(height: 12),
                 _Departures(
@@ -169,7 +177,8 @@ class GoDeparturesCard extends ConsumerWidget {
                   loading: options?.isLoading ?? false,
                   selected: selected,
                   planned: planned,
-                  earliest: earliest,
+                  // Faded: those GO can't have the user catch (G5)
+                  catchable: done ? earliest : catchableFrom(state, card.step, now),
                   departures: key,
                 ),
               ],
@@ -378,7 +387,7 @@ class _Departures extends ConsumerWidget {
     required this.loading,
     required this.selected,
     required this.planned,
-    required this.earliest,
+    required this.catchable,
     required this.departures,
   });
 
@@ -390,7 +399,9 @@ class _Departures extends ConsumerWidget {
   final bool loading;
   final Ride? selected;
   final DateTime planned;
-  final DateTime earliest;
+
+  /// Departures leaving before can't be caught: faded
+  final DateTime catchable;
 
   /// Where and from when they are asked
   final RideKey? departures;
@@ -410,64 +421,21 @@ class _Departures extends ConsumerWidget {
       now: now,
       mode: step.section.line?.mode,
       selected: selected,
-      earliest: earliest,
+      // The list fades what leaves more than a minute before
+      earliest: catchable.add(const Duration(minutes: 1)),
+      // Listed before the one taken, caught, but arriving after it: why it is not the one (G5)
+      note: (ride) {
+        final taken = selected;
+        final arrival = rideArrival(ride);
+        final takenArrival = taken == null ? null : rideArrival(taken);
+        return taken != null && arrival != null && takenArrival != null && !sameDeparture(ride, taken) &&
+                ride.departure.time.isBefore(taken.departure.time) && !ride.departure.time.isBefore(catchable) &&
+                arrival.isAfter(takenArrival)
+            ? context.l10n.goArrivesLater
+            : null;
+      },
       onSelect: (ride) => ref.read(goControllerProvider.notifier).choose(index, ride, byUser: true),
       onAllDepartures: () => context.push(Routes.stop(departures!.from)),
-    );
-  }
-}
-
-/// The vehicle waited for was missed or is cancelled, before GO keeps the next one on its own: that one in one tap,
-/// or the journey recalculated
-class _IssueActions extends ConsumerWidget {
-  const _IssueActions({required this.state, required this.issue});
-
-  final GoState state;
-  final GoIssue issue;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final controller = ref.read(goControllerProvider.notifier);
-    final progress = state.progress;
-    final step = state.tracker.stepOf(progress);
-    final now = ref.watch(nowProvider).value ?? DateTime.now();
-    final key = step == null || !step.isRide ? null : rideKey(step.section, now, now);
-    final planned = step == null ? now : state.tracker.expectedDeparture(step, progress, state.currentVehicle);
-    final next = key == null ? null : replacementRide(ref.watch(rideOptionsProvider(key)).value ?? const <Ride>[], issue, planned, now);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (next != null)
-          Text(
-            [
-              context.l10n.goNextDeparture(formatClock(next.departure.time), math.max(0, next.departure.time.difference(now).inMinutes)),
-              if (next.arrivalAt case final arrival?) context.l10n.arrivalAt(formatClock(arrival)),
-              ?platformLabelOf(step?.section.line?.mode, next.arrivalPlatform),
-            ].join(' · '),
-            style: theme.textTheme.titleSmall,
-          ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            if (next != null) ...[
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  controller.dismissIssue();
-                  controller.choose(progress.step, next, byUser: true);
-                },
-                child: Text(context.l10n.goTakeThisOne),
-              ),
-              const SizedBox(width: 8),
-            ],
-            state.recalculating
-                ? const Padding(padding: EdgeInsets.all(10), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                : TextButton(onPressed: controller.recalculate, child: Text(context.l10n.recalculate)),
-          ],
-        ),
-      ],
     );
   }
 }

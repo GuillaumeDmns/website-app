@@ -25,6 +25,7 @@ class RideDepartureList extends StatefulWidget {
     this.compact = false,
     this.onSelect,
     this.onAllDepartures,
+    this.note,
   });
 
   final List<Ride> rides;
@@ -45,6 +46,9 @@ class RideDepartureList extends StatefulWidget {
 
   /// Opens the boarding stop's departures
   final VoidCallback? onAllDepartures;
+
+  /// A few words after a departure's destination (GO: why it is not the one taken, "arrive plus tard")
+  final String? Function(Ride ride)? note;
 
   @override
   State<RideDepartureList> createState() => _RideDepartureListState();
@@ -134,6 +138,7 @@ class _RideDepartureListState extends State<RideDepartureList> {
         compact: widget.compact,
         destination: destinations,
         tooEarly: earliest != null && ride.departure.time.isBefore(earliest.subtract(const Duration(minutes: 1))),
+        note: widget.note?.call(ride),
         onTap: widget.onSelect == null || isSelected || ride.departure.cancelled
             ? null
             : () {
@@ -266,6 +271,7 @@ class _RideRow extends StatelessWidget {
     required this.compact,
     required this.destination,
     required this.tooEarly,
+    this.note,
     this.onTap,
   });
 
@@ -282,6 +288,9 @@ class _RideRow extends StatelessWidget {
 
   /// Leaves before the traveller can be at the stop
   final bool tooEarly;
+
+  /// After its destination ([RideDepartureList.note])
+  final String? note;
   final VoidCallback? onTap;
 
   /// Most of the row the time left and the platform may take: the times on the left come first
@@ -348,9 +357,15 @@ class _RideRow extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 6),
                               child: Icon(Icons.arrow_forward, size: 14, color: muted),
                             ),
+                            // Estimated from the line's usual rides: in italics, as the app's other estimates (no "~")
                             Text(
-                              '${ride.arrivalSource == ArrivalSource.typical ? '~' : ''}${formatClock(arrival)}',
-                              style: TextStyle(color: muted, fontSize: 15, fontFeatures: figures),
+                              formatClock(arrival),
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 15,
+                                fontFeatures: figures,
+                                fontStyle: ride.arrivalSource == ArrivalSource.typical ? FontStyle.italic : null,
+                              ),
                             ),
                             if (minutes != null && minutes > 0 && !largeText && width >= _rideTimeWidth)
                               Padding(
@@ -377,7 +392,7 @@ class _RideRow extends StatelessWidget {
                           ),
                         Expanded(
                           child: Text(
-                            [ride.destination, if (departure.shortTrain && !departure.cancelled) context.l10n.shortTrain].join(' · '),
+                            [ride.destination, if (departure.shortTrain && !departure.cancelled) context.l10n.shortTrain, ?note].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall,

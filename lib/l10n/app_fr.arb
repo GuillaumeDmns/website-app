@@ -914,22 +914,6 @@
   "continueAction": "Continuer",
   "finish": "Terminer",
   "goOffRoute": "Vous vous êtes écarté du trajet",
-  "goMissedChoose": "{line} manqué : choisissez un autre passage",
-  "@goMissedChoose": {
-    "placeholders": {
-      "line": {
-        "type": "String"
-      }
-    }
-  },
-  "goCancelledChoose": "{line} supprimé : choisissez un autre passage",
-  "@goCancelledChoose": {
-    "placeholders": {
-      "line": {
-        "type": "String"
-      }
-    }
-  },
   "recalculate": "Recalculer",
   "dismiss": "Ignorer",
   "goGetOffIn": "Descendez dans {count} arrêts",
@@ -1025,18 +1009,6 @@
     }
   },
   "alertHurry": "Pressez le pas",
-  "goHurryPlace": "{line} dans {minutes} min",
-  "@goHurryPlace": {
-    "description": "Under \"Pressez le pas\" in GO: the ride to catch; the meters left are the figure beside it",
-    "placeholders": {
-      "line": {
-        "type": "String"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
   "alertHurryBody": "{line} dans {minutes} min, encore {meters} m",
   "@alertHurryBody": {
     "placeholders": {
@@ -1088,7 +1060,7 @@
       }
     }
   },
-  "alertMissedBody": "Prenez le suivant ou recalculez l'itinéraire",
+  "alertMissedBody": "Le suivant est retenu",
   "alertPrepare": "Préparez-vous à descendre",
   "alertGetOffNow": "Descendez maintenant",
   "goNoJourneyFound": "Aucun itinéraire trouvé",
@@ -1272,9 +1244,6 @@
   "@goNextMove": {"placeholders": {"duration": {"type": "String"}, "place": {"type": "String"}}},
   "goIfMissed": "Si vous le ratez : suivant à {time}, {minutes} min plus tard",
   "@goIfMissed": {"placeholders": {"time": {"type": "String"}, "minutes": {"type": "int"}}},
-  "goNextDeparture": "Suivant à {time}, dans {minutes} min",
-  "@goNextDeparture": {"placeholders": {"time": {"type": "String"}, "minutes": {"type": "int"}}},
-  "goTakeThisOne": "Prendre celui-ci",
   "goWayBack": "Itinéraire retour",
   "arrivalAt": "arrivée {time}",
   "@arrivalAt": {"placeholders": {"time": {"type": "String"}}},
@@ -1350,7 +1319,6 @@
   "@goMissedShort": {"placeholders": {"line": {"type": "String"}}},
   "goCancelledShort": "{line} supprimé",
   "@goCancelledShort": {"placeholders": {"line": {"type": "String"}}},
-  "goRetained": "Le suivant est retenu, choisissez-en un autre si besoin",
   "goRecalculateJourney": "Recalculer l'itinéraire",
   "timeSheetTitle": "Quand partir ?",
   "timeNow": "Maintenant",
@@ -1388,6 +1356,30 @@
   "@goCardOf": {"placeholders": {"index": {"type": "int"}, "count": {"type": "int"}}},
   "goTimeLeftAndArrival": "{minutes} min, arrivée à {time}",
   "@goTimeLeftAndArrival": {"placeholders": {"minutes": {"type": "int"}, "time": {"type": "String"}}},
+  "goArrivalWord": "Arrivée",
+  "goFigureAway": "à",
+  "goFigureIn": "dans",
+  "goFigureExit": "sortie dans",
+  "goFigureArrives": "arrivée dans",
+  "goFigureLeaves": "départ dans",
+  "goArrivesLater": "arrive plus tard",
+  "goArrivalLater": "arrivée {minutes} min plus tard",
+  "@goArrivalLater": {"placeholders": {"minutes": {"type": "int"}}},
+  "goNotAtStart": "Vous n'êtes pas au départ",
+  "goRecalculatedHere": "Itinéraire recalculé depuis votre position",
+  "goGaveUp": "Aucun départ du {line} pris depuis {minutes} min",
+  "@goGaveUp": {"placeholders": {"line": {"type": "String"}, "minutes": {"type": "int"}}},
+  "goGaveUpTitle": "GO arrêté",
+  "goLineAt": "{line} de {time}",
+  "@goLineAt": {"placeholders": {"line": {"type": "String"}, "time": {"type": "String"}}},
+  "goTakeInstead": "Prenez plutôt le {name}",
+  "@goTakeInstead": {"placeholders": {"name": {"type": "String"}}},
+  "goNextOneAt": "Prochain départ : {line} de {time}",
+  "@goNextOneAt": {"placeholders": {"line": {"type": "String"}, "time": {"type": "String"}}},
+  "goNotLeftYet": "Le {line} de {time} n'est pas encore parti",
+  "@goNotLeftYet": {"placeholders": {"line": {"type": "String"}, "time": {"type": "String"}}},
+  "goStillAt": "Toujours à {stop}",
+  "@goStillAt": {"placeholders": {"stop": {"type": "String"}}},
   "rideAlerts": "Alertes du trajet",
   "rideAlertsOf": "Alertes du trajet : {summary}",
   "@rideAlertsOf": {"placeholders": {"summary": {"type": "String"}}},

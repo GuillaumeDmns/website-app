@@ -646,6 +646,8 @@ void main() {
     final opened = DateTime.now();
     await tapOn(tester, find.text(currentL10n.nowShort));
     await tapOn(tester, find.text(currentL10n.timeLeaveAt));
+    // Tomorrow: at :59 the minute wheel goes round to :00 of the same hour, a time passed that the search drops for now
+    await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
     // The wheel starts on this minute; one row down is the next minute
     await tester.drag(find.bySemanticsLabel(currentL10n.timeMinutes), const Offset(0, -40));
     await settle(tester);
@@ -666,6 +668,8 @@ void main() {
 
     await tapOn(tester, find.text(currentL10n.nowShort));
     await tapOn(tester, find.text(currentL10n.timeLeaveAt));
+    // Tomorrow: from :58 the minute wheel goes round to :00 of the same hour, a time passed that the search drops for now
+    await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
     final minutes = find.bySemanticsLabel(currentL10n.timeMinutes);
     // The minute the sheet says, "Partir à 08:07 aujourd'hui"
     int shown() {

@@ -187,6 +187,9 @@ String? vehicleLeft(RideData ride, Vehicle? vehicle) {
 ///   by a line under them; null for every stop.
 /// - [openAtPosition]: in a scrolling page, scrolled once so that the vehicle shows with a few stops above it (a long
 ///   ride served for long would push what is ahead under the page's fold).
+/// - [placeMarker]: between two stops, the marker at its share of the way from one stop's dot to the next one's
+///   (GO's user dot, where the GPS or the clock puts them), rather than midway.
+/// - [tags]: a tag after a stop's name, by its index in [RideData.stops] (GO: "Prochain", "Descendez").
 /// - [onStopTap] opens a stop.
 class VehicleRide extends StatefulWidget {
   const VehicleRide({
@@ -200,6 +203,8 @@ class VehicleRide extends StatefulWidget {
     this.markerLabel,
     this.window,
     this.openAtPosition = false,
+    this.placeMarker = false,
+    this.tags = const {},
     this.onStopTap,
   });
 
@@ -214,6 +219,8 @@ class VehicleRide extends StatefulWidget {
   final String? markerLabel;
   final int? window;
   final bool openAtPosition;
+  final bool placeMarker;
+  final Map<int, Widget> tags;
   final ValueChanged<String>? onStopTap;
 
   /// A stop's row, the vehicle's own row
@@ -265,6 +272,15 @@ class _VehicleRideState extends State<VehicleRide> {
     final rows = <Widget>[];
     for (final (row, i) in shown.indexed) {
       if (i == runningTo) {
+        // Placed: moved from the middle of its row by its share of the way between the dots above and below it
+        var shift = 0.0;
+        if (widget.placeMarker && at != null && at >= 0 && row > 0) {
+          final share = at - at.floor();
+          final above = _stopRowHeight(context, stops[shown[row - 1]], origin: shown[row - 1] == origin) / 2;
+          final below = _stopRowHeight(context, stops[i], origin: i == origin) / 2;
+          final middle = scaledHeight(context, VehicleRide.markerRowHeight) / 2;
+          shift = share * (above + 2 * middle + below) - above - middle;
+        }
         rows.add(_MarkerRow(
           key: _position,
           timeWidth: timeWidth,
@@ -272,6 +288,7 @@ class _VehicleRideState extends State<VehicleRide> {
           // From the top of the list when nothing is shown above it
           fromTop: row > 0,
           marker: marker,
+          markerShift: shift,
           label: widget.markerLabel,
         ));
       }
@@ -294,6 +311,7 @@ class _VehicleRideState extends State<VehicleRide> {
           next: !stop.served && (i == ride.firstAhead),
           origin: i == origin,
           marker: standingHere ? marker : null,
+          tag: widget.tags[i],
           onTap: widget.onStopTap == null ? null : () => widget.onStopTap!(stop.stopId),
         ),
       ));
@@ -344,6 +362,10 @@ class _VehicleRideState extends State<VehicleRide> {
   }
 }
 
+/// A stop's row height, without the vehicle standing there: taller under a line saying it is the user's
+double _stopRowHeight(BuildContext context, RideStop stop, {required bool origin}) =>
+    scaledHeight(context, origin ? VehicleRide.rowHeight + 6 : VehicleRide.rowHeight);
+
 /// The rail of one row: its top and bottom halves, each faded where the vehicle has been, none past the ends
 class _Rail extends StatelessWidget {
   const _Rail({required this.color, required this.top, required this.bottom});
@@ -382,6 +404,7 @@ class _StopRow extends StatelessWidget {
     required this.next,
     required this.origin,
     this.marker,
+    this.tag,
     this.onTap,
   });
 
@@ -404,6 +427,9 @@ class _StopRow extends StatelessWidget {
 
   /// The vehicle standing here
   final Widget? marker;
+
+  /// After the name ([VehicleRide.tags])
+  final Widget? tag;
   final VoidCallback? onTap;
 
   @override
@@ -419,7 +445,8 @@ class _StopRow extends StatelessWidget {
         : seconds <= 30
             ? atStopLabel(mode)
             : seconds < 3600
-                ? context.l10n.minutesShort((seconds / 60).ceil())
+                // Rounded down, as the departure lists and GO's figures count them (F1)
+                ? context.l10n.minutesShort(minutesLeft(Duration(seconds: seconds)))
                 : null;
     final timeStyle = stop.served
         ? TextStyle(color: muted, fontStyle: stop.measured ? null : FontStyle.italic)
@@ -514,6 +541,7 @@ class _StopRow extends StatelessWidget {
               ],
             ),
           ),
+          if (tag case final tag?) Padding(padding: const EdgeInsets.only(left: 8), child: tag),
           if (stop.platform != null)
             Padding(
               padding: const EdgeInsets.only(right: 16, left: 8),
@@ -539,6 +567,7 @@ class _MarkerRow extends StatelessWidget {
     required this.color,
     required this.fromTop,
     this.marker,
+    this.markerShift = 0,
     this.label,
   });
 
@@ -548,6 +577,9 @@ class _MarkerRow extends StatelessWidget {
   /// A stop above it: the rail comes from it
   final bool fromTop;
   final Widget? marker;
+
+  /// Down from the row's middle ([VehicleRide.placeMarker])
+  final double markerShift;
   final String? label;
 
   @override
@@ -564,7 +596,8 @@ class _MarkerRow extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 _Rail(color: color, top: fromTop ? _fadedRail : null, bottom: 1),
-                if (marker case final marker?) OverflowBox(maxWidth: 48, maxHeight: 48, child: marker),
+                if (marker case final marker?)
+                  Transform.translate(offset: Offset(0, markerShift), child: OverflowBox(maxWidth: 48, maxHeight: 48, child: marker)),
               ],
             ),
           ),

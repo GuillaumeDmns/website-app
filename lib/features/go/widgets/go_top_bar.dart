@@ -112,7 +112,7 @@ class GoPanelHeader extends ConsumerWidget {
   }
 }
 
-/// `36 min / 20:55` in a pill over the map
+/// `Arrivée 20:55 · 36 min` in a pill over the map
 class _TimePill extends StatelessWidget {
   const _TimePill({required this.state});
 
@@ -131,7 +131,7 @@ class _TimePill extends StatelessWidget {
       );
 }
 
-/// `36 min / 20:55`: what is left and when the user arrives, the arrival orange from 3 min late
+/// `Arrivée 20:55 · 36 min`: when the user arrives, the arrival orange from 3 min late, and what is left
 class _TimeLeft extends StatelessWidget {
   const _TimeLeft({required this.state});
 
@@ -159,11 +159,13 @@ class _TimeLeft extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
+          // "Arrivée 23:11 · 32 min": the arrival named, the minutes left after it (G6; two bare figures read as nothing)
           children: [
+            Text('${context.l10n.goArrivalWord} ', style: theme.textTheme.labelLarge?.copyWith(color: colors.muted)),
+            Text(formatClock(eta), style: figure?.copyWith(color: late >= 3 ? colors.warning : null)),
+            Text('  ·  ', style: theme.textTheme.titleLarge?.copyWith(color: colors.muted)),
             Text('$left', style: figure),
             Text(' ${context.l10n.minutesUnit}', style: theme.textTheme.labelLarge?.copyWith(color: colors.muted)),
-            Text('  /  ', style: theme.textTheme.titleLarge?.copyWith(color: colors.muted)),
-            Text(formatClock(eta), style: figure?.copyWith(color: late >= 3 ? colors.warning : null)),
           ],
         ),
       ),

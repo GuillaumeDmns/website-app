@@ -97,10 +97,12 @@ class _GoScreenState extends ConsumerState<GoScreen> {
     void back() => context.canPop() ? context.pop() : context.go(Routes.home);
 
     if (state == null) {
+      // Ended on its own, no boarding for too long (G4): said here, the page stays
+      final ended = ref.watch(goEndedProvider);
       // The session closed itself after the arrival: back where GO was launched from. Only while this page is still
       // the one shown: a button that stopped GO and opened another page ("Itinéraire retour") has the router busy with
       // it, and leaving now would win over it
-      if (_pages != null) {
+      if (_pages != null && ended == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
             leaveGo(GoRouter.of(context));
@@ -115,7 +117,14 @@ class _GoScreenState extends ConsumerState<GoScreen> {
             alignment: Alignment.centerLeft,
             child: IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: back),
           ),
-          Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.goNoJourney)),
+          if (ended != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
+              child: Text(context.l10n.goGaveUpTitle, style: Theme.of(context).textTheme.titleLarge),
+            ),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text(ended)),
+          ] else
+            Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.goNoJourney)),
         ],
       );
     }
@@ -293,8 +302,15 @@ class _GoScreenState extends ConsumerState<GoScreen> {
     }
     if (isLive && progress.phase == GoPhase.moving) {
       final turn = _turnPin(state);
-      return MapOverlay(pins: [...overlay.pins, ?turn], paths: overlay.paths, fit: overlay.fit).withFollow(goFollow(state, progress.step,
-          startAlong: startsWithExit(tracker, progress.step) ? stations.exits[progress.step]?.along ?? leaveStationMeters : 0));
+      final follow = goFollow(state, progress.step,
+          startAlong: startsWithExit(tracker, progress.step) ? stations.exits[progress.step]?.along ?? leaveStationMeters : 0);
+      // A transfer walked in the next ride's departures card, not followed yet (still in the station): the user and the
+      // way to the next platform, not that ride's line (G7)
+      final walking = step;
+      final fit = follow == null && walking != null && walking.section.kind == SectionKind.transfer && walking.start != null
+          ? [?state.position, walking.start!, ?walking.end]
+          : overlay.fit;
+      return MapOverlay(pins: [...overlay.pins, ?turn], paths: overlay.paths, fit: fit).withFollow(follow);
     }
     // Another ride's departures: its stop, close up
     final start = shownStep?.start;
@@ -307,7 +323,8 @@ class _GoScreenState extends ConsumerState<GoScreen> {
   /// The next turn of the walk, named where it is, like Citymapper: `↰ Rue Cantin`
   MapPin? _turnPin(GoState state) {
     final step = state.tracker.stepOf(state.progress);
-    if (step == null || step.isRide) {
+    // Still in the station out of a ride: no turn of the walk yet (G7)
+    if (step == null || step.isRide || goInStation(state)) {
       return null;
     }
     final maneuver = nextManeuver(step, state.progress.along);

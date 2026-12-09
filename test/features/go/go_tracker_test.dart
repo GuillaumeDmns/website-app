@@ -321,6 +321,33 @@ void main() {
     expect(tracker.eta(progress, null), plan.arrival);
   });
 
+  test('started away from the journey: nothing missed nor boarded by the clock there; back at the start, as usual', () {
+    final ride = tracker.steps[1];
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    // A journey starting at Châtelet's platform: 350 m down the line, in a train's platform zone but at home, is away
+    // (more than 300 m); at the stop, or 250 m down, not
+    final rideFirst = GoTracker(journey([transit(at(6), 300, line: rerA, via: [gareDeLyon])]));
+    final line = rideFirst.steps.single.line;
+    final far = ride.line.pointAt(350);
+    expect(rideFirst.started(rideFirst.initial(), line.pointAt(350), 10).away, isTrue);
+    expect(rideFirst.started(rideFirst.initial(), position(chatelet), 10).away, isFalse);
+    expect(rideFirst.started(rideFirst.initial(), line.pointAt(250), 10).away, isFalse);
+    // A rough position far off: its accuracy taken off first
+    expect(rideFirst.started(rideFirst.initial(), line.pointAt(350), 100).away, isFalse);
+
+    final away = waiting.copyWith(away: true);
+    // Still there long after the 8:06: not missed, not on it by the clock
+    var (progress, alerts) = tracker.update(away, input(at(9), position: far, vehicleStep: 1, realtime: true));
+    expect(progress.issue, isNull);
+    expect(progress.phase, GoPhase.waiting);
+    (progress, alerts) = tracker.update(progress, input(at(11), position: far, accuracy: 80));
+    expect(progress.phase, GoPhase.waiting);
+    expect(alerts, isEmpty);
+    // At the stop: no longer away
+    (progress, _) = tracker.update(progress, input(at(12), position: position(chatelet)));
+    expect(progress.away, isFalse);
+  });
+
   test('a rough position\'s speed is no ride: the network\'s jumps on the platform never put the user on board', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final ride = tracker.steps[1];
@@ -344,8 +371,12 @@ void main() {
     // Still there, give or take 80 m, at 8:08 and 8:08:30: the metro is surely beyond that by then
     (progress, _) = tracker.update(progress, input(at(8), position: ride.line.pointAt(15), accuracy: 80));
     expect(progress.phase, GoPhase.onBoard);
-    (progress, _) = tracker.update(progress, input(at(8, 30), position: ride.line.pointAt(5), accuracy: 80));
+    List<GoAlert> alerts;
+    (progress, alerts) = tracker.update(progress, input(at(8, 30), position: ride.line.pointAt(5), accuracy: 80));
     expect(progress.phase, GoPhase.waiting);
+    // Never silently: said, still at the stop
+    expect(alerts.map((alert) => alert.id), contains(startsWith('$notBoardedAlert-1-')));
+    expect(alerts.firstWhere((alert) => alert.id.startsWith(notBoardedAlert)).title, currentL10n.goStillAt('Châtelet'));
     // Never put on that one again by the clock
     (progress, _) = tracker.update(progress, input(at(9, 30), position: ride.line.pointAt(12), accuracy: 80, vehicleStep: 1, realtime: true));
     expect(progress.phase, GoPhase.waiting);
@@ -592,13 +623,13 @@ void main() {
     expect(tracker.jumpTo(waiting, tracker.steps.length).phase, GoPhase.arrived);
   });
 
-  test('waits for a newly chosen departure, whose alerts can come again', () {
+  test('waits for a newly chosen departure, whose alerts can come again but "missed" (once per stop)', () {
     final missed = tracker.jumpTo(tracker.initial(), 1).copyWith(issue: () => GoIssue.missed, fired: {'soon-1', 'missed-1', 'soon-0'});
 
     final chosen = tracker.chosen(missed, 1);
 
     expect(chosen.issue, isNull);
-    expect(chosen.fired, {'soon-0'});
+    expect(chosen.fired, {'missed-1', 'soon-0'});
     expect(tracker.chosen(missed, 2), missed);
   });
 
@@ -829,6 +860,25 @@ void main() {
       expect(walking.step, 2);
     });
 
+    test('put back on board by a rough fix: the clock\'s "get off" waits for the fixes, no flapping off and on', () {
+      final onBoard = rer.next(waiting);
+      // Underground: off at 8:14 by the clock; a rough fix on the line 1.5 km before Nation puts the user back on board
+      var (progress, _) = rer.update(onBoard, GoInput(now: at(14, 1)));
+      expect(progress.step, 2);
+      (progress, _) = rer.update(progress, input(at(14, 20), position: along(ride.stopAlongs[2] - 1500), accuracy: 100));
+      expect(progress.phase, GoPhase.onBoard);
+      // The same position given again (stale) says nothing: the clock would have them off at once, it waits a minute
+      (progress, _) = rer.update(progress, GoInput(now: at(14, 50)));
+      expect(progress.phase, GoPhase.onBoard);
+      (progress, _) = rer.update(progress, input(at(15), position: along(ride.stopAlongs[2] - 1200), accuracy: 100));
+      expect((progress.phase, progress.behindAt), (GoPhase.onBoard, at(15)));
+      (progress, _) = rer.update(progress, GoInput(now: at(15, 40)));
+      expect(progress.phase, GoPhase.onBoard);
+      // No fix saying so for a minute: off by the clock
+      (progress, _) = rer.update(progress, GoInput(now: at(16, 5)));
+      expect(progress.step, 2);
+    });
+
     test('above ground, the precise fixes measure the delay: the clock in a tunnel goes on from it', () {
       final onBoard = rer.next(waiting);
       final lyon = ride.stopAlongs[1];
@@ -862,7 +912,7 @@ void main() {
       expect(alerts.where((alert) => alert.id.startsWith('platform')), isEmpty);
 
       (progress, alerts) = rerTracker.update(progress, input(at(3, 30), position: position(chatelet), vehicle: withPlatform('2'), vehicleStep: 1));
-      expect(alerts.single.id, 'platform-1-2');
+      expect(alerts.single.id, 'platform-1-${goVehicleKey(withPlatform('2'))}-2');
       expect(alerts.single.title, currentL10n.alertPlatform('RER A', '2'));
       expect(alerts.single.urgent, isFalse);
 
@@ -873,11 +923,18 @@ void main() {
       (progress, alerts) = rerTracker.update(progress, input(at(4, 10), position: position(chatelet), vehicle: withPlatform('4'), vehicleStep: 1));
       expect(alerts.single.title, currentL10n.alertPlatformChanged('RER A', '4'));
       expect(alerts.single.urgent, isTrue);
+
+      // Another train aimed at, on another platform: announced, no platform change (G1)
+      final other = departure(at(9), trainNumber: '135000').copyWith(platform: '6');
+      (progress, alerts) = rerTracker.update(progress, input(at(4, 20), position: position(chatelet), vehicle: other, vehicleStep: 1));
+      final announced = alerts.singleWhere((alert) => alert.kind == 'platform');
+      expect(announced.title, currentL10n.alertPlatform('RER A', '6'));
+      expect(announced.urgent, isFalse);
     });
 
     test('also while walking to the station', () {
       final (_, alerts) = rerTracker.update(rerTracker.initial(), input(at(1), vehicle: withPlatform('1'), vehicleStep: 1));
-      expect(alerts.map((alert) => alert.id), contains('platform-1-1'));
+      expect(alerts.map((alert) => alert.id), contains('platform-1-${goVehicleKey(withPlatform('1'))}-1'));
     });
 
     test('nothing for the metro, whose platform never changes', () {

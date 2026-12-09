@@ -144,6 +144,9 @@ class VehicleMatch {
   /// Seen leaving
   bool get hasDeparted => _departedAt != null;
 
+  /// The departure the journey follows: the candidate followed once the user left, else the one aimed at
+  Departure? get followedDeparture => _current >= 0 ? _candidates[_current].ride.departure : _followedDeparture;
+
   /// The journey's ride now follows another vehicle, [ride] its step (same line, its stops)
   set ride(GoStep ride) => _ride = ride;
 

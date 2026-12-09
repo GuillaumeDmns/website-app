@@ -19,6 +19,7 @@ import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/go/widgets/go_departures_card.dart';
 import 'package:website_app/features/go/widgets/go_exit_card.dart';
 import 'package:website_app/features/go/widgets/go_ride_card.dart';
+import 'package:website_app/features/go/widgets/go_walk_card.dart';
 import 'package:website_app/features/go/widgets/go_top_bar.dart';
 import 'package:website_app/features/journey/widgets/ride_departures.dart';
 import 'package:website_app/features/journey/journey_request.dart';
@@ -417,6 +418,24 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('waiting: a departure listed before the one taken, arriving after it, says why it is not the one', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+          // Leaving first, arriving last: a stopping train
+          ride(inMinutes(4), trainNumber: '1').copyWith(arrivalAt: inMinutes(20)).toJson(),
+          // The one the journey takes
+          ride(inMinutes(6), trainNumber: '2').copyWith(arrivalAt: inMinutes(14)).toJson(),
+          ride(inMinutes(12), trainNumber: '3').copyWith(arrivalAt: inMinutes(20)).toJson(),
+        ]));
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)),
+        backend: backend);
+
+    final list = find.byType(RideDepartureList);
+    expect(find.descendant(of: list, matching: find.textContaining(currentL10n.goArrivesLater)), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('waiting: a train the real time gives twice at the stop is listed once', (tester) async {
     // The same train (its number), its expected times a minute apart, the same arrival (the line L at Bécon, 30/11)
     final backend = standardBackend();
@@ -545,22 +564,30 @@ void main() {
     final pins = container.read(mapOverlaysProvider)[Routes.go]!.pins.map((pin) => pin.label);
     expect(pins, containsAll([currentL10n.goExitNamed('2', 'av. du Trône'), currentL10n.goExitNamed('6', 'av. du Bel Air')]));
 
-    // Then the walk, as long as its path (Navitia's length sometimes leaves out the way through the station)
+    // Then the walk, counted from the way out (G7): its path from there, not from the train (nor Navitia's length,
+    // which sometimes leaves out the way through the station)
     await swipe(tester);
     final walk = tracker.steps[2];
-    expect(walk.line.length, greaterThan(walk.section.length!));
-    expect(find.text(formatDistance(walk.line.length.round())), findsOneWidget);
+    final shown = tester
+        .widgetList<Text>(find.descendant(of: find.byType(GoWalkCard), matching: find.byType(Text)))
+        .map((text) => RegExp(r'^(\d+) m').firstMatch(text.data ?? '')?.group(1))
+        .nonNulls
+        .map(int.parse)
+        .first;
+    expect(shown, lessThan(walk.line.length.round()));
+    expect(shown, greaterThan(0));
 
     await closeApp(tester);
   });
 
-  testWidgets('missed: the departures card says it, the next departure in one tap', (tester) async {
+  testWidgets('missed: the departures card says it and what GO does, no choice offered (Q5)', (tester) async {
     await openGo(tester,
         followed(const GoProgress(step: 1, phase: GoPhase.waiting, issue: GoIssue.missed), position: LatLng(chatelet.lat, chatelet.lon)));
 
-    expect(find.text(currentL10n.goMissedChoose('Métro 1')), findsOneWidget);
-    expect(find.text(currentL10n.goTakeThisOne), findsOneWidget);
-    expect(find.text(currentL10n.recalculate), findsOneWidget);
+    expect(find.text(currentL10n.goMissedShort('Métro 1')), findsOneWidget);
+    expect(find.text(currentL10n.alertMissedBody), findsWidgets);
+    // Recalculating stays the user's own action
+    expect(find.text(currentL10n.goRecalculateJourney), findsOneWidget);
 
     await closeApp(tester);
   });
@@ -666,6 +693,27 @@ void main() {
     expect(find.text(currentL10n.goWayBack), findsOneWidget);
     expect(find.text(currentL10n.goFinished), findsOneWidget);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('arrived: the time early or late counted on the minutes shown; said arrived far off, no summary (G10)', (tester) async {
+    DateTime minute(DateTime time) {
+      final local = time.toLocal();
+      return DateTime(local.year, local.month, local.day, local.hour, local.minute);
+    }
+    // 3 min 40 s before the plan
+    final arrivedAt = plan.arrival.subtract(const Duration(minutes: 3, seconds: 40));
+    final early = minute(plan.arrival).difference(minute(arrivedAt)).inMinutes;
+    const destination = LatLng(48.8475, 2.4000);
+    await openGo(tester, followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: arrivedAt), position: destination));
+    expect(find.text(currentL10n.goArrivedVsPlanned(formatClock(arrivedAt), formatClock(plan.arrival))), findsOneWidget);
+    expect(find.text(currentL10n.goMinutesEarly(early)), findsOneWidget);
+    await closeApp(tester);
+
+    // "Je suis arrivé" tapped 1 km before
+    await openGo(tester, followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: arrivedAt), position: const LatLng(48.8565, 2.4000)));
+    expect(find.text(currentL10n.goArrivedVsPlanned(formatClock(arrivedAt), formatClock(plan.arrival))), findsNothing);
+    expect(find.textContaining(currentL10n.goMinutesEarly(early)), findsNothing);
     await closeApp(tester);
   });
 
@@ -799,10 +847,12 @@ void main() {
         ),
       );
       final card = find.byType(GoRideCard);
-      // The user's dot is drawn last, over the rail and the stops
-      final me = tester.getCenter(find.descendant(of: card, matching: find.byType(Positioned)).last).dy;
-      final left = tester.getCenter(find.descendant(of: card, matching: find.text('Châtelet'))).dy;
-      final next = tester.getCenter(find.descendant(of: card, matching: find.text('Gare de Lyon'))).dy;
+      final me = tester.getCenter(find.descendant(of: card, matching: find.byKey(goUserDotKey))).dy;
+      // A stop's dot is in the middle of its row (its name is not, with a line under it)
+      double row(String name) =>
+          tester.getCenter(find.ancestor(of: find.descendant(of: card, matching: find.text(name)), matching: find.byType(Row)).first).dy;
+      final left = row('Châtelet');
+      final next = row('Gare de Lyon');
       await closeApp(tester);
       return (me - left) / (next - left);
     }

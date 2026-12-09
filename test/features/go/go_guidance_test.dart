@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/utils/geo.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_guidance.dart';
@@ -194,6 +195,53 @@ void main() {
     test('only while walking to a ride', () {
       expect(walkMargin(state(const GoProgress(step: 1, phase: GoPhase.waiting)), at(0)), isNull);
       expect(walkMargin(state(const GoProgress(step: 2, phase: GoPhase.moving)), at(15)), isNull);
+    });
+  });
+
+  group('the pace on foot (G9)', () {
+    const home = LatLng(48.8600, 2.3400);
+    LatLng north(double meters) => LatLng(home.latitude + meters / 111320, home.longitude);
+
+    test('a phone lying on a desk: its GPS noise, a few m/s, is no pace', () {
+      final pace = GoWalkPace();
+      // 2 m/s said, the position wandering 5 m around, every 2 s for a minute
+      for (var second = 0; second <= 60; second += 2) {
+        pace.add(north(second % 4 == 0 ? 0 : 5), at(0, second), 8, 2.0);
+      }
+      expect(pace.pace, isNull);
+    });
+
+    test('walking: the speed said, once the position really went that way', () {
+      final pace = GoWalkPace();
+      for (var second = 0; second <= 30; second += 2) {
+        pace.add(north(1.3 * second), at(0, second), 8, 1.3);
+      }
+      expect(pace.pace, closeTo(1.3, 0.01));
+      // Rough fixes say nothing
+      pace.add(north(500), at(1), 60, 5);
+      expect(pace.pace, closeTo(1.3, 0.01));
+    });
+  });
+
+  group('out of a ride (G7)', () {
+    // Off the metro at Nation, the walk to Cours de Vincennes not joined yet: on the platform, rough positions jumping
+    final off = state(const GoProgress(step: 2, phase: GoPhase.moving), position: const LatLng(48.8600, 2.4100));
+    final walkAfter = tracker.steps[2];
+
+    test('still in the station: the meters along the walk only, not the straight way from a position jumping about', () {
+      expect(goInStation(off), isTrue);
+      expect(metersToGo(off), closeTo(walkAfter.line.length, 0.5));
+      // Joined: the straight way counts again when longer
+      final joined = state(const GoProgress(step: 2, phase: GoPhase.moving, joined: true), position: const LatLng(48.8600, 2.4100));
+      expect(goInStation(joined), isFalse);
+      expect(metersToGo(joined), greaterThan(walkAfter.line.length));
+    });
+
+    test('the first walk seen from above until its first meters are walked; first person after', () {
+      final atDoor = state(tracker.initial(), position: walkStep.line.pointAt(0));
+      expect(goFollow(atDoor, 0)?.pitch, 0);
+      final walking = state(tracker.initial().copyWith(joined: true, along: 80), position: walkStep.line.pointAt(80));
+      expect(goFollow(walking, 0)?.pitch, MapFollow.firstPersonPitch);
     });
   });
 

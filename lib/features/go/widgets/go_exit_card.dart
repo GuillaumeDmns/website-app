@@ -46,11 +46,17 @@ class GoExitCard extends ConsumerWidget {
                 subtitle: stopName(tracker.steps[card.step - 1].section.to?.name ?? ''),
                 figure: done || minutes == null ? null : '$minutes',
                 unit: done || minutes == null ? null : context.l10n.minutesUnit,
+                figureLabel: context.l10n.goFigureExit,
                 live: live,
                 done: done,
               ),
               if (!live && !done) ...[const SizedBox(height: 12), GoHereButton(card: card)],
               if (exit != null && !done) ...[const SizedBox(height: 12), GoStationAccess(entrance: exit.entrance, exit: true)],
+              // The way out not known: always a direction, from how the walk starts (G7)
+              if (exit == null && !done && step.section.steps.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                GoContextLine(icon: Icons.explore_outlined, text: step.section.steps.first.instruction),
+              ],
             ],
           ),
         ),

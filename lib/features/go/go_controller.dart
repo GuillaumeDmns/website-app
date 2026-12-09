@@ -24,6 +24,7 @@ import '../journey/journey_providers.dart';
 import '../journey/journey_request.dart';
 import '../journey/journey_retime.dart';
 import 'go_cards.dart';
+import 'go_glance.dart';
 import 'go_guidance.dart';
 import 'go_live.dart';
 import 'go_smoother.dart';
@@ -107,13 +108,37 @@ class GoController extends Notifier<GoState?> {
   bool _shown = true;
 
   /// The user's pace on the moves (m/s), averaged over the fixes
-  double? _walkSpeed;
+  final _walkPace = GoWalkPace();
 
   /// A move ridden in a vehicle, from the fixes' speeds
   final _vehicleSpeed = GoVehicleSpeed();
 
   /// The turn last felt (its offset on the walk of that step), to give each one once
   String? _turnFelt;
+
+  /// A session just started (not taken up again, not recalculated from the user's position): its first usable fix says
+  /// whether the user is away from where the journey starts (G8, `GoTracker.started`)
+  bool _checkStart = false;
+
+  /// The ride being waited for and the departure first aimed at for it: no boarding [_giveUpAfter] past that, GO ends
+  final _waitedFor = <int, DateTime>{};
+
+  /// The rides whose vehicle was already missed: the next ones go without a new alert (G4)
+  final _missedSteps = <int>{};
+
+  /// Precise fixes away from the stop of the ride waited for, after a departure left without the user: walking away
+  /// from it for [_walkAwayFor] makes the journey again from where they are (G4)
+  final _awayFixes = <({DateTime at, double meters})>[];
+
+  /// No boarding this long past the departure first aimed at: GO ends, and says so (G4, the hour of "manqué" on 28 Nov)
+  static const _giveUpAfter = Duration(minutes: 30);
+
+  /// Walking away from the stop: this far (m, the fixes' accuracy taken off) for this long, by precise fixes only
+  static const _walkAwayMeters = 300.0;
+  static const _walkAwayFor = Duration(minutes: 1);
+
+  /// Faster than this (m/s, by the fix's sure speed or between two fixes), the user rides something: not walking away
+  static const _walkingAwaySpeed = 2.5;
 
   /// After the arrival, the session closes itself
   Timer? _closeTimer;
@@ -144,6 +169,10 @@ class GoController extends Notifier<GoState?> {
   /// On the platform, a departure aimed at that left is kept this long, the time to see the user on board; after, still
   /// waiting, they let it go and the next one is aimed at
   static const _letGo = Duration(seconds: 90);
+
+  /// A vehicle the user was taken back off (still at the stop by the fixes, `GoProgress.refused`) is kept aimed at this
+  /// long past its last time unless said departed: they may be seated in it, late at the platform
+  static const _refusedHold = Duration(minutes: 5);
 
   /// The departure the user chose in a card for a ride, kept while it can be caught ([choose], [_retarget])
   ({int step, Departure departure})? _chosenByUser;
@@ -235,7 +264,9 @@ class GoController extends Notifier<GoState?> {
   /// Starts following [journey]; [request] gives the destination and options to recalculate
   void start(JourneyOption journey, JourneyRequest? request) {
     ref.read(liveJourneyProvider).prepare();
+    ref.read(goEndedProvider.notifier).set(null);
     _begin(journey, _requestFor(journey, request), muted: state?.muted ?? false, keepAwake: state?.keepAwake ?? false);
+    _checkStart = true;
   }
 
   void stop() {
@@ -322,6 +353,9 @@ class GoController extends Notifier<GoState?> {
       vehicleStep: step,
       alightAlertsOff: latest.alightAlertsOff,
       locationOff: latest.locationOff,
+      // The user's own choice: nothing of GO's to say of it
+      tone: byUser ? null : latest.tone,
+      switched: byUser ? null : latest.switched,
     );
     // Waiting for it: the vehicle taken is worked out with that one as the one aimed at
     if (_match case final match? when match.step == step) {
@@ -512,7 +546,8 @@ class GoController extends Notifier<GoState?> {
   /// the rides after it on the departures then caught, a later one when the new walk is longer ([_walkAgain]).
   /// Otherwise, or without a walking path, a new journey from the current position to the same destination with the
   /// same options, its first option followed.
-  Future<void> recalculate() async {
+  /// [fromStop]: on GO's own, the user seen walking away from the stop of a ride they let go (G4): said once done
+  Future<void> recalculate({bool fromStop = false}) async {
     final current = state;
     if (current == null || current.recalculating) {
       return;
@@ -552,6 +587,14 @@ class GoController extends Notifier<GoState?> {
         keepAwake: current.keepAwake,
         plannedArrival: current.plannedArrival,
       );
+      // Made again on GO's own: said a while
+      final begun = state;
+      if (fromStop && begun != null) {
+        state = begun.copyWith(
+          tone: () => nextToneMemo(null, GoWarning.recalculated,
+              step: begun.progress.step, phase: begun.progress.phase, now: _now()),
+        );
+      }
     } catch (e) {
       state = state?.copyWith(recalculating: false, error: () => currentL10n.goRecalculateFailed('$e'));
     }
@@ -646,13 +689,17 @@ class GoController extends Notifier<GoState?> {
     _closeTimer = null;
     // One live notification: the journey's, not a departure followed from a stop
     ref.read(departureFollowProvider.notifier).handOver();
-    _walkSpeed = null;
+    _walkPace.reset();
     _vehicleSpeed.reset();
     _turnFelt = null;
     // Another journey: its rides are not the ones chosen nor boarded
     _chosenByUser = null;
     _leftTarget = null;
     _boardings.clear();
+    _checkStart = false;
+    _waitedFor.clear();
+    _missedSteps.clear();
+    _awayFixes.clear();
     final tracker = GoTracker(journey);
     state = GoState(
       tracker: tracker,
@@ -807,10 +854,9 @@ class GoController extends Notifier<GoState?> {
     if (step != null && !step.isRide) {
       _vehicleSpeed.add(step.section.kind, speed);
     }
-    // The pace on foot or by bike, from decent fixes while moving
-    if (step != null && !step.isRide && speed != null && speed >= 0.5 && speed <= 9 && position.accuracy <= 30) {
-      final pace = _walkSpeed;
-      _walkSpeed = pace == null ? speed : pace + (speed - pace) * 0.2;
+    // The pace on foot or by bike, from decent fixes while really moving (G9)
+    if (step != null && !step.isRide) {
+      _walkPace.add(LatLng(position.latitude, position.longitude), position.timestamp, position.accuracy, speed);
     }
     _smoother.fix(
       LatLng(position.latitude, position.longitude),
@@ -953,7 +999,22 @@ class GoController extends Notifier<GoState?> {
     if (fix != null) {
       _relocateNext = false;
     }
-    final (progress, alerts) = current.tracker.update(current.progress, input);
+    var before = current.progress;
+    // Its first usable fix: started away from the journey's start, or not (G8)
+    if (_checkStart && position != null && fix!.accuracy <= 100 && input.now.difference(_fixSince ?? input.now) <= const Duration(seconds: 30)) {
+      _checkStart = false;
+      before = current.tracker.started(before, position, fix.accuracy);
+    }
+    var (progress, alerts) = current.tracker.update(before, input);
+    // Taken back off a vehicle the clock had the user on: which one, the one the journey followed on board (the tracker
+    // is given the departures of the next ride then)
+    if (progress.refused != null && progress.refusedVehicle == null && progress.phase == GoPhase.waiting &&
+        current.progress.phase == GoPhase.onBoard && progress.step == current.progress.step) {
+      final on = (_match?.step == progress.step ? _match?.followedDeparture : null) ?? current.currentVehicle;
+      if (on != null) {
+        progress = progress.copyWith(refusedVehicle: on);
+      }
+    }
 
     final changed = progress.step != current.progress.step ||
         progress.phase != current.progress.phase ||
@@ -963,15 +1024,18 @@ class GoController extends Notifier<GoState?> {
 
     if (progress.step != current.progress.step) {
       // A new move: its own pace (on foot after a bike, say)
-      _walkSpeed = null;
+      _walkPace.reset();
       _vehicleSpeed.reset();
     }
-    var next = current.copyWith(progress: progress, position: position, walkSpeed: _walkSpeed, inVehicle: _vehicleSpeed.inVehicle);
+    var next = current.copyWith(progress: progress, position: position, walkSpeed: _walkPace.pace, inVehicle: _vehicleSpeed.inVehicle);
     // The vehicle kept on its own is said until the user is on board (or elsewhere)
     if (current.retained case final retained?
         when progress.step != retained.step || progress.phase != GoPhase.waiting) {
       next = next.copyWith(retained: () => null);
     }
+    // The warning said at a glance holds a while (no flicker): taken back off a vehicle, else too slow for the ride
+    final warning = alerts.any((alert) => alert.id.startsWith('$notBoardedAlert-')) ? GoWarning.notBoarded : rawWarning(next, input.now);
+    next = next.copyWith(tone: () => nextToneMemo(next.tone, warning, step: progress.step, phase: progress.phase, now: input.now));
     // Felt in the app; the ongoing notification says what to do now, and only what must be done at once rings in a
     // notification of its own while the app isn't on screen
     if (alerts.isNotEmpty) {
@@ -999,6 +1063,10 @@ class GoController extends Notifier<GoState?> {
       }
       _watchBoarded();
     }
+    if (_givesUp(next, input.now)) {
+      return;
+    }
+    _walkedAway(next, fix, input.now);
     _replaceMissed(next);
     _retarget(next);
     if (progress.phase == GoPhase.arrived) {
@@ -1031,8 +1099,75 @@ class GoController extends Notifier<GoState?> {
     if (ride == null) {
       return;
     }
+    // Missed again at the same stop: the next one aimed at without a new word (G4), the user staying there
+    final again = issue == GoIssue.missed && !_missedSteps.add(state.progress.step);
     _retaining = true;
-    choose(state.progress.step, ride, retained: true, cancelled: issue == GoIssue.cancelled).whenComplete(() => _retaining = false);
+    choose(state.progress.step, ride, retained: !again, cancelled: issue == GoIssue.cancelled).whenComplete(() => _retaining = false);
+  }
+
+  /// No boarding [_giveUpAfter] past the departure first aimed at for the ride waited for (at its stop, or away from
+  /// the journey's start): GO ends, and says so (G4: never an hour of "manqué" again, nor a session forgotten at home)
+  bool _givesUp(GoState state, DateTime now) {
+    final progress = state.progress;
+    final tracker = state.tracker;
+    // The ride waited for: the one in progress at its stop, else (away) the next one
+    final ride = progress.phase == GoPhase.waiting
+        ? progress.step
+        : progress.away && progress.phase == GoPhase.moving
+            ? tracker.steps.indexWhere((step) => step.isRide, progress.step)
+            : -1;
+    if (ride < 0) {
+      return false;
+    }
+    final step = tracker.steps[ride];
+    final first = _waitedFor[ride] ??= tracker.expectedDeparture(step, progress, state.vehicleStep == ride ? state.vehicle : null);
+    if (now.isBefore(first.add(_giveUpAfter))) {
+      return false;
+    }
+    final line = step.section.line?.label ?? '';
+    final minutes = _giveUpAfter.inMinutes;
+    stop();
+    ref.read(goEndedProvider.notifier).set(currentL10n.goGaveUp(line, minutes));
+    unawaited(ref.read(liveJourneyProvider).alert(currentL10n.goGaveUpTitle, currentL10n.goGaveUp(line, minutes)));
+    return true;
+  }
+
+  /// Waiting for a ride after a departure left without the user, precise fixes seeing them walk away from its stop
+  /// ([_walkAwayMeters] for [_walkAwayFor], farther and farther): the journey made again from where they are, without a
+  /// tap (G4, Q5). Never on rough positions (the network's, 100 m and more off): one precise fix back near the stop and
+  /// nothing happens
+  void _walkedAway(GoState state, Position? fix, DateTime now) {
+    final progress = state.progress;
+    final step = state.tracker.stepOf(progress);
+    final start = step?.start;
+    final first = _waitedFor[progress.step];
+    if (step == null || !step.isRide || progress.phase != GoPhase.waiting || progress.away || start == null ||
+        first == null || !now.isAfter(first) || progress.stepSince == null || state.recalculating) {
+      _awayFixes.clear();
+      return;
+    }
+    final since = _fixSince;
+    // A precise fix, new (not the same position given again)
+    if (fix == null || fix.accuracy > _preciseAccuracy || since == null || since != fix.timestamp ||
+        (_awayFixes.isNotEmpty && !fix.timestamp.isAfter(_awayFixes.last.at))) {
+      return;
+    }
+    final here = LatLng(fix.latitude, fix.longitude);
+    final meters = metersBetween(here, start) - fix.accuracy;
+    // On foot: riding something (a vehicle GO didn't see them board) is no walking away
+    final riding = (sureSpeed(fix) ?? 0) > _walkingAwaySpeed ||
+        _awayFixes.isNotEmpty &&
+            (meters - _awayFixes.last.meters) / math.max(1, fix.timestamp.difference(_awayFixes.last.at).inSeconds) > _walkingAwaySpeed;
+    if (meters <= _walkAwayMeters || riding || step.alongInPlatformZone(here, fix.accuracy) != null) {
+      _awayFixes.clear();
+      return;
+    }
+    _awayFixes.add((at: fix.timestamp, meters: meters));
+    final firstAway = _awayFixes.first;
+    if (fix.timestamp.difference(firstAway.at) >= _walkAwayFor && meters > firstAway.meters) {
+      _awayFixes.clear();
+      unawaited(recalculate(fromStop: true));
+    }
   }
 
   /// Before the user is on the next ride, the departure aimed at follows when they can be at its stop and how sure that
@@ -1063,6 +1198,14 @@ class GoController extends Notifier<GoState?> {
     // When the one aimed at leaves: its real time, else its planned time (gone from the departures once left)
     final leaves = state.tracker.expectedDeparture(ride, progress, aimed);
     if (waitingHere && leaves.isBefore(now) && now.difference(leaves) < _letGo) {
+      return;
+    }
+    // Taken back off it, the user may be seated in it at the platform (Saint-Lazare, Nov 30: the 18:20 dropped from the
+    // list at 18:24, listed again at 18:25 and leaving at 18:26 with them): never let go of on the departures' silence
+    // alone, nor another train on another platform aimed at meanwhile; only once said departed, or long past its time
+    final refused = progress.refusedVehicle;
+    if (waitingHere && aimed != null && refused != null && sameVehicleDeparture(aimed, refused) && aimed.departed != true &&
+        now.difference(leaves) < _refusedHold) {
       return;
     }
     // The user's own choice: never swapped for one arriving earlier, only once it can't be caught
@@ -1098,8 +1241,26 @@ class GoController extends Notifier<GoState?> {
     if (current != null && !sameDeparture(target, current)) {
       _leftTarget = (step: of.step, departure: current.departure, at: now);
     }
+    // Another train aimed at while the one before is still to come: said as such (Q5: what GO does, never a question),
+    // with the new direction when it changes; one gone (let go) is simply followed by the next one. Only a train told
+    // apart (its mission, its platform) or another direction: the next metro or bus is just the next one
+    final switching = current != null && !gone && !sameDeparture(target, current) &&
+        (target.departure.mission != null || target.departure.platform != null || !sameDestination(target.destination, current.destination));
+    final headsign = ride.section.headsign;
     _retargeting = true;
-    choose(of.step, target).whenComplete(() => _retargeting = false);
+    choose(of.step, target).then((_) {
+      final latest = this.state;
+      if (!switching || latest == null || latest.vehicleStep != of.step || latest.vehicle == null ||
+          !sameVehicleDeparture(latest.vehicle!, target.departure)) {
+        return;
+      }
+      final progress = latest.progress;
+      this.state = latest.copyWith(
+        switched: () => (step: of.step, headsign: headsign),
+        tone: () => nextToneMemo(latest.tone, GoWarning.switched, step: progress.step, phase: progress.phase, now: _now()),
+      );
+      _publishLive(this.state!);
+    }).whenComplete(() => _retargeting = false);
   }
 
   /// The ride [step] of the journey on the times the API now gives [ride], the departure it follows, once they moved
@@ -1370,6 +1531,16 @@ class GoController extends Notifier<GoState?> {
 }
 
 final goControllerProvider = NotifierProvider<GoController, GoState?>(GoController.new);
+
+/// Why GO ended on its own, when it did (G4: no boarding for too long): said on GO's page; null otherwise
+class GoEnded extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? why) => state = why;
+}
+
+final goEndedProvider = NotifierProvider<GoEnded, String?>(GoEnded.new);
 
 /// GO's clock: the device's, a simulated one in the tests and when a trace is played again
 final goClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
