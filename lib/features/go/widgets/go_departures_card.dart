@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -103,10 +102,11 @@ class GoDeparturesCard extends ConsumerWidget {
     final glance = live && waiting ? goGlance(state, now) : null;
     final lineLabel = line?.label ?? '';
     final header = issue != null
-        // Missed or cancelled, the next one not kept yet: choose
+        // Missed or cancelled, the next one about to be kept on GO's own (Q5: said, never a choice offered)
         ? GoCardHeader(
             leading: line != null ? LineBadge(line, size: 30) : const Icon(Icons.directions_transit, size: 30, color: Colors.white),
-            title: issue == GoIssue.cancelled ? context.l10n.goCancelledChoose(lineLabel) : context.l10n.goMissedChoose(lineLabel),
+            title: issue == GoIssue.cancelled ? context.l10n.goCancelledShort(lineLabel) : context.l10n.goMissedShort(lineLabel),
+            subtitle: context.l10n.alertMissedBody,
             live: true,
             tone: GoTone.warn,
           )
@@ -141,8 +141,7 @@ class GoDeparturesCard extends ConsumerWidget {
               ? (metersToGo(state) / movePace(state, transfer)).round()
               : transfer.section.duration)),
         ),
-      if (issue != null) _IssueActions(state: state, issue: issue),
-      if (live && state.retained != null)
+      if (live && (issue != null || state.retained != null))
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -413,61 +412,6 @@ class _Departures extends ConsumerWidget {
       earliest: earliest,
       onSelect: (ride) => ref.read(goControllerProvider.notifier).choose(index, ride, byUser: true),
       onAllDepartures: () => context.push(Routes.stop(departures!.from)),
-    );
-  }
-}
-
-/// The vehicle waited for was missed or is cancelled, before GO keeps the next one on its own: that one in one tap,
-/// or the journey recalculated
-class _IssueActions extends ConsumerWidget {
-  const _IssueActions({required this.state, required this.issue});
-
-  final GoState state;
-  final GoIssue issue;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final controller = ref.read(goControllerProvider.notifier);
-    final progress = state.progress;
-    final step = state.tracker.stepOf(progress);
-    final now = ref.watch(nowProvider).value ?? DateTime.now();
-    final key = step == null || !step.isRide ? null : rideKey(step.section, now, now);
-    final planned = step == null ? now : state.tracker.expectedDeparture(step, progress, state.currentVehicle);
-    final next = key == null ? null : replacementRide(ref.watch(rideOptionsProvider(key)).value ?? const <Ride>[], issue, planned, now);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (next != null)
-          Text(
-            [
-              context.l10n.goNextDeparture(formatClock(next.departure.time), math.max(0, next.departure.time.difference(now).inMinutes)),
-              if (next.arrivalAt case final arrival?) context.l10n.arrivalAt(formatClock(arrival)),
-              ?platformLabelOf(step?.section.line?.mode, next.arrivalPlatform),
-            ].join(' · '),
-            style: theme.textTheme.titleSmall,
-          ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            if (next != null) ...[
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  controller.dismissIssue();
-                  controller.choose(progress.step, next, byUser: true);
-                },
-                child: Text(context.l10n.goTakeThisOne),
-              ),
-              const SizedBox(width: 8),
-            ],
-            state.recalculating
-                ? const Padding(padding: EdgeInsets.all(10), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                : TextButton(onPressed: controller.recalculate, child: Text(context.l10n.recalculate)),
-          ],
-        ),
-      ],
     );
   }
 }

@@ -914,22 +914,6 @@
   "continueAction": "Continuer",
   "finish": "Terminer",
   "goOffRoute": "Vous vous êtes écarté du trajet",
-  "goMissedChoose": "{line} manqué : choisissez un autre passage",
-  "@goMissedChoose": {
-    "placeholders": {
-      "line": {
-        "type": "String"
-      }
-    }
-  },
-  "goCancelledChoose": "{line} supprimé : choisissez un autre passage",
-  "@goCancelledChoose": {
-    "placeholders": {
-      "line": {
-        "type": "String"
-      }
-    }
-  },
   "recalculate": "Recalculer",
   "dismiss": "Ignorer",
   "goGetOffIn": "Descendez dans {count} arrêts",
@@ -1272,9 +1256,6 @@
   "@goNextMove": {"placeholders": {"duration": {"type": "String"}, "place": {"type": "String"}}},
   "goIfMissed": "Si vous le ratez : suivant à {time}, {minutes} min plus tard",
   "@goIfMissed": {"placeholders": {"time": {"type": "String"}, "minutes": {"type": "int"}}},
-  "goNextDeparture": "Suivant à {time}, dans {minutes} min",
-  "@goNextDeparture": {"placeholders": {"time": {"type": "String"}, "minutes": {"type": "int"}}},
-  "goTakeThisOne": "Prendre celui-ci",
   "goWayBack": "Itinéraire retour",
   "arrivalAt": "arrivée {time}",
   "@arrivalAt": {"placeholders": {"time": {"type": "String"}}},

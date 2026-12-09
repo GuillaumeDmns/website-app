@@ -554,13 +554,14 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('missed: the departures card says it, the next departure in one tap', (tester) async {
+  testWidgets('missed: the departures card says it and what GO does, no choice offered (Q5)', (tester) async {
     await openGo(tester,
         followed(const GoProgress(step: 1, phase: GoPhase.waiting, issue: GoIssue.missed), position: LatLng(chatelet.lat, chatelet.lon)));
 
-    expect(find.text(currentL10n.goMissedChoose('Métro 1')), findsOneWidget);
-    expect(find.text(currentL10n.goTakeThisOne), findsOneWidget);
-    expect(find.text(currentL10n.recalculate), findsOneWidget);
+    expect(find.text(currentL10n.goMissedShort('Métro 1')), findsOneWidget);
+    expect(find.text(currentL10n.alertMissedBody), findsWidgets);
+    // Recalculating stays the user's own action
+    expect(find.text(currentL10n.goRecalculateJourney), findsOneWidget);
 
     await closeApp(tester);
   });
