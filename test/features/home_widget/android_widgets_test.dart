@@ -53,6 +53,32 @@ void main() {
     expect(rows, everyElement(startsWith('1|')));
   });
 
+  test("a line's one direction kept: its departures to any stop that way, a short train's end included (audit W1)", () {
+    // Bécon's L: to Paris, or the other way with its several destinations
+    final board = chateletBoard().copyWith(lines: [
+      LineDepartures(line: metro1, destination: 'Nation', departures: [departure(at(3))]),
+      LineDepartures(line: metro1, destination: 'Gare de Lyon', departures: [departure(at(5))]),
+      LineDepartures(line: metro1, destination: 'La Défense (Grande Arche)', departures: [departure(at(4))]),
+      LineDepartures(line: rerA, destination: 'Boissy', departures: [departure(at(6))]),
+    ]);
+    const east = WidgetDirection(id: 0, towards: ['Nation', 'Gare de Lyon', 'Reuilly - Diderot']);
+
+    final rows = androidWidgetRows(board, lines: {metro1.id, rerA.id}, directions: {metro1.id: east}).trimRight().split('\n');
+    expect(rows.map((row) => row.split('|')[4]), ['Nation', 'Gare de Lyon', 'Boissy']);
+    // "La Défense (Grande Arche)" goes to "La Défense": the other way, by the first words
+    expect(const WidgetDirection(id: 1, towards: ['La Défense']).goesTo('La Défense (Grande Arche)'), isTrue);
+    expect(east.goesTo('Bastille'), isFalse);
+  });
+
+  test('a direction kept as the widget reads it back', () {
+    const direction = WidgetDirection(id: 1, towards: ['Clichy - Levallois', 'Paris Saint-Lazare']);
+    final entry = WidgetDirection.decode(direction.encode('C01740'))!;
+    expect(entry.key, 'C01740');
+    expect(entry.value.id, 1);
+    expect(entry.value.towards, ['Clichy - Levallois', 'Paris Saint-Lazare']);
+    expect(WidgetDirection.decode('C01740'), isNull);
+  });
+
   test('the separators never come from the data; at most 8 rows', () {
     final rows = androidWidgetRows(StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
       LineDepartures(line: metro1, destination: 'A|B\nC', departures: [departure(at(3))]),
@@ -72,6 +98,9 @@ void main() {
     expect(content['message'], isNull);
     // Not "Aucun départ prochainement": 11 hours later, the stop has departures, the widget has old ones
     expect(content['stale'], currentL10n.widgetStale(formatClock(now)));
+    // Still to come but fetched long ago: when they date from, in its header (`NextDepartures.kt`)
+    expect(content['updated_at'], '${now.millisecondsSinceEpoch}');
+    expect(content['old'], currentL10n.dataFrom(formatClock(now)));
   });
 
   test('without departures the widget says so', () {

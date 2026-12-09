@@ -6,15 +6,18 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
+import '../../core/platform/notification_access.dart';
 import '../../l10n/l10n.dart';
 import '../auth/auth_controller.dart';
 import '../favorites/favorite_widgets.dart';
 import '../favorites/favorites_controller.dart';
+import '../../core/widgets/ui.dart';
 import 'onboarding.dart';
 import '../../app/theme.dart';
 
-/// Shown once per device at the first start: what the app does, the location permission, home and work, then (without
-/// account) what an account adds.
+/// Shown once per device at the first start: what the app does, the location permission, home and work, the
+/// notifications and what they are for (Android, when not allowed yet: never asked as GO starts, audit N1), then
+/// (without account) what an account adds.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key, this.from});
 
@@ -29,13 +32,29 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   final _pages = PageController();
   int _page = 0;
 
+  /// The notifications not allowed yet (Android): their page, before the account's (signing in leaves the pages)
+  bool _askNotifications = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(notificationAccessProvider).enabled().then((enabled) {
+      // Not once the user is past the places: the pages would move under them
+      if (enabled == false && mounted && _page < 3) {
+        setState(() => _askNotifications = true);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _pages.dispose();
     super.dispose();
   }
 
-  int get _pageCount => ref.read(authControllerProvider) == AuthStatus.signedIn ? 3 : 4;
+  bool get _accountPage => ref.read(authControllerProvider) != AuthStatus.signedIn;
+
+  int get _pageCount => 3 + (_askNotifications ? 1 : 0) + (_accountPage ? 1 : 0);
 
   /// [signIn]: to the sign-in page, back to [WelcomeScreen.from] afterwards
   Future<void> _finish({bool signIn = false}) async {
@@ -76,12 +95,21 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       ),
                     ),
                   const Spacer(),
-                  FilledButton(
-                    // The theme makes filled buttons full width
-                    style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
-                    onPressed: _next,
-                    child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
-                  ),
+                  // On the account's page, going on without one: a secondary button, the page's own sign-in being the
+                  // filled one (audit OB1)
+                  if (_accountPage && _page == _pageCount - 1)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
+                      onPressed: _next,
+                      child: Text(context.l10n.continueAsGuest),
+                    )
+                  else
+                    FilledButton(
+                      // The theme makes filled buttons full width
+                      style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
+                      onPressed: _next,
+                      child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
+                    ),
                 ],
               ),
             ),
@@ -106,7 +134,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       const _IntroPage(),
                       const _LocationPage(),
                       const _PlacesPage(),
-                      if (_pageCount == 4) _AccountPage(onSignIn: () => _finish(signIn: true)),
+                      if (_askNotifications) const _NotificationsPage(),
+                      if (_accountPage) _AccountPage(onSignIn: () => _finish(signIn: true)),
                     ],
                   ),
                 ),
@@ -165,10 +194,11 @@ class _IntroPage extends StatelessWidget {
       title: l10n.welcomeTitle,
       text: l10n.welcomeText,
       children: [
+        // What sets the app apart first: GO and a vehicle followed live (audit OB1)
+        feature(Icons.navigation, l10n.welcomeGoTitle, l10n.welcomeGoText),
+        feature(Icons.train_outlined, l10n.welcomeLiveTitle, l10n.welcomeLiveText),
         feature(Icons.near_me_outlined, l10n.welcomeNearbyTitle, l10n.welcomeNearbyText),
-        feature(Icons.alt_route, l10n.welcomeJourneysTitle, l10n.welcomeJourneysText),
         feature(Icons.traffic_outlined, l10n.welcomeTrafficTitle, l10n.welcomeTrafficText),
-        feature(Icons.star_outline, l10n.welcomeFavoritesTitle, l10n.welcomeFavoritesText),
       ],
     );
   }
@@ -219,11 +249,14 @@ class _PlacesPage extends ConsumerWidget {
     final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
     Favorite? find(FavoriteKind kind) => favorites.where((favorite) => favorite.kind == kind).firstOrNull;
 
-    Widget place(FavoriteKind kind, IconData icon, String title) {
+    final scheme = Theme.of(context).colorScheme;
+
+    /// The home page's pills' icons and colors: green home, blue work
+    Widget place(FavoriteKind kind, IconData icon, Color color, String title) {
       final favorite = find(kind);
       return Card(
         child: ListTile(
-          leading: Icon(icon),
+          leading: IconBubble(icon, color: color, size: 36),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(favorite?.label ?? context.l10n.addAddress, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Icon(favorite == null ? Icons.add : Icons.edit_outlined),
@@ -237,8 +270,87 @@ class _PlacesPage extends ConsumerWidget {
       title: context.l10n.welcomePlacesTitle,
       text: context.l10n.welcomePlacesText,
       children: [
-        place(FavoriteKind.home, Icons.home_outlined, context.l10n.home),
-        place(FavoriteKind.work, Icons.work_outline, context.l10n.work),
+        place(FavoriteKind.home, Icons.home_rounded, scheme.primary, context.l10n.home),
+        place(FavoriteKind.work, Icons.work_rounded, scheme.secondary, context.l10n.work),
+      ],
+    );
+  }
+}
+
+/// The notifications, with what they are for: GO saying when to leave and get off with the screen off, a departure
+/// followed coming. Asked here once rather than as GO starts, over its first card (audit N1); turned on later from
+/// GO, a departure followed or the settings.
+class _NotificationsPage extends ConsumerStatefulWidget {
+  const _NotificationsPage();
+
+  @override
+  ConsumerState<_NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends ConsumerState<_NotificationsPage> {
+  /// Allowed now; null until asked
+  bool? _on;
+
+  /// Back from the app's notification settings: what the user chose there
+  late final _lifecycle = AppLifecycleListener(onResume: _check);
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    if (_on == null) {
+      return;
+    }
+    final enabled = await ref.read(notificationAccessProvider).enabled();
+    if (mounted && enabled != null) {
+      setState(() => _on = enabled);
+    }
+  }
+
+  Future<void> _allow() async {
+    final access = ref.read(notificationAccessProvider);
+    final answer = await access.ask();
+    if (answer == NotificationAnswer.blocked) {
+      await access.openSettings();
+    }
+    if (mounted) {
+      setState(() => _on = answer == NotificationAnswer.granted);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return _Page(
+      icon: Icons.notifications_active_outlined,
+      title: l10n.welcomeNotificationsTitle,
+      text: l10n.welcomeNotificationsText,
+      children: [
+        switch (_on) {
+          true => ListTile(
+              leading: Icon(Icons.check_circle, color: context.colors.live),
+              title: Text(l10n.welcomeNotificationsOn),
+            ),
+          _ => FilledButton.tonalIcon(
+              icon: const Icon(Icons.notifications_outlined),
+              label: Text(l10n.welcomeNotificationsAllow),
+              onPressed: _allow,
+            ),
+        },
+        if (_on == false) ...[
+          const SizedBox(height: 12),
+          Text(l10n.welcomeNotificationsLater, textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+        ],
       ],
     );
   }
@@ -258,7 +370,8 @@ class _AccountPage extends StatelessWidget {
       title: l10n.welcomeAccountTitle,
       text: l10n.welcomeAccountText,
       children: [
-        FilledButton.tonalIcon(icon: const Icon(Icons.login), label: Text(l10n.signInAction), onPressed: onSignIn),
+        // The one filled button: going on without one is the secondary button below ("Continuer sans compte")
+        FilledButton.icon(icon: const Icon(Icons.login), label: Text(l10n.signInAction), onPressed: onSignIn),
       ],
     );
   }

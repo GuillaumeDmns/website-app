@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../l10n/l10n.dart';
 import '../location/location_providers.dart';
+import '../offline/offline_banner.dart';
+import '../offline/offline_cache.dart';
 
 /// While a list loads the first time: grey cards of its shape, pulsing (still when animations are off), instead of a
 /// spinner, like Citymapper
@@ -71,7 +73,8 @@ class _SkeletonCardsState extends State<SkeletonCards> with SingleTickerProvider
 }
 
 /// How fresh real-time data is: "à l'instant", "il y a 40 s", "il y a 2 min", from when [value] last brought new data;
-/// on every block of real-time data. [UpdatedAgo.all]: a block of several, as old as the oldest of them.
+/// on every block of real-time data. [UpdatedAgo.all]: a block of several, as old as the oldest of them. Offline,
+/// "Données de 22:08" instead: never "À jour" for data kept on the device (audit O1).
 class UpdatedAgo<T> extends ConsumerStatefulWidget {
   const UpdatedAgo({super.key, required AsyncValue<T> this.value}) : values = const [];
 
@@ -95,14 +98,15 @@ class _UpdatedAgoState<T> extends ConsumerState<UpdatedAgo<T>> {
   final _at = <int, DateTime>{};
   final _data = <int, Object?>{};
 
-  /// When the oldest data shown came, null before any
-  DateTime? _note() {
+  /// When the oldest data shown came, null before any; offline ([since]: the oldest data kept on the device the app
+  /// fell back on), data come since then are the kept ones, as old as that
+  DateTime? _note(DateTime? since) {
     final values = widget._all;
     for (final (index, value) in values.indexed) {
       final data = value.value;
       if (data != null && !identical(data, _data[index])) {
         _data[index] = data;
-        _at[index] = DateTime.now();
+        _at[index] = since ?? DateTime.now();
       }
     }
     final times = [for (var index = 0; index < values.length; index++) ?_at[index]];
@@ -111,13 +115,16 @@ class _UpdatedAgoState<T> extends ConsumerState<UpdatedAgo<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final at = _note();
+    final since = ref.watch(offlineProvider);
+    final at = _note(since);
     if (at == null) {
       return const SizedBox.shrink();
     }
     final now = ref.watch(nowProvider).value ?? DateTime.now();
     final seconds = now.difference(at).inSeconds;
-    final text = seconds < 20
+    final text = since != null
+        ? context.l10n.dataFrom(offlineWhen(at, now))
+        : seconds < 20
         ? context.l10n.updatedJustNow
         : seconds < 60
             ? context.l10n.updatedSecondsAgo((seconds / 10).floor() * 10)
@@ -125,7 +132,7 @@ class _UpdatedAgoState<T> extends ConsumerState<UpdatedAgo<T>> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.rss_feed, size: 14, color: context.colors.muted),
+        Icon(since != null ? Icons.cloud_off : Icons.rss_feed, size: 14, color: context.colors.muted),
         const SizedBox(width: 4),
         Text(text, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.colors.muted)),
       ],

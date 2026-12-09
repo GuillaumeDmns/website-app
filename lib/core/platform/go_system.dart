@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'app_shown.dart';
+import 'notification_access.dart';
 
 /// What the system holds back from GO, which the user can give it
 enum GoSystemIssue {
@@ -63,7 +64,8 @@ class GoSystemChecks {
             await Geolocator.openAppSettings();
           }
         case GoSystemIssue.notificationsOff:
-          await _channel.invokeMethod<void>('openNotificationSettings', {'live': false});
+          // The system's prompt when it still asks, else the app's notification settings
+          await const NotificationAccess().turnOn();
         case GoSystemIssue.liveUpdatesOff:
           await _channel.invokeMethod<void>('openNotificationSettings', {'live': true});
       }
@@ -77,7 +79,7 @@ class GoSystemChecks {
 final goSystemChecksProvider = Provider<GoSystemChecks>((ref) => const GoSystemChecks());
 
 /// What GO lacks now, asked again each time the app comes back on screen (from the system's settings), and each time
-/// it is active again: the system's prompts (the notifications' permission, asked as GO starts) only make it inactive
+/// it is active again: the system's prompts (the notifications' permission, asked from its notice) only make it inactive
 /// under them, and a permission granted there was said missing until the app was left
 final goSystemIssueProvider = FutureProvider.autoDispose<GoSystemIssue?>((ref) {
   if (!ref.watch(appShownProvider)) {

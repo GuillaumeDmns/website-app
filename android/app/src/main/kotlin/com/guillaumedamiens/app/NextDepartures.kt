@@ -60,6 +60,12 @@ class NextDepartures : HomeWidgetProvider() {
         /** Fetched longer ago, the widget asks for its departures again as the screen comes back on */
         private const val STALE_MS = 10 * 60_000L
 
+        /**
+         * Fetched longer ago, its departures are said old: "Données de 18:12" in its header, their times without the
+         * real-time color (the periodic fetch comes every 15 min while the screen is on)
+         */
+        private const val OLD_MS = 20 * 60_000L
+
         /** When the app last fetched the widgets' departures (ms since the epoch, written by the app) */
         private const val FETCHED_AT = "widgets_fetched_at"
 
@@ -152,11 +158,25 @@ class NextDepartures : HomeWidgetProvider() {
         }
     }
 
-    private fun stateColor(context: Context, departure: Departure): Int = ContextCompat.getColor(context, when (departure.state) {
-        'l' -> R.color.widget_live
-        'd' -> R.color.widget_late
+    /** Old data ([OLD_MS]): no real-time color, nothing says those times are live any more */
+    private fun stateColor(context: Context, departure: Departure, old: Boolean): Int = ContextCompat.getColor(context, when {
+        old -> R.color.widget_text
+        departure.state == 'l' -> R.color.widget_live
+        departure.state == 'd' -> R.color.widget_late
         else -> R.color.widget_text
     })
+
+    /** The departure shown after [first]: the next one that doesn't read the same ("18:57 18:57" for two trains) */
+    private fun following(context: Context, row: Row, now: Long, timeLeft: Boolean): Departure? {
+        val shown = label(context, row.departures.first(), now, timeLeft)
+        return row.departures.drop(1).firstOrNull { label(context, it, now, timeLeft) != shown }
+    }
+
+    /** Whether the widget's departures were fetched [OLD_MS] ago or more */
+    private fun isOld(widgetData: SharedPreferences, widgetId: Int, now: Long): Boolean {
+        val at = widgetData.getString(key(widgetId, "updated_at"), null)?.toLongOrNull() ?: return false
+        return now - at >= OLD_MS
+    }
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -185,7 +205,7 @@ class NextDepartures : HomeWidgetProvider() {
         super.onDeleted(context, appWidgetIds)
         HomeWidgetPlugin.getData(context).edit {
             for (id in appWidgetIds) {
-                listOf("stop_id", "stop_name", "filter", "rows", "message", "stale", "updated").forEach { remove(key(id, it)) }
+                listOf("stop_id", "stop_name", "filter", "directions", "rows", "message", "stale", "updated", "updated_at", "old").forEach { remove(key(id, it)) }
             }
         }
     }
@@ -227,7 +247,8 @@ class NextDepartures : HomeWidgetProvider() {
             val stopName = widgetData.getString(key(widgetId, "stop_name"), null).orEmpty()
             val timeLeft = canShowTimeLeft(context)
             val small = width in 1 until SMALL_WIDTH
-            (if (small) small(context, stopName, rows, message, now, timeLeft) else list(context, widgetData, widgetId, height, stopName, rows, message, now, timeLeft)).apply {
+            val old = isOld(widgetData, widgetId, now)
+            (if (small) small(context, stopName, rows, message, now, timeLeft, old) else list(context, widgetData, widgetId, height, stopName, rows, message, now, timeLeft, old)).apply {
                 setContentDescription(R.id.widget_root, context.getString(R.string.widget_departures_of, stopName))
                 setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://stop?id=${Uri.encode(stopId)}"))
                 if (stale) {
@@ -245,17 +266,20 @@ class NextDepartures : HomeWidgetProvider() {
 
     private fun list(
         context: Context, widgetData: SharedPreferences, widgetId: Int, height: Int, stopName: String, rows: List<Row>,
-        message: String, now: Long, timeLeft: Boolean,
+        message: String, now: Long, timeLeft: Boolean, old: Boolean,
     ) = RemoteViews(context.packageName, R.layout.next_departures).apply {
         setTextViewText(R.id.tv_stop_name, stopName)
-        setTextViewText(R.id.tv_updated, widgetData.getString(key(widgetId, "updated"), null).orEmpty())
+        // Old: when the data date from, in the warning color, rather than the time of the last fetch alone
+        val oldText = if (old) widgetData.getString(key(widgetId, "old"), null) else null
+        setTextViewText(R.id.tv_updated, oldText ?: widgetData.getString(key(widgetId, "updated"), null).orEmpty())
+        setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null) R.color.widget_late else R.color.widget_text_muted))
         setOnClickPendingIntent(R.id.btn_refresh, refreshIntent(context))
         // The header takes about 52 dp, each row 30
         val fits = if (height <= 0) 3 else ((height - 52) / 30).coerceIn(1, 8)
         removeAllViews(R.id.rows)
         rows.take(fits).forEach { row ->
             val first = row.departures.first()
-            val following = row.departures.getOrNull(1)
+            val following = following(context, row, now, timeLeft)
             addView(R.id.rows, RemoteViews(context.packageName, R.layout.next_departures_row).apply {
                 setImageViewResource(R.id.iv_badge, badge(row.mode))
                 setInt(R.id.iv_badge, "setColorFilter", row.background)
@@ -263,8 +287,8 @@ class NextDepartures : HomeWidgetProvider() {
                 setTextColor(R.id.tv_line, row.foreground)
                 setTextViewText(R.id.tv_destination, row.destination)
                 setTextViewText(R.id.tv_time, label(context, first, now, timeLeft))
-                setTextColor(R.id.tv_time, stateColor(context, first))
-                setViewVisibility(R.id.tv_next, if (following == null) View.GONE else View.VISIBLE)
+                setTextColor(R.id.tv_time, stateColor(context, first, old))
+                setViewVisibility(R.id.tv_next, if (following == null) View.INVISIBLE else View.VISIBLE)
                 if (following != null) {
                     setTextViewText(R.id.tv_next, label(context, following, now, timeLeft))
                 }
@@ -275,12 +299,13 @@ class NextDepartures : HomeWidgetProvider() {
         setTextViewText(R.id.tv_status_message, message)
     }
 
-    private fun small(context: Context, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean) =
+    private fun small(context: Context, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean, old: Boolean) =
         RemoteViews(context.packageName, R.layout.next_departures_small).apply {
             setTextViewText(R.id.tv_stop_name, stopName)
             val row = rows.firstOrNull()
+            val next = row?.let { following(context, it, now, timeLeft) }
             setViewVisibility(R.id.departure, if (row == null) View.GONE else View.VISIBLE)
-            setViewVisibility(R.id.tv_next, if (row?.departures?.getOrNull(1) == null) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.tv_next, if (next == null) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.tv_status_message, if (row == null) View.VISIBLE else View.GONE)
             setTextViewText(R.id.tv_status_message, message)
             if (row != null) {
@@ -290,8 +315,8 @@ class NextDepartures : HomeWidgetProvider() {
                 setTextViewText(R.id.tv_line, row.line)
                 setTextColor(R.id.tv_line, row.foreground)
                 setTextViewText(R.id.tv_time, label(context, first, now, timeLeft))
-                setTextColor(R.id.tv_time, stateColor(context, first))
-                row.departures.getOrNull(1)?.let { following ->
+                setTextColor(R.id.tv_time, stateColor(context, first, old))
+                next?.let { following ->
                     setTextViewText(R.id.tv_next, context.getString(R.string.widget_then, label(context, following, now, timeLeft)))
                 }
             }
@@ -314,7 +339,7 @@ class NextDepartures : HomeWidgetProvider() {
         val widgetId = configured.firstOrNull { upcoming(parse(widgetData.getString(key(it, "rows"), null)), now).isNotEmpty() } ?: return
         val rows = upcoming(parse(widgetData.getString(key(widgetId, "rows"), null)), now)
         val stopName = widgetData.getString(key(widgetId, "stop_name"), null).orEmpty()
-        val preview = list(context, widgetData, widgetId, 0, stopName, rows, "", now, timeLeft = false)
+        val preview = list(context, widgetData, widgetId, 0, stopName, rows, "", now, timeLeft = false, old = false)
         try {
             val set = AppWidgetManager.getInstance(context).setWidgetPreview(
                 ComponentName(context, NextDepartures::class.java), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, preview)

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/platform/notification_access.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/api_exception.dart';
@@ -62,7 +63,7 @@ void main() {
     // A guest: what signing in adds, then the settings
     expect(find.text(currentL10n.accountSheetGuest), findsOneWidget);
     expect(find.text(currentL10n.guestModeHint), findsOneWidget);
-    expect(find.text(currentL10n.language), findsOneWidget);
+    expect(find.text(currentL10n.settingsTitle), findsOneWidget);
     expect(find.text(currentL10n.about), findsOneWidget);
     expect(find.text(currentL10n.signOut), findsNothing);
     expect(photo, findsNothing);
@@ -205,6 +206,35 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('welcome pages: GO and a vehicle followed first, the home icons, going on without account secondary (audit OB1)',
+      (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend, onboardingDone: false);
+
+    // What sets the app apart, first
+    final titles = [currentL10n.welcomeGoTitle, currentL10n.welcomeLiveTitle, currentL10n.welcomeNearbyTitle, currentL10n.welcomeTrafficTitle];
+    expect([for (final title in titles) tester.getTopLeft(find.text(title)).dy], orderedEquals([...[for (final title in titles) tester.getTopLeft(find.text(title)).dy]]..sort()));
+
+    await tapOn(tester, find.text(currentL10n.next));
+    await tapOn(tester, find.text(currentL10n.next));
+    // Home and work as on the home page: their filled icons
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.work_rounded), findsOneWidget);
+
+    await tapOn(tester, find.text(currentL10n.next));
+    expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
+    // What syncs and what stays on the phone
+    expect(find.textContaining(currentL10n.welcomeAccountText), findsOneWidget);
+    // One filled button, signing in; going on without one is the outlined one
+    expect(find.widgetWithText(FilledButton, currentL10n.signInAction), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, currentL10n.continueAsGuest), findsOneWidget);
+    expect(find.text(currentL10n.letsGo), findsNothing);
+    await tapOn(tester, find.text(currentL10n.continueAsGuest));
+    expect(find.text(currentL10n.homeNearby), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('welcome pages: an address saved is said above the buttons, not over them', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend, onboardingDone: false);
@@ -224,6 +254,50 @@ void main() {
     expect(message.bottom, lessThanOrEqualTo(next.top));
     // Still reachable under it
     await tapOn(tester, find.text(currentL10n.next));
+    expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('welcome pages: the notifications asked with what they are for, before the account (audit N1)', (tester) async {
+    final access = _FakeNotifications(enabled: false);
+    await pumpApp(tester, standardBackend(), onboardingDone: false, overrides: [notificationAccessProvider.overrideWithValue(access)]);
+
+    for (var page = 0; page < 3; page++) {
+      await tapOn(tester, find.text(currentL10n.next));
+    }
+    expect(find.text(currentL10n.welcomeNotificationsTitle), findsOneWidget);
+    expect(find.text(currentL10n.welcomeNotificationsText), findsOneWidget);
+    expect(access.asked, 0);
+    await tapOn(tester, find.text(currentL10n.welcomeNotificationsAllow));
+    expect(access.asked, 1);
+    expect(find.text(currentL10n.welcomeNotificationsOn), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.next));
+    expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('welcome pages: refused twice before, the system no longer asks: its settings open', (tester) async {
+    final access = _FakeNotifications(enabled: false, answer: NotificationAnswer.blocked);
+    await pumpApp(tester, standardBackend(), onboardingDone: false, overrides: [notificationAccessProvider.overrideWithValue(access)]);
+    for (var page = 0; page < 3; page++) {
+      await tapOn(tester, find.text(currentL10n.next));
+    }
+    await tapOn(tester, find.text(currentL10n.welcomeNotificationsAllow));
+    expect(access.settingsOpened, 1);
+    expect(find.text(currentL10n.welcomeNotificationsLater), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('welcome pages: notifications already allowed, no page for them', (tester) async {
+    await pumpApp(tester, standardBackend(),
+        onboardingDone: false, overrides: [notificationAccessProvider.overrideWithValue(_FakeNotifications(enabled: true))]);
+    for (var page = 0; page < 3; page++) {
+      await tapOn(tester, find.text(currentL10n.next));
+    }
+    expect(find.text(currentL10n.welcomeNotificationsTitle), findsNothing);
     expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
 
     await closeApp(tester);
@@ -307,4 +381,28 @@ class _TestBrowserSignIn implements BrowserSignIn {
       waiting.complete(null);
     }
   }
+}
+
+class _FakeNotifications extends NotificationAccess {
+  _FakeNotifications({required bool enabled, this.answer = NotificationAnswer.granted}) : _on = enabled;
+
+  bool _on;
+  final NotificationAnswer answer;
+  int asked = 0;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool?> enabled() async => _on;
+
+  @override
+  Future<NotificationAnswer> ask() async {
+    asked++;
+    if (answer == NotificationAnswer.granted) {
+      _on = true;
+    }
+    return answer;
+  }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
 }

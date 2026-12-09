@@ -31,6 +31,12 @@ void main() {
     expect(sheetSizes(Routes.go, screen: screen, topInset: 40, bottomInset: 24).min, closeTo(108 / 915, 1e-9));
   });
 
+  test('offline, the notice under the handle is kept at every height', () {
+    final offline = sheetSizes(Routes.home, screen: screen, topInset: 40, banner: 40);
+    expect(offline.min, closeTo(150 / 915, 1e-9));
+    expect(sheetSizes(Routes.go, screen: screen, topInset: 40, fitted: 300, banner: 40).middle, closeTo(362 / 915, 1e-9));
+  });
+
   test("GO's sheet fits its content, the map keeping half of the screen at least", () {
     expect(sizesOf(Routes.go).middle, 0.4);
     expect(sizesOf(Routes.go, fitted: 300).middle, closeTo(322 / 915, 1e-9));

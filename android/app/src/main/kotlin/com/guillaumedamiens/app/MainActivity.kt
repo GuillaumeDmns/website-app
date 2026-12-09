@@ -43,6 +43,22 @@ class MainActivity: FlutterFragmentActivity() {
 
     private var locationSettingsResult: MethodChannel.Result? = null
 
+    /** The welcome page's or GO's ask for the notifications, answered once the user has: see "askNotifications" */
+    private var notificationsResult: MethodChannel.Result? = null
+    private var notificationsAskedAt = 0L
+
+    private val notificationsLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pending = notificationsResult
+            notificationsResult = null
+            // Answered at once: the system showed nothing, the user refused twice before (only the settings can now)
+            pending?.success(when {
+                granted -> "granted"
+                System.currentTimeMillis() - notificationsAskedAt < 400 -> "blocked"
+                else -> "denied"
+            })
+        }
+
     private val locationSettingsLauncher: ActivityResultLauncher<IntentSenderRequest> =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             val pending = locationSettingsResult
@@ -129,6 +145,22 @@ class MainActivity: FlutterFragmentActivity() {
                         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
                     }
                     result.success(null)
+                }
+                "askNotifications" -> {
+                    // The system's prompt, answered with what the user chose: "granted", "denied", or "blocked" when
+                    // only the app's notification settings can turn them on
+                    val enabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+                    when {
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> result.success(if (enabled) "granted" else "blocked")
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ->
+                            result.success(if (enabled) "granted" else "blocked")
+                        notificationsResult != null -> result.success("denied")
+                        else -> {
+                            notificationsResult = result
+                            notificationsAskedAt = System.currentTimeMillis()
+                            notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                 }
                 "notificationStatus" -> {
                     // "off": no notification at all; "liveOff": allowed, but not as a Live Update (Android 16, a

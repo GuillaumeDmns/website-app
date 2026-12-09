@@ -21,7 +21,7 @@ class SheetProfile {
   static const _default = SheetProfile();
 
   static SheetProfile of(String location) {
-    if (location.startsWith(Routes.search) || location.startsWith(Routes.traffic) || location.startsWith(Routes.about) ||
+    if (location.startsWith(Routes.search) || location.startsWith(Routes.traffic) || location.startsWith(Routes.about) || location.startsWith(Routes.settings) ||
         location.startsWith(Routes.privacy) || location.startsWith(Routes.account)) {
       return const SheetProfile(full: true);
     }
@@ -49,16 +49,22 @@ typedef SheetSizes = ({double min, double middle, double max, bool locked});
 
 /// Sizes of the sheet for [location] on a [screen] whose status bar is [topInset] high (never under it) and whose
 /// system navigation bar is [bottomInset] high (the lowest sheet keeps its peek above it, out of the system's swipes);
-/// [fitted]: the height of the content of a page sized to it (GO), [handle] aside
+/// [fitted]: the height of the content of a page sized to it (GO), [handle] aside; [banner]: the height of a notice
+/// over the page (offline), kept at every size
 SheetSizes sheetSizes(String location,
-    {required Size screen, required double topInset, double bottomInset = 0, double? fitted, double handle = 22}) {
+    {required Size screen,
+    required double topInset,
+    double bottomInset = 0,
+    double? fitted,
+    double handle = 22,
+    double banner = 0}) {
   final profile = SheetProfile.of(location);
   final max = ((screen.height - topInset) / screen.height).clamp(0.5, 1.0);
   if (profile.full) {
     return (min: max, middle: max, max: max, locked: true);
   }
-  final min = ((profile.peek + bottomInset) / screen.height).clamp(0.08, 0.4);
-  final middle = fitted == null ? profile.middle : ((fitted + handle) / screen.height).clamp(min, profile.maxMiddle);
+  final min = ((profile.peek + banner + bottomInset) / screen.height).clamp(0.08, 0.4);
+  final middle = fitted == null ? profile.middle : ((fitted + handle + banner) / screen.height).clamp(min, profile.maxMiddle);
   return (min: min, middle: middle.clamp(min, max), max: max, locked: false);
 }
 

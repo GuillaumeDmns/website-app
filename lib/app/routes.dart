@@ -15,6 +15,7 @@ abstract final class Routes {
   static const go = '/go';
   static const welcome = '/welcome';
   static const about = '/about';
+  static const settings = '/settings';
   static const privacy = '/privacy';
   static const account = '/account';
   static const favorites = '/favorites';

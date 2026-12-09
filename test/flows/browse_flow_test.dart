@@ -304,6 +304,12 @@ void main() {
     expect(find.text('Nation'), findsWidgets);
     expect(find.textContaining(currentL10n.offlineSince('').split('{').first.trim()), findsOneWidget);
 
+    // Raised, the sheet still says it (audit O1), and its blocks never say they are up to date
+    await tester.drag(find.byType(DraggableScrollableSheet), const Offset(0, -3000));
+    await settle(tester);
+    expect(find.textContaining(currentL10n.offlineSince('').split('{').first.trim()), findsOneWidget);
+    expect(find.text(currentL10n.updatedJustNow), findsNothing);
+
     await closeApp(tester);
   });
 
@@ -329,8 +335,13 @@ void main() {
     final backend = standardBackend();
     await pumpApp(tester, backend);
 
+    // The language in the settings, a list of them (audit R1)
     await tapOn(tester, find.byTooltip(currentL10n.account));
-    await tapOn(tester, find.text(currentL10n.otherLanguage));
+    await tapOn(tester, find.text(currentL10n.settingsTitle));
+    expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, 'fr');
+    await tapOn(tester, find.text('English'));
+    expect(find.text('Settings'), findsOneWidget);
+    await tapOn(tester, find.byTooltip(currentL10n.back));
 
     expect(find.text('Nearby'), findsOneWidget);
 

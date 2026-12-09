@@ -8,6 +8,7 @@ import '../core/map/main_map.dart';
 import '../core/map/map_overlay.dart';
 import '../core/map/map_panel.dart';
 import '../core/offline/offline_banner.dart';
+import '../core/offline/offline_cache.dart';
 import '../core/widgets/size_reporter.dart';
 import '../features/follow/follow_widgets.dart';
 import '../features/go/go_bar.dart';
@@ -86,7 +87,15 @@ class _WideLayout extends StatelessWidget {
             width: _sidePanelWidth,
             child: Material(
               color: scheme.surface,
-              child: SafeArea(child: PanelScrollScope(controller: null, child: child)),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    // With the data it speaks of, as in the bottom sheet
+                    const Padding(padding: EdgeInsets.only(top: 8), child: OfflineBanner()),
+                    Expanded(child: PanelScrollScope(controller: null, child: child)),
+                  ],
+                ),
+              ),
             ),
           ),
           VerticalDivider(width: 1, color: scheme.outline),
@@ -102,7 +111,7 @@ class _WideLayout extends StatelessWidget {
                     child: Center(
                       child: SizedBox(
                         width: 480,
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [GoBar(), FollowBar(), HomeMapKinds(), SizedBox(height: 8), OfflineBanner()]),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [GoBar(), FollowBar(), HomeMapKinds()]),
                       ),
                     ),
                   ),
@@ -197,7 +206,11 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
       topInset: _topInset + (_bars > 0 ? _bars + _barsTop : 0),
       bottomInset: _bottomInset,
       fitted: _fitted[location],
-      handle: _handleHeight);
+      handle: _handleHeight,
+      banner: _offline ? offlineBannerHeight : 0);
+
+  /// Offline: the sheet says so under its handle, at every height ([OfflineBanner])
+  bool _offline = false;
 
   /// Where the bars over the map start under the status bar
   static const _barsTop = 8.0;
@@ -333,6 +346,7 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
       });
     }
     final location = ref.watch(routerLocationProvider);
+    _offline = ref.watch(offlineProvider.select((since) => since != null));
     final sizes = _sizesOf(location);
     final snapSizes = [if (sizes.middle > sizes.min && sizes.middle < sizes.max) sizes.middle];
     if (!listEquals(snapSizes, _snapSizes)) {
@@ -383,8 +397,6 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
                     child: const Column(mainAxisSize: MainAxisSize.min, children: [GoBar(), FollowBar()]),
                   ),
                   const HomeMapKinds(),
-                  const SizedBox(height: 8),
-                  const OfflineBanner(),
                 ],
               ),
             ),
@@ -414,6 +426,10 @@ class _NarrowLayoutState extends ConsumerState<_NarrowLayout> with SingleTickerP
                   child: Column(
                     children: [
                       if (sizes.locked) const SizedBox(height: 8) else const _SheetHandle(),
+                      if (_offline)
+                        const SheetDragArea(
+                          child: SizedBox(height: offlineBannerHeight, child: Align(alignment: Alignment.topCenter, child: OfflineBanner())),
+                        ),
                       Expanded(
                         child: MediaQuery.removePadding(
                           context: context,

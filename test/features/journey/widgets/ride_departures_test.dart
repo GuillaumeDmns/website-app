@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
@@ -15,13 +16,13 @@ void main() {
   final now = DateTime.now().toUtc();
   DateTime inMinutes(int minutes) => now.add(Duration(minutes: minutes));
 
-  Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(MaterialApp(
+  Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(ProviderScope(child: MaterialApp(
         theme: AppTheme.lightTheme,
         locale: const Locale('fr'),
         localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: child),
-      ));
+      )));
 
   testWidgets('a bus listed twice at the same minute: one row raised, the other one can be chosen', (tester) async {
     // The 341 serves two stops of Charles de Gaulle - Étoile: the same bus arrives at each

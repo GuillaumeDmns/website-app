@@ -1,9 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
 import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
+import '../../../core/offline/offline_banner.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
 import '../../../core/widgets/line_badge.dart';
@@ -13,7 +15,7 @@ import '../../journey/journey_labels.dart';
 import '../../service_hours/service_hours.dart';
 
 /// Next departures of a stop area, one row per line and destination (Citymapper's "nearby" card).
-class StopDeparturesCard extends StatelessWidget {
+class StopDeparturesCard extends ConsumerWidget {
   const StopDeparturesCard({super.key, required this.departures, required this.now, this.maxRows = 6, this.onLongPress, this.hours});
 
   final StopDepartures departures;
@@ -27,8 +29,9 @@ class StopDeparturesCard extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final departures = shownDepartures(ref, this.departures, now);
     final stop = departures.stop;
     // The next departure first, whatever the line and destination (never in the order of their names)
     final rows = nextFirst(departures.lines.where((line) => line.departures.isNotEmpty));

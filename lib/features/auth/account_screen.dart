@@ -157,7 +157,8 @@ class _SignedInState extends ConsumerState<_SignedIn> {
         ),
         const SizedBox(height: 8),
         Text(
-          l10n.accountDataHint,
+          // What the server keeps, then what never leaves the device (audit R1)
+          '${l10n.accountDataHint} ${l10n.accountDeviceHint}',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
