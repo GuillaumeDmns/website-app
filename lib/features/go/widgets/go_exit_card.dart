@@ -46,6 +46,7 @@ class GoExitCard extends ConsumerWidget {
                 subtitle: stopName(tracker.steps[card.step - 1].section.to?.name ?? ''),
                 figure: done || minutes == null ? null : '$minutes',
                 unit: done || minutes == null ? null : context.l10n.minutesUnit,
+                figureLabel: context.l10n.goFigureExit,
                 live: live,
                 done: done,
               ),

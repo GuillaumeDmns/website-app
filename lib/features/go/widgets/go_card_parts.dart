@@ -58,6 +58,7 @@ class GoCardHeader extends StatelessWidget {
     this.subtitle,
     this.figure,
     this.unit,
+    this.figureLabel,
     this.note,
     this.live = false,
     this.done = false,
@@ -72,6 +73,7 @@ class GoCardHeader extends StatelessWidget {
         subtitle: glance.place?.isNotEmpty ?? false ? glance.place : glance.kicker,
         figure: glance.hero,
         unit: glance.heroUnit,
+        figureLabel: glance.heroLabel,
         live: live,
         tone: glance.tone,
       );
@@ -83,9 +85,13 @@ class GoCardHeader extends StatelessWidget {
   final InlineSpan? titleSpan;
   final String? subtitle;
 
-  /// `7` (min), `3` (arrêts)
+  /// `7` (min), `35` (m)
   final String? figure;
   final String? unit;
+
+  /// What the figure counts, small over it (G6: one meaning per figure, with its verb): `départ dans`, `arrivée dans`;
+  /// shown over a number only ("maintenant" says itself)
+  final String? figureLabel;
 
   /// Under the unit: the platform
   final String? note;
@@ -121,6 +127,7 @@ class GoCardHeader extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           );
     final unitStyle = theme.textTheme.labelMedium?.copyWith(color: soft);
+    final label = figure != null && RegExp(r'^[+\d.,]+$').hasMatch(figure!) ? figureLabel : null;
     // Large text (from ×1.3): the figure under the title, on its own line, rather than a column beside it that leaves
     // the title a word per line
     final stacked = figure != null && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
@@ -142,6 +149,7 @@ class GoCardHeader extends StatelessWidget {
                   spacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
+                    if (label case final label?) Text(label, style: unitStyle),
                     Text(figure!, style: figureStyle),
                     if (unit case final unit?) Text(unit, style: unitStyle),
                     if (note case final note?) Text(note, style: unitStyle),
@@ -162,6 +170,7 @@ class GoCardHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if (label case final label?) Text(label, style: unitStyle),
                 Text(figure!, style: figureStyle),
                 if (unit case final unit?) Text(unit, style: unitStyle),
                 if (note case final note?) Text(note, style: unitStyle),

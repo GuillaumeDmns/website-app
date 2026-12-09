@@ -29,6 +29,7 @@ class GoGlance {
     required this.tone,
     this.hero,
     this.heroUnit,
+    this.heroLabel,
     this.place,
     this.icon,
     this.line,
@@ -41,9 +42,13 @@ class GoGlance {
   final String action;
   final GoTone tone;
 
-  /// The figure that counts down: `120` m, `4` min, `3` arrêts
+  /// The figure that counts down: `120` m, `4` min; always a time before the action but for a distance (a turn, away
+  /// from the start), [heroLabel] saying which (G6)
   final String? hero;
   final String? heroUnit;
+
+  /// What the figure counts, over it: `départ dans`, `arrivée dans`, `dans` (a turn)
+  final String? heroLabel;
 
   /// Where, under the action: the street, the direction and where to board, the next stop
   final String? place;
@@ -101,6 +106,7 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
       action: glance.action,
       hero: glance.hero,
       heroUnit: glance.heroUnit,
+      heroLabel: glance.heroLabel,
       place: glance.place,
       icon: glance.icon,
       line: glance.line,
@@ -138,6 +144,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           // What GO does (Q5: never a question): the next one aimed at, its minutes, how much later the arrival is
           hero: figure,
           heroUnit: _unitOf(figure),
+          heroLabel: currentL10n.goFigureLeaves,
           place: [
             currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
             if (later > 0) currentL10n.goArrivalLater(later),
@@ -157,6 +164,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           action: currentL10n.goStillAt(stopName(section.from?.name ?? '')),
           hero: _departureFigure(departure, now, vehicle, line),
           heroUnit: _unitOf(_departureFigure(departure, now, vehicle, line)),
+          heroLabel: currentL10n.goFigureLeaves,
           place: same
               ? currentL10n.goNotLeftYet(line?.label ?? '', formatClock(vehicle.aimedTime ?? vehicle.time))
               : currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
@@ -176,6 +184,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           action: currentL10n.goGoToPlatform(platform),
           hero: minutes == 0 ? currentL10n.now : '$minutes',
           heroUnit: minutes == 0 ? null : currentL10n.minutesUnit,
+          heroLabel: currentL10n.goFigureLeaves,
           place: '${line?.label ?? ''} · $towards · ${currentL10n.goPlatformInsteadOf(platform, platformLabel(line, previous) ?? previous)}',
           tone: GoTone.warn,
         );
@@ -187,6 +196,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
         action: instruction.title,
         hero: _departureFigure(departure, now, state.currentVehicle, line),
         heroUnit: _unitOf(_departureFigure(departure, now, state.currentVehicle, line)),
+        heroLabel: currentL10n.goFigureLeaves,
         place: [
           towards,
           if (boarding.isNotEmpty && boarding.length < 3) currentL10n.goBoard(boardingPositionNames(boarding)),
@@ -222,10 +232,15 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
         icon: Icons.directions_transit,
         kicker: currentL10n.direction(section.headsign ?? ''),
         action: last ? currentL10n.goGetOffNext : currentL10n.goGetOffAtStop(stopName(section.to?.name ?? '')),
-        hero: last ? (approaching ? currentL10n.goApproaching : minutes == 0 ? currentL10n.now : '$minutes') : '$left',
-        heroUnit: last ? (approaching || minutes == 0 ? null : currentL10n.minutesUnit) : currentL10n.goStopsUnit(left),
+        // The time before getting off, as every figure of GO's is a time before the action (G6); the stops left under it
+        hero: approaching ? currentL10n.goApproaching : minutes == 0 ? currentL10n.now : '$minutes',
+        heroUnit: approaching || minutes == 0 ? null : currentL10n.minutesUnit,
+        heroLabel: currentL10n.goFigureArrives,
         place: [
-          if (last) stopName(section.to?.name ?? '') else if (nextStop != null) currentL10n.goNextStopShort(nextStop),
+          if (last) stopName(section.to?.name ?? '') else ...[
+            currentL10n.stopsCount(left),
+            if (nextStop != null) currentL10n.goNextStopShort(nextStop),
+          ],
           currentL10n.arrivalAt(formatClock(arrival)),
         ].where((part) => part.isNotEmpty).join(' · '),
         tone: last && arrival.difference(now) <= getOffSoon ? GoTone.urgent : (issue ? GoTone.warn : GoTone.ok),
@@ -266,19 +281,21 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
       final maneuver = turns ? nextManeuver(step, progress.along) : null;
       // Too slow for the ride: walking faster is what to do, a turn right there said under it
       if (late && nextLine != null) {
-        final (figure, unit) = _distance(meters);
         final vehicle = state.vehicleStep == progress.step + 1 ? state.vehicle : null;
+        // The figure is when the ride leaves (G6: a time before the action, not the meters to walk)
+        final leaves = minutesLeft(margin.departure.difference(now));
         return GoGlance(
           icon: Icons.directions_run,
           kicker: currentL10n.goKickerTowards(mode, towards),
           action: warning == GoWarning.hurry ? currentL10n.goMarginHurry : currentL10n.goMarginLate,
-          hero: figure,
-          heroUnit: unit,
+          hero: leaves == 0 ? currentL10n.now : '$leaves',
+          heroUnit: leaves == 0 ? null : currentL10n.minutesUnit,
+          heroLabel: currentL10n.goFigureLeaves,
           place: [
             if (maneuver != null && maneuver.meters <= _turnUnder)
               '${maneuver.label} ${currentL10n.goInDistance(formatDistance(maneuver.meters.round())).toLowerCase()}',
-            // The meters left are the figure beside it: not said twice
-            currentL10n.goHurryPlace(nextLine.label, math.max(0, margin.departure.difference(now).inMinutes)),
+            nextLine.label,
+            formatDistance(meters.round()),
             ?platformLabel(nextLine, vehicle?.platform),
           ].join(' · '),
           tone: GoTone.warn,
@@ -292,6 +309,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           action: maneuver.label,
           hero: figure,
           heroUnit: unit,
+          heroLabel: currentL10n.goFigureIn,
           place: maneuver.walk.name ?? instruction.towards,
           tone: tone,
         );
@@ -305,6 +323,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           action: currentL10n.goFollowLine(nextLine.label),
           hero: '$walkMinutes',
           heroUnit: currentL10n.minutesUnit,
+          heroLabel: currentL10n.goFigureArrives,
           place: [currentL10n.direction(nextStep!.section.headsign ?? ''), if (meters >= 1) formatDistance(meters.round())].join(' · '),
           tone: tone,
         );
@@ -315,6 +334,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
         action: instruction.title,
         hero: '$walkMinutes',
         heroUnit: currentL10n.minutesUnit,
+        heroLabel: currentL10n.goFigureArrives,
         place: [if (meters >= 1) formatDistance(meters.round()), ?instruction.detail].join(' · '),
         tone: tone,
       );
@@ -366,6 +386,7 @@ GoGlance _away(GoState state, DateTime now) {
     action: currentL10n.goNotAtStart,
     hero: figure,
     heroUnit: unit,
+    heroLabel: currentL10n.goFigureAway,
     place: [
       stopName(first),
       if (ride != null && departure != null) currentL10n.goLineAt(ride.section.line?.label ?? '', formatClock(departure)),
@@ -395,6 +416,7 @@ GoGlance? _switched(GoState state, DateTime now, int ride) {
     action: currentL10n.goTakeInstead(name),
     hero: _departureFigure(departure, now, vehicle, line),
     heroUnit: _unitOf(_departureFigure(departure, now, vehicle, line)),
+    heroLabel: currentL10n.goFigureLeaves,
     place: [
       // At the platform: the figure says it
       if (vehicle.atStop != true) ?platformLabel(line, vehicle.platform)?._capitalized,

@@ -68,6 +68,7 @@ class GoRideCard extends ConsumerWidget {
                 : context.l10n.goNextStop(nextStop),
             figure: approaching ? context.l10n.goApproaching : minutes <= 0 ? context.l10n.now : '$minutes',
             unit: approaching || minutes <= 0 ? null : context.l10n.minutesUnit,
+            figureLabel: context.l10n.goFigureArrives,
             live: live,
             done: done,
           );

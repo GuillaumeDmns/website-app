@@ -122,6 +122,7 @@ class GoDeparturesCard extends ConsumerWidget {
                 .join(' '),
             figure: done ? null : (minutes <= 0 ? context.l10n.now : '$minutes'),
             unit: done || minutes <= 0 ? null : context.l10n.minutesUnit,
+            figureLabel: context.l10n.goFigureLeaves,
             note: done ? null : platformLabel(line, vehicle?.platform),
             live: live,
             done: done,

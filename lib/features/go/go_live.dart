@@ -15,10 +15,14 @@ import 'go_tracker.dart';
 /// platform, the line of the ride as a badge, the progress along the steps and the arrival. Not for an arrived
 /// journey: the notification is gone then.
 LiveJourneyUpdate goLiveUpdate(GoState state, DateTime now) {
-  final glance = goGlance(state, now);
+  // The card's own title (G6: the same in the app and the notification): the walk's, its next turn said under it
+  final glance = goGlance(state, now, turns: false);
   final tracker = state.tracker;
   final progress = state.progress;
   final step = tracker.stepOf(progress);
+  final maneuver = glance.tone == GoTone.ok && progress.phase == GoPhase.moving && step != null && !step.isRide
+      ? nextManeuver(step, progress.along)
+      : null;
 
   final chip = glance.heroText ?? switch (progress.phase) {
     GoPhase.onBoard =>
@@ -26,12 +30,16 @@ LiveJourneyUpdate goLiveUpdate(GoState state, DateTime now) {
     GoPhase.waiting when step != null =>
       currentL10n.minutesShort(
           (tracker.expectedDeparture(step, progress, state.currentVehicle).difference(now).inSeconds / 60).ceil().clamp(0, 999)),
-    _ => currentL10n.minutesShort((tracker.metersLeft(progress) / defaultWalkSpeed / 60).ceil()),
+    // Arrived: no "0 min"
+    _ => '',
   };
   // The platform as soon as it is known: the subtitle while waiting, the next ride's otherwise
   final platform = goPlatformText(state);
   final status = [
-    chip,
+    // The figure with what it counts ("départ dans 4 min")
+    if (chip.isNotEmpty) [if (glance.hero != null) ?glance.heroLabel, chip].join(' '),
+    if (maneuver != null && maneuver.meters <= maneuverAhead)
+      '${maneuver.label} ${currentL10n.goInDistance(formatDistance(maneuver.meters.round())).toLowerCase()}',
     if (glance.place case final place? when place.isNotEmpty) place,
     if (platform != null && !(glance.place ?? '').toLowerCase().contains(platform.toLowerCase()) &&
         !glance.kicker.toLowerCase().contains(platform.toLowerCase()))

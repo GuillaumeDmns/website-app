@@ -118,13 +118,13 @@ void main() {
     expect(nextToneMemo(memo, null, step: 1, phase: GoPhase.waiting, now: t0), isNull);
   });
 
-  test('on board: the stops left, then get off at the next one in red', () {
+  test('on board: the minutes before getting off with their verb, the stops left under, then get off in red', () {
     final onBoard = tracker.jumpTo(tracker.initial(), 1).copyWith(phase: GoPhase.onBoard);
     final glance = goGlance(state(onBoard), at(7));
     expect(glance.action, currentL10n.goGetOffAtStop('Gare de Lyon'));
-    expect(glance.hero, '2');
-    expect(glance.heroUnit, currentL10n.goStopsUnit(2));
-    expect(glance.place, startsWith(currentL10n.goNextStopShort('Nation')));
+    // A time before the action, as every figure (G6): not a count of stops
+    expect((glance.hero, glance.heroUnit, glance.heroLabel), ('4', currentL10n.minutesUnit, currentL10n.goFigureArrives));
+    expect(glance.place, startsWith('${currentL10n.stopsCount(2)} · ${currentL10n.goNextStopShort('Nation')}'));
     expect(glance.tone, GoTone.ok);
 
     // The last stretch counts the minutes, red once the stop is close
@@ -149,8 +149,8 @@ void main() {
     final update = goLiveUpdate(state(waiting, platform: '2'), at(2));
     expect(update.title, glance.action);
     expect(update.chip, glance.heroText);
-    // The figure, then where (design 3A)
-    expect(update.status, '${glance.heroText} · ${glance.place}');
+    // The figure with what it counts, then where (design 3A, G6)
+    expect(update.status, '${currentL10n.goFigureLeaves} ${glance.heroText} · ${glance.place}');
     // Waiting for the RER: its badge
     expect(update.line?.name, 'A');
   });
@@ -169,15 +169,24 @@ void main() {
     }
   });
 
-  test('walking too slowly: hurry is the instruction, with how far and the train', () {
+  test('walking too slowly: hurry is the instruction, the figure when the train leaves, how far under it', () {
     final glance = goGlance(state(tracker.initial()), at(4));
     expect(glance.action, anyOf(currentL10n.goMarginHurry, currentL10n.goMarginLate));
     expect(glance.icon, Icons.directions_run);
-    expect(glance.heroUnit, anyOf('m', 'km'));
-    expect(glance.place, startsWith('RER A'));
-    // The meters are the figure, not repeated under the action
-    expect(glance.place, isNot(matches(RegExp(r'\d m\b'))));
+    // A time before the action (G6): the 8:06 in 2 min
+    expect((glance.hero, glance.heroUnit, glance.heroLabel), ('2', currentL10n.minutesUnit, currentL10n.goFigureLeaves));
+    expect(glance.place, startsWith('RER A · '));
+    expect(glance.place, matches(RegExp(r'\d m\b')));
     expect(glance.tone, GoTone.warn);
+  });
+
+  test('the notification titles a walk as its card does, the next turn under it; nothing "0 min" once arrived', () {
+    final walking = state(tracker.initial().copyWith(along: tracker.steps[0].line.length - 100));
+    final update = goLiveUpdate(walking, at(0));
+    expect(update.title, goGlance(walking, at(0), turns: false).action);
+    final arrived = state(tracker.initial().copyWith(phase: GoPhase.arrived, step: 3));
+    expect(goLiveUpdate(arrived, at(20)).chip, isEmpty);
+    expect(goLiveUpdate(arrived, at(20)).status, isNot(contains('0 min')));
   });
 
   test('a warning holds 20 s: no flicker back to the walk, the weightier one kept', () {

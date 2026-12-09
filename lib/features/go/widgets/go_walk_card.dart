@@ -71,6 +71,7 @@ class GoWalkCard extends ConsumerWidget {
             subtitle: [if (meters >= 1) formatDistance(meters.round()), ?town].join(' · '),
             figure: '$minutes',
             unit: context.l10n.minutesUnit,
+            figureLabel: context.l10n.goFigureArrives,
             live: live,
             done: done,
           );

@@ -357,9 +357,15 @@ class _RideRow extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 6),
                               child: Icon(Icons.arrow_forward, size: 14, color: muted),
                             ),
+                            // Estimated from the line's usual rides: in italics, as the app's other estimates (no "~")
                             Text(
-                              '${ride.arrivalSource == ArrivalSource.typical ? '~' : ''}${formatClock(arrival)}',
-                              style: TextStyle(color: muted, fontSize: 15, fontFeatures: figures),
+                              formatClock(arrival),
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 15,
+                                fontFeatures: figures,
+                                fontStyle: ride.arrivalSource == ArrivalSource.typical ? FontStyle.italic : null,
+                              ),
                             ),
                             if (minutes != null && minutes > 0 && !largeText && width >= _rideTimeWidth)
                               Padding(
