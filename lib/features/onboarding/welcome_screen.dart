@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../auth/auth_controller.dart';
 import '../favorites/favorite_widgets.dart';
 import '../favorites/favorites_controller.dart';
+import '../../core/widgets/ui.dart';
 import 'onboarding.dart';
 import '../../app/theme.dart';
 
@@ -94,12 +95,21 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       ),
                     ),
                   const Spacer(),
-                  FilledButton(
-                    // The theme makes filled buttons full width
-                    style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
-                    onPressed: _next,
-                    child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
-                  ),
+                  // On the account's page, going on without one: a secondary button, the page's own sign-in being the
+                  // filled one (audit OB1)
+                  if (_accountPage && _page == _pageCount - 1)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
+                      onPressed: _next,
+                      child: Text(context.l10n.continueAsGuest),
+                    )
+                  else
+                    FilledButton(
+                      // The theme makes filled buttons full width
+                      style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
+                      onPressed: _next,
+                      child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
+                    ),
                 ],
               ),
             ),
@@ -184,10 +194,11 @@ class _IntroPage extends StatelessWidget {
       title: l10n.welcomeTitle,
       text: l10n.welcomeText,
       children: [
+        // What sets the app apart first: GO and a vehicle followed live (audit OB1)
+        feature(Icons.navigation, l10n.welcomeGoTitle, l10n.welcomeGoText),
+        feature(Icons.train_outlined, l10n.welcomeLiveTitle, l10n.welcomeLiveText),
         feature(Icons.near_me_outlined, l10n.welcomeNearbyTitle, l10n.welcomeNearbyText),
-        feature(Icons.alt_route, l10n.welcomeJourneysTitle, l10n.welcomeJourneysText),
         feature(Icons.traffic_outlined, l10n.welcomeTrafficTitle, l10n.welcomeTrafficText),
-        feature(Icons.star_outline, l10n.welcomeFavoritesTitle, l10n.welcomeFavoritesText),
       ],
     );
   }
@@ -238,11 +249,14 @@ class _PlacesPage extends ConsumerWidget {
     final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
     Favorite? find(FavoriteKind kind) => favorites.where((favorite) => favorite.kind == kind).firstOrNull;
 
-    Widget place(FavoriteKind kind, IconData icon, String title) {
+    final scheme = Theme.of(context).colorScheme;
+
+    /// The home page's pills' icons and colors: green home, blue work
+    Widget place(FavoriteKind kind, IconData icon, Color color, String title) {
       final favorite = find(kind);
       return Card(
         child: ListTile(
-          leading: Icon(icon),
+          leading: IconBubble(icon, color: color, size: 36),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(favorite?.label ?? context.l10n.addAddress, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Icon(favorite == null ? Icons.add : Icons.edit_outlined),
@@ -256,8 +270,8 @@ class _PlacesPage extends ConsumerWidget {
       title: context.l10n.welcomePlacesTitle,
       text: context.l10n.welcomePlacesText,
       children: [
-        place(FavoriteKind.home, Icons.home_outlined, context.l10n.home),
-        place(FavoriteKind.work, Icons.work_outline, context.l10n.work),
+        place(FavoriteKind.home, Icons.home_rounded, scheme.primary, context.l10n.home),
+        place(FavoriteKind.work, Icons.work_rounded, scheme.secondary, context.l10n.work),
       ],
     );
   }
@@ -356,7 +370,8 @@ class _AccountPage extends StatelessWidget {
       title: l10n.welcomeAccountTitle,
       text: l10n.welcomeAccountText,
       children: [
-        FilledButton.tonalIcon(icon: const Icon(Icons.login), label: Text(l10n.signInAction), onPressed: onSignIn),
+        // The one filled button: going on without one is the secondary button below ("Continuer sans compte")
+        FilledButton.icon(icon: const Icon(Icons.login), label: Text(l10n.signInAction), onPressed: onSignIn),
       ],
     );
   }

@@ -206,6 +206,35 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('welcome pages: GO and a vehicle followed first, the home icons, going on without account secondary (audit OB1)',
+      (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend, onboardingDone: false);
+
+    // What sets the app apart, first
+    final titles = [currentL10n.welcomeGoTitle, currentL10n.welcomeLiveTitle, currentL10n.welcomeNearbyTitle, currentL10n.welcomeTrafficTitle];
+    expect([for (final title in titles) tester.getTopLeft(find.text(title)).dy], orderedEquals([...[for (final title in titles) tester.getTopLeft(find.text(title)).dy]]..sort()));
+
+    await tapOn(tester, find.text(currentL10n.next));
+    await tapOn(tester, find.text(currentL10n.next));
+    // Home and work as on the home page: their filled icons
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.work_rounded), findsOneWidget);
+
+    await tapOn(tester, find.text(currentL10n.next));
+    expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
+    // What syncs and what stays on the phone
+    expect(find.textContaining(currentL10n.welcomeAccountText), findsOneWidget);
+    // One filled button, signing in; going on without one is the outlined one
+    expect(find.widgetWithText(FilledButton, currentL10n.signInAction), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, currentL10n.continueAsGuest), findsOneWidget);
+    expect(find.text(currentL10n.letsGo), findsNothing);
+    await tapOn(tester, find.text(currentL10n.continueAsGuest));
+    expect(find.text(currentL10n.homeNearby), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('welcome pages: an address saved is said above the buttons, not over them', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend, onboardingDone: false);
