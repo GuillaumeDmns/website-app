@@ -615,12 +615,15 @@ class _Results extends StatelessWidget {
           ),
           // A walk alone is no daily trip: nothing to wait for
           if (onChoose case final choose? when planned.rides.isNotEmpty || planned.sections.any(isBikeShare))
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.tonalIcon(
-                icon: const Icon(Icons.star_border, size: 18),
-                label: Text(context.l10n.dailyTripChoose),
-                onPressed: () => choose(planned),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  icon: Icon(Icons.star_border, size: 18, color: context.colors.warning),
+                  label: Text(context.l10n.dailyTripChoose),
+                  onPressed: () => choose(planned),
+                ),
               ),
             ),
         ],
