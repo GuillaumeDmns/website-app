@@ -11,6 +11,23 @@ import 'package:website_app/core/map/maplibre_overlay.dart';
 void main() {
   const points = [LatLng(48.8584, 2.3470), LatLng(48.8611, 2.3372)];
 
+  test('a path whose lines move in the same look keeps its layers, its lines changed in place', () {
+    // GO on board: the ride faded up to the user, its color ahead, then the walk out
+    MapPath done(double along) => MapPath(points: [points.first, LatLng(48.8590, 2.3470 - along)], color: const Color(0x4DFFCD00), width: 6);
+    MapPath ahead(double along) => MapPath(points: [LatLng(48.8590, 2.3470 - along), points.last], color: const Color(0xFFFFCD00), width: 6);
+    const walk = MapPath(points: points, color: Color(0xFF3C4654), dotted: true);
+    String changes(List<MapPath> shown, List<MapPath> next) => pathChanges(shown, next).toString();
+
+    // The user moved on: both parts of the ride move in place, nothing drawn again, the walk untouched
+    expect(changes([done(0.001), ahead(0.001), walk], [done(0.002), ahead(0.002), walk]), (kept: 3, moved: [0, 1]).toString());
+    // Nothing moved
+    expect(changes([done(0.001), ahead(0.001), walk], [done(0.001), ahead(0.001), walk]), (kept: 3, moved: <int>[]).toString());
+    // Off the ride, the walk going on: from the first path in another look, drawn again in order
+    expect(changes([done(0.001), ahead(0.001), walk], [done(0.001), walk]), (kept: 1, moved: <int>[]).toString());
+    // One path more at the end: the others kept, it added
+    expect(changes([done(0.001)], [done(0.002), walk]), (kept: 1, moved: [0]).toString());
+  });
+
   test('a walk is round dots on the map itself, nothing under them', () {
     final layers = mapLibrePathLayers(const MapPath(points: points, color: Color(0xFF3C4654), dotted: true));
 

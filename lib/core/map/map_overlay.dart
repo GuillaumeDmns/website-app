@@ -140,11 +140,12 @@ class MapPath {
   /// Walking paths
   final bool dotted;
 
+  /// Drawn in the same look (color, width, dots), wherever its lines run: the map moves its lines in place
+  bool lookAlike(MapPath other) => color == other.color && width == other.width && dotted == other.dotted;
+
   /// Drawn the same: the map keeps its layer instead of sending it again
   bool sameAs(MapPath other) =>
-      color == other.color &&
-      width == other.width &&
-      dotted == other.dotted &&
+      lookAlike(other) &&
       listEquals(points, other.points) &&
       parts.length == other.parts.length &&
       [for (var i = 0; i < parts.length; i++) listEquals(parts[i], other.parts[i])].every((same) => same);
