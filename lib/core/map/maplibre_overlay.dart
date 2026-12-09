@@ -75,12 +75,15 @@ class MapLibreOverlay {
   final _paths = <({MapPath path, String id, int layers})>[];
   var _pathCount = 0;
 
-  /// Shows [paths], the first one at the bottom: those unchanged from the start stay, the others are drawn again in
-  /// order (a path's layers are sent again whole to the map engine)
+  /// Shows [paths], the first one at the bottom: those in the same look from the start keep their layers, their lines
+  /// moved in place when they changed (see [pathChanges]); the others are drawn again in order
   void showPaths(List<MapPath> paths) {
-    var kept = 0;
-    while (kept < paths.length && kept < _paths.length && _paths[kept].path.sameAs(paths[kept])) {
-      kept++;
+    final (:kept, :moved) = pathChanges([for (final shown in _paths) shown.path], paths);
+    for (final index in moved) {
+      final (path: _, :id, :layers) = _paths[index];
+      _paths[index] = (path: paths[index], id: id, layers: layers);
+      final data = pathGeoJson(paths[index]);
+      _run(() => _style.sources.updateGeoJsonData(id, GeoJsonData.text(data)));
     }
     if (kept == paths.length && kept == _paths.length) {
       return;
@@ -376,6 +379,18 @@ String accuracyGeoJson(LatLng? position, double? accuracy) => jsonEncode({
     });
 
 /// [path] as GeoJSON, a line each for its points and its parts
+/// How the map goes from the paths it shows to [next]: the first [kept] ones keep their layers, being in the same look
+/// at the same place in the order, and those of them whose lines changed, [moved], get their new lines in place. A
+/// path's layers removed then added again left the map without it for a frame or more: on a phone, the line ahead of a
+/// vehicle followed or of the user in GO, cut again at each move, blinked.
+({int kept, List<int> moved}) pathChanges(List<MapPath> shown, List<MapPath> next) {
+  var kept = 0;
+  while (kept < next.length && kept < shown.length && shown[kept].lookAlike(next[kept])) {
+    kept++;
+  }
+  return (kept: kept, moved: [for (var index = 0; index < kept; index++) if (!shown[index].sameAs(next[index])) index]);
+}
+
 String pathGeoJson(MapPath path) => jsonEncode({
       'type': 'FeatureCollection',
       'features': [
