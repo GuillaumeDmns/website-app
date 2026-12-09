@@ -263,7 +263,8 @@ class GoController extends Notifier<GoState?> {
 
   /// Starts following [journey]; [request] gives the destination and options to recalculate
   void start(JourneyOption journey, JourneyRequest? request) {
-    ref.read(liveJourneyProvider).prepare();
+    // The notifications are never asked here, over GO's first card (audit N1): at the end of the welcome pages, or by
+    // GO's notice when they are off ("Les activer", `GoSystemChecks.fix`)
     ref.read(goEndedProvider.notifier).set(null);
     _begin(journey, _requestFor(journey, request), muted: state?.muted ?? false, keepAwake: state?.keepAwake ?? false);
     _checkStart = true;

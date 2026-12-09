@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/platform/notification_access.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/api_exception.dart';
@@ -229,6 +230,50 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('welcome pages: the notifications asked with what they are for, before the account (audit N1)', (tester) async {
+    final access = _FakeNotifications(enabled: false);
+    await pumpApp(tester, standardBackend(), onboardingDone: false, overrides: [notificationAccessProvider.overrideWithValue(access)]);
+
+    for (var page = 0; page < 3; page++) {
+      await tapOn(tester, find.text(currentL10n.next));
+    }
+    expect(find.text(currentL10n.welcomeNotificationsTitle), findsOneWidget);
+    expect(find.text(currentL10n.welcomeNotificationsText), findsOneWidget);
+    expect(access.asked, 0);
+    await tapOn(tester, find.text(currentL10n.welcomeNotificationsAllow));
+    expect(access.asked, 1);
+    expect(find.text(currentL10n.welcomeNotificationsOn), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.next));
+    expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('welcome pages: refused twice before, the system no longer asks: its settings open', (tester) async {
+    final access = _FakeNotifications(enabled: false, answer: NotificationAnswer.blocked);
+    await pumpApp(tester, standardBackend(), onboardingDone: false, overrides: [notificationAccessProvider.overrideWithValue(access)]);
+    for (var page = 0; page < 3; page++) {
+      await tapOn(tester, find.text(currentL10n.next));
+    }
+    await tapOn(tester, find.text(currentL10n.welcomeNotificationsAllow));
+    expect(access.settingsOpened, 1);
+    expect(find.text(currentL10n.welcomeNotificationsLater), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('welcome pages: notifications already allowed, no page for them', (tester) async {
+    await pumpApp(tester, standardBackend(),
+        onboardingDone: false, overrides: [notificationAccessProvider.overrideWithValue(_FakeNotifications(enabled: true))]);
+    for (var page = 0; page < 3; page++) {
+      await tapOn(tester, find.text(currentL10n.next));
+    }
+    expect(find.text(currentL10n.welcomeNotificationsTitle), findsNothing);
+    expect(find.text(currentL10n.welcomeAccountTitle), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the legal notice is one tap away from About and from the sign-in page', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);
@@ -307,4 +352,28 @@ class _TestBrowserSignIn implements BrowserSignIn {
       waiting.complete(null);
     }
   }
+}
+
+class _FakeNotifications extends NotificationAccess {
+  _FakeNotifications({required bool enabled, this.answer = NotificationAnswer.granted}) : _on = enabled;
+
+  bool _on;
+  final NotificationAnswer answer;
+  int asked = 0;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool?> enabled() async => _on;
+
+  @override
+  Future<NotificationAnswer> ask() async {
+    asked++;
+    if (answer == NotificationAnswer.granted) {
+      _on = true;
+    }
+    return answer;
+  }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
 }

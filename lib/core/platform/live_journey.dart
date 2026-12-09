@@ -114,7 +114,7 @@ class LiveDeparture {
 /// background mode. macOS: a quiet notification replaced in place. Web: screen kept on with the Wake Lock API. Nothing
 /// elsewhere, where GO works while the app is open. No notification per alert: the app shows them.
 abstract class LiveJourney {
-  /// Asks what is needed before starting (notification permission)
+  /// Asks what is needed before following a departure (notification permission); GO never asks as it starts (audit N1)
   Future<void> prepare();
 
   Future<void> update(LiveJourneyUpdate update);

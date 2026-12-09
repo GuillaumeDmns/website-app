@@ -54,6 +54,8 @@ void main() {
     expect(live.updates.last.title, glance.action);
     // The walk in dark grey, the metro in its line's color
     expect(live.updates.last.segments.map((segment) => segment.color), [walkSegmentColor, '#${metro1.color}']);
+    // The notifications' permission is never asked as GO starts, over its first card (audit N1)
+    expect(live.prepared, 0);
     container.read(goControllerProvider.notifier).stop();
   });
 
@@ -104,8 +106,10 @@ class _LiveJourney implements LiveJourney {
 
   void tapStop() => _stop?.call();
 
+  int prepared = 0;
+
   @override
-  Future<void> prepare() async {}
+  Future<void> prepare() async => prepared++;
 
   final updates = <LiveJourneyUpdate>[];
 
