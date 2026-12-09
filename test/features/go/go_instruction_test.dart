@@ -58,13 +58,13 @@ void main() {
     final walking = tracker.initial();
 
     test('the map follows the walk in progress, the way ahead up', () {
-      final position = walkLine.pointAt(20);
-      final follow = goFollow(state(walking).copyWith(position: position), 0);
+      final position = walkLine.pointAt(40);
+      final follow = goFollow(state(walking.copyWith(joined: true, along: 40)).copyWith(position: position), 0);
       expect(follow, isNotNull);
       expect(follow!.position, position);
       // Along the path towards Châtelet
-      final ahead = walkLine.pointAt(50);
-      expect(follow.bearing, closeTo(tracker.steps[0].headingFrom(position, 20), 0.01));
+      final ahead = walkLine.pointAt(70);
+      expect(follow.bearing, closeTo(tracker.steps[0].headingFrom(position, 40), 0.01));
       expect(follow.bearing, closeTo(bearingBetween(position, ahead), 1));
     });
 
@@ -93,14 +93,17 @@ void main() {
     });
 
     test('in first person on foot and by bike, tilted to see ahead; overhead in a vehicle', () {
-      final position = walkLine.pointAt(20);
-      final onFoot = goFollow(state(walking).copyWith(position: position), 0)!;
+      // Its first meters from above, its way seen at once (G7)
+      expect(goFollow(state(walking).copyWith(position: walkLine.pointAt(5)), 0)!.pitch, 0);
+      final position = walkLine.pointAt(40);
+      final strolling = walking.copyWith(joined: true, along: 40);
+      final onFoot = goFollow(state(strolling).copyWith(position: position), 0)!;
       expect((onFoot.pitch, onFoot.compass, onFoot.overhead, onFoot.zoom), (MapFollow.firstPersonPitch, true, false, 18));
       // The user followed: the map puts the camera on GO's smoothed position, where the dot is
       expect(onFoot.user, isTrue);
 
       // Faster than a walk: a vehicle, followed from overhead, north up
-      final riding = goFollow(state(walking).copyWith(position: position, inVehicle: true), 0)!;
+      final riding = goFollow(state(strolling).copyWith(position: position, inVehicle: true), 0)!;
       expect((riding.pitch, riding.bearing, riding.compass, riding.overhead, riding.user), (0, 0, false, true, true));
       expect(riding.zoom, lessThan(onFoot.zoom));
 
@@ -109,10 +112,10 @@ void main() {
       GoState on(GoTracker moves) => GoState(
             tracker: moves,
             request: const JourneyRequest(),
-            progress: moves.initial(),
+            progress: moves.initial().copyWith(joined: true, along: 40),
             startedAt: at(0),
             plannedArrival: at(10),
-            position: moves.steps.first.line.pointAt(20),
+            position: moves.steps.first.line.pointAt(40),
           );
       expect(goFollow(on(moveBy(SectionKind.car)), 0)!.overhead, isTrue);
       expect(goFollow(on(moveBy(SectionKind.bike)), 0)!.pitch, MapFollow.firstPersonPitch);

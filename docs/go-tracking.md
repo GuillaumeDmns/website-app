@@ -109,6 +109,9 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
   board, a new journey to the destination. Not before the path was joined while
   within 400 m of where it starts (out of a train, the platform is hundreds of meters from where the walk is drawn from).
   Back within 80 m clears it.
+- **Out of a ride**, the path not joined yet (`goInStation`: on the platform, in the station's corridors, its rough
+  positions jumping): the meters left are along the path only, no straight line from a position 300 m off; no turn is
+  said yet (the way out is the exit card's), and the walk card counts from the way out (G7).
 - **Done**: within 40 m of the path's end (or of the step's end point). The journey's **last** move ends only right by
   the destination (`_atDestination`): a fix ≤ 25 m accurate within 25 m of it or of the walk's end; or within 60 m once
   the arrival time is 2 min past (big places, indoors).

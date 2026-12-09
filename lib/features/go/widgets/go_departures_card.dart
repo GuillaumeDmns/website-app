@@ -29,6 +29,7 @@ import '../go_state.dart';
 import '../go_tracker.dart';
 import '../go_vehicle_match.dart' show sameDeparture;
 import 'go_card_parts.dart';
+import 'go_walk_card.dart' show goWalkTurns;
 
 /// A ride's departures, like Citymapper's card before boarding: the departure followed in the header (its time and
 /// punctuality, mission and destination, the minutes left and the platform), the transfer walked to it, the line's
@@ -161,6 +162,12 @@ class GoDeparturesCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (index, part) in head.indexed) ...[if (index > 0) const SizedBox(height: 12), part],
+              // Walking the transfer: its instructions, as the walk card lists them (G7)
+              if (walkingTransfer && live)
+                for (final turn in goWalkTurns(context, state, transfer, moving: true, pace: movePace(state, transfer))) ...[
+                  const SizedBox(height: 12),
+                  turn,
+                ],
               if (!done) ...[
                 const SizedBox(height: 12),
                 _Departures(

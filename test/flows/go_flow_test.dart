@@ -19,6 +19,7 @@ import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/go/widgets/go_departures_card.dart';
 import 'package:website_app/features/go/widgets/go_exit_card.dart';
 import 'package:website_app/features/go/widgets/go_ride_card.dart';
+import 'package:website_app/features/go/widgets/go_walk_card.dart';
 import 'package:website_app/features/go/widgets/go_top_bar.dart';
 import 'package:website_app/features/journey/widgets/ride_departures.dart';
 import 'package:website_app/features/journey/journey_request.dart';
@@ -563,11 +564,18 @@ void main() {
     final pins = container.read(mapOverlaysProvider)[Routes.go]!.pins.map((pin) => pin.label);
     expect(pins, containsAll([currentL10n.goExitNamed('2', 'av. du Trône'), currentL10n.goExitNamed('6', 'av. du Bel Air')]));
 
-    // Then the walk, as long as its path (Navitia's length sometimes leaves out the way through the station)
+    // Then the walk, counted from the way out (G7): its path from there, not from the train (nor Navitia's length,
+    // which sometimes leaves out the way through the station)
     await swipe(tester);
     final walk = tracker.steps[2];
-    expect(walk.line.length, greaterThan(walk.section.length!));
-    expect(find.text(formatDistance(walk.line.length.round())), findsOneWidget);
+    final shown = tester
+        .widgetList<Text>(find.descendant(of: find.byType(GoWalkCard), matching: find.byType(Text)))
+        .map((text) => RegExp(r'^(\d+) m').firstMatch(text.data ?? '')?.group(1))
+        .nonNulls
+        .map(int.parse)
+        .first;
+    expect(shown, lessThan(walk.line.length.round()));
+    expect(shown, greaterThan(0));
 
     await closeApp(tester);
   });

@@ -20,7 +20,8 @@ LiveJourneyUpdate goLiveUpdate(GoState state, DateTime now) {
   final tracker = state.tracker;
   final progress = state.progress;
   final step = tracker.stepOf(progress);
-  final maneuver = glance.tone == GoTone.ok && progress.phase == GoPhase.moving && step != null && !step.isRide
+  final maneuver = glance.tone == GoTone.ok && progress.phase == GoPhase.moving && step != null && !step.isRide &&
+          !goInStation(state)
       ? nextManeuver(step, progress.along)
       : null;
 

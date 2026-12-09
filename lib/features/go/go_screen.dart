@@ -302,8 +302,15 @@ class _GoScreenState extends ConsumerState<GoScreen> {
     }
     if (isLive && progress.phase == GoPhase.moving) {
       final turn = _turnPin(state);
-      return MapOverlay(pins: [...overlay.pins, ?turn], paths: overlay.paths, fit: overlay.fit).withFollow(goFollow(state, progress.step,
-          startAlong: startsWithExit(tracker, progress.step) ? stations.exits[progress.step]?.along ?? leaveStationMeters : 0));
+      final follow = goFollow(state, progress.step,
+          startAlong: startsWithExit(tracker, progress.step) ? stations.exits[progress.step]?.along ?? leaveStationMeters : 0);
+      // A transfer walked in the next ride's departures card, not followed yet (still in the station): the user and the
+      // way to the next platform, not that ride's line (G7)
+      final walking = step;
+      final fit = follow == null && walking != null && walking.section.kind == SectionKind.transfer && walking.start != null
+          ? [?state.position, walking.start!, ?walking.end]
+          : overlay.fit;
+      return MapOverlay(pins: [...overlay.pins, ?turn], paths: overlay.paths, fit: fit).withFollow(follow);
     }
     // Another ride's departures: its stop, close up
     final start = shownStep?.start;

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/utils/geo.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_guidance.dart';
@@ -194,6 +195,28 @@ void main() {
     test('only while walking to a ride', () {
       expect(walkMargin(state(const GoProgress(step: 1, phase: GoPhase.waiting)), at(0)), isNull);
       expect(walkMargin(state(const GoProgress(step: 2, phase: GoPhase.moving)), at(15)), isNull);
+    });
+  });
+
+  group('out of a ride (G7)', () {
+    // Off the metro at Nation, the walk to Cours de Vincennes not joined yet: on the platform, rough positions jumping
+    final off = state(const GoProgress(step: 2, phase: GoPhase.moving), position: const LatLng(48.8600, 2.4100));
+    final walkAfter = tracker.steps[2];
+
+    test('still in the station: the meters along the walk only, not the straight way from a position jumping about', () {
+      expect(goInStation(off), isTrue);
+      expect(metersToGo(off), closeTo(walkAfter.line.length, 0.5));
+      // Joined: the straight way counts again when longer
+      final joined = state(const GoProgress(step: 2, phase: GoPhase.moving, joined: true), position: const LatLng(48.8600, 2.4100));
+      expect(goInStation(joined), isFalse);
+      expect(metersToGo(joined), greaterThan(walkAfter.line.length));
+    });
+
+    test('the first walk seen from above until its first meters are walked; first person after', () {
+      final atDoor = state(tracker.initial(), position: walkStep.line.pointAt(0));
+      expect(goFollow(atDoor, 0)?.pitch, 0);
+      final walking = state(tracker.initial().copyWith(joined: true, along: 80), position: walkStep.line.pointAt(80));
+      expect(goFollow(walking, 0)?.pitch, MapFollow.firstPersonPitch);
     });
   });
 

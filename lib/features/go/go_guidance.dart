@@ -238,12 +238,26 @@ double movePace(GoState state, GoStep step) => step.section.kind == SectionKind.
     ? (state.walkSpeed ?? 4.2).clamp(2.5, 8.0)
     : (state.walkSpeed ?? defaultWalkSpeed).clamp(0.8, 2.0);
 
-/// Meters left on the move in progress: along the path, at least the straight distance to its end (away from it)
+/// Meters left on the move in progress: along the path, at least the straight distance to its end (away from it); out
+/// of a ride, before the path is joined (still in the station, its rough positions jumping), along the path only: no
+/// "684 m" then "1,1 km" 22 s later (G7)
 double metersToGo(GoState state) {
   final step = state.tracker.stepOf(state.progress);
   final end = step?.end;
   final position = state.position;
-  return math.max(state.tracker.metersLeft(state.progress), end == null || position == null ? 0.0 : metersBetween(position, end));
+  final left = state.tracker.metersLeft(state.progress);
+  if (goInStation(state)) {
+    return left;
+  }
+  return math.max(left, end == null || position == null ? 0.0 : metersBetween(position, end));
+}
+
+/// Off a ride, the move after it not joined yet: still in the station (on the platform, its corridors); its turns are
+/// not what to do yet (the way out is)
+bool goInStation(GoState state) {
+  final progress = state.progress;
+  return progress.phase == GoPhase.moving && !progress.joined && progress.step > 0 && progress.step < state.tracker.steps.length &&
+      state.tracker.steps[progress.step - 1].isRide;
 }
 
 /// When the user arrives, as GO's header and notification say it: on the last moves (no ride left to take) at their
@@ -327,6 +341,11 @@ MapFollow? goFollow(GoState state, int shownStep, {double startAlong = 0}) {
   if (afterRide && (!progress.joined || progress.along < startAlong)) {
     return null;
   }
+  // The walk's first meters, the user not on its path yet (at their door): from above, its way seen at once (tilted,
+  // the buildings around hid it, G7)
+  if (!afterRide && (!progress.joined || progress.along < _overheadFirst)) {
+    return MapFollow.overhead(position, user: true);
+  }
   // First person on foot and by bike, tilted to see the way ahead; overhead in a car, or in whatever goes faster than
   // the move (followed close up, a vehicle is a blur)
   final firstPerson = !state.inVehicle &&
@@ -345,6 +364,9 @@ MapFollow? goFollow(GoState state, int shownStep, {double startAlong = 0}) {
     user: true,
   );
 }
+
+/// A walk's first meters are seen from above (see [goFollow])
+const _overheadFirst = 30.0;
 
 /// Whether a move is ridden in a vehicle the journey doesn't know of: faster than on foot (4.5 m/s) or by bike (9 m/s)
 /// two fixes in a row; back on foot after fifteen slower than 60 % of that (a red light doesn't make a car a walk)

@@ -52,6 +52,11 @@ class GoExitCard extends ConsumerWidget {
               ),
               if (!live && !done) ...[const SizedBox(height: 12), GoHereButton(card: card)],
               if (exit != null && !done) ...[const SizedBox(height: 12), GoStationAccess(entrance: exit.entrance, exit: true)],
+              // The way out not known: always a direction, from how the walk starts (G7)
+              if (exit == null && !done && step.section.steps.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                GoContextLine(icon: Icons.explore_outlined, text: step.section.steps.first.instruction),
+              ],
             ],
           ),
         ),

@@ -56,8 +56,14 @@ class GoWalkCard extends ConsumerWidget {
     final section = step.section;
     final moving = progress.phase == GoPhase.moving && progress.step == card.step;
     final pace = movePace(state, step);
-    // Navitia's length sometimes leaves out the way through a station that its path draws: the longer of the two
-    final meters = moving ? metersToGo(state) : math.max((section.length ?? 0).toDouble(), step.line.length);
+    // Navitia's length sometimes leaves out the way through a station that its path draws: the longer of the two. Out of
+    // a station ([outAlong]), counted from its way out, the exit card's (G7)
+    final fromExit = outAlong > 0 && (!moving || progress.along < outAlong);
+    final meters = fromExit
+        ? math.max(0.0, step.line.length - outAlong)
+        : moving
+            ? metersToGo(state)
+            : math.max((section.length ?? 0).toDouble(), step.line.length);
     final minutes = moving ? math.max(1, (meters / pace / 60).ceil()) : math.max(1, (section.duration / 60).round());
     // Where to, without its town: the title stays a line or two at a glance, the town goes under it
     final (name: to, :town) = placeParts(section.to?.name ?? '');
@@ -76,7 +82,7 @@ class GoWalkCard extends ConsumerWidget {
             done: done,
           );
 
-    final turns = _turns(context, step, moving, pace);
+    final turns = goWalkTurns(context, state, step, moving: moving, pace: pace, from: outAlong);
     final head = [
       header,
       if (!live && !done) GoHereButton(card: card, along: outAlong),
@@ -101,31 +107,6 @@ class GoWalkCard extends ConsumerWidget {
         if (entrance case final entrance?) GoStationAccess(entrance: entrance, exit: false),
       ],
     );
-  }
-
-  /// Navitia's instructions as Citymapper lists them: how far after the one before, what to do, how long. On the move in
-  /// progress, from the next turn (the ones gone by are left out), its distance from the user.
-  List<Widget> _turns(BuildContext context, GoStep step, bool moving, double pace) {
-    final walks = step.section.steps;
-    if (walks.isEmpty) {
-      return const [];
-    }
-    // The places of the map's callout
-    final alongs = walkStepAlongs(step);
-    final along = moving ? state.progress.along : 0.0;
-    final next = moving ? nextManeuver(step, along) : null;
-    final rows = <Widget>[];
-    var first = true;
-    for (final (index, walk) in walks.indexed) {
-      final at = alongs[index];
-      if (moving && at < along - 3 && walk != next?.walk) {
-        continue;
-      }
-      final from = first && moving ? along : (index == 0 ? 0.0 : alongs[index - 1]);
-      first = false;
-      rows.add(_TurnRow(walk: walk, meters: walk.offset == 0 ? null : math.max(0.0, at - from), pace: pace, next: walk == next?.walk));
-    }
-    return rows;
   }
 
   /// The time to spare on the ride after the move, green; walking too slowly, the departure after it
@@ -153,6 +134,36 @@ class GoWalkCard extends ConsumerWidget {
         },
     };
   }
+}
+
+/// Navitia's instructions of the move [step] as Citymapper lists them: how far after the one before, what to do, how
+/// long. On the move in progress ([moving]), from the next turn (the ones gone by are left out), its distance from the
+/// user; out of a station, from its way out [from] meters along (the exit card says how to get out: not twice, G7).
+List<Widget> goWalkTurns(BuildContext context, GoState state, GoStep step, {required bool moving, required double pace, double from = 0}) {
+  final walks = step.section.steps;
+  if (walks.isEmpty) {
+    return const [];
+  }
+  // The places of the map's callout
+  final alongs = walkStepAlongs(step);
+  final along = moving ? state.progress.along : 0.0;
+  final next = moving ? nextManeuver(step, along) : null;
+  final rows = <Widget>[];
+  var first = true;
+  for (final (index, walk) in walks.indexed) {
+    final at = alongs[index];
+    if (moving && at < along - 3 && walk != next?.walk) {
+      continue;
+    }
+    // Inside the station, before its way out ("Sortez de Auber via r. Auber": the exit card says it)
+    if (from > 0 && at < from - 3) {
+      continue;
+    }
+    final start = first && moving ? math.max(along, from) : (index == 0 ? 0.0 : alongs[index - 1]);
+    first = false;
+    rows.add(_TurnRow(walk: walk, meters: walk.offset == 0 ? null : math.max(0.0, at - start), pace: pace, next: walk == next?.walk));
+  }
+  return rows;
 }
 
 /// One instruction of a move, like Citymapper's: its arrow in a square, `Dans 35 m` over what to do, the time it takes

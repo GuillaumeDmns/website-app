@@ -278,7 +278,8 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
       if (_switched(state, now, progress.step + 1) case final switched?) {
         return switched;
       }
-      final maneuver = turns ? nextManeuver(step, progress.along) : null;
+      // Still in the station out of a ride: its way out first, no turn of the walk yet
+      final maneuver = turns && !goInStation(state) ? nextManeuver(step, progress.along) : null;
       // Too slow for the ride: walking faster is what to do, a turn right there said under it
       if (late && nextLine != null) {
         final vehicle = state.vehicleStep == progress.step + 1 ? state.vehicle : null;
@@ -331,11 +332,13 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
       return GoGlance(
         icon: moveIcon(section.kind),
         kicker: mode,
-        action: instruction.title,
+        // The walk card's own title without the turns (the notification, G6); the next turn as the instruction else
+        action: turns && !goInStation(state) ? instruction.title : currentL10n.goVerbTo(moveVerb(section.kind), towards),
         hero: '$walkMinutes',
         heroUnit: currentL10n.minutesUnit,
         heroLabel: currentL10n.goFigureArrives,
-        place: [if (meters >= 1) formatDistance(meters.round()), ?instruction.detail].join(' · '),
+        // The next ride's departure; not the walk said again (the instruction's detail when a turn is its title)
+        place: [if (meters >= 1) formatDistance(meters.round()), if (instruction.towards == null) ?instruction.detail].join(' · '),
         tone: tone,
       );
 
