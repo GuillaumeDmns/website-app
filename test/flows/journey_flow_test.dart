@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
@@ -730,12 +731,14 @@ void main() {
     await tapOn(tester, find.text(currentL10n.nowShort));
     await tapOn(tester, find.text(currentL10n.timeArriveBy));
     final proposed = DateTime.now().add(const Duration(minutes: 30));
-    // To the minute it was opened at (a minute may turn meanwhile)
+    // To the minute it was opened at (a minute may turn meanwhile); tomorrow from 23:30
     expect(
       find.byWidgetPredicate((widget) =>
           widget is Text &&
-          [proposed, proposed.subtract(const Duration(minutes: 1))]
-              .any((time) => widget.data == currentL10n.timeSummaryArrive(formatClock(time.toUtc()), currentL10n.today))),
+          [proposed, proposed.subtract(const Duration(minutes: 1))].any((time) =>
+              widget.data ==
+              currentL10n.timeSummaryArrive(
+                  formatClock(time.toUtc()), time.day == DateTime.now().day ? currentL10n.today : currentL10n.tomorrow))),
       findsOneWidget,
     );
     await tapOn(tester, find.text(currentL10n.apply));
@@ -767,13 +770,22 @@ void main() {
     expect(request['arriveBy'], isNot(isTrue));
     expect(find.text(currentL10n.nowShort), findsOneWidget);
 
-    // Chosen in the sheet: the same
+    // Chosen in the sheet: the same. Yesterday at this time, passed at any hour: just after midnight no earlier time
+    // is left today (the hour wheel loops, 00 back to 23 is late tonight)
     await tapOn(tester, find.text(currentL10n.nowShort));
     await tapOn(tester, find.text(currentL10n.timeLeaveAt));
-    await tapOn(tester, find.text(currentL10n.timeTodayCapital));
-    final hours = find.bySemanticsLabel(currentL10n.timeHours);
-    await tester.drag(hours, const Offset(0, 120));
-    await settle(tester);
+    await tapOn(tester, find.text(currentL10n.otherDate));
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final calendar = find.byType(CalendarDatePicker);
+    final localizations = MaterialLocalizations.of(tester.element(calendar));
+    if (yesterday.month != now.month) {
+      await tapOn(tester, find.byTooltip(localizations.previousMonthTooltip));
+    }
+    await tapOn(tester, find.descendant(of: calendar, matching: find.text(localizations.formatDecimal(yesterday.day))));
+    await tapOn(tester, find.text(localizations.okButtonLabel));
+    // On the day chip and in the summary
+    expect(find.textContaining(DateFormat.MMMEd(currentL10n.localeName).format(yesterday)), findsNWidgets(2));
     await tapOn(tester, find.text(currentL10n.apply));
     expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'], isNull);
 
