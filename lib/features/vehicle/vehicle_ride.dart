@@ -445,7 +445,8 @@ class _StopRow extends StatelessWidget {
         : seconds <= 30
             ? atStopLabel(mode)
             : seconds < 3600
-                ? context.l10n.minutesShort((seconds / 60).ceil())
+                // Rounded down, as the departure lists and GO's figures count them (F1)
+                ? context.l10n.minutesShort(minutesLeft(Duration(seconds: seconds)))
                 : null;
     final timeStyle = stop.served
         ? TextStyle(color: muted, fontStyle: stop.measured ? null : FontStyle.italic)
