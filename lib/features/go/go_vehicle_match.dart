@@ -68,6 +68,9 @@ class VehicleMatch {
   /// The user seen leaving: a departure this far off that time is another one
   static const _measuredOff = Duration(seconds: 90);
 
+  /// A departure not measured leaving though another one was, this long after its own time, had not left
+  static const _unmeasuredAfter = Duration(seconds: 30);
+
   /// The real time still says a vehicle is at the stop this long after it left (`VehicleAtStop`, then the backend's
   /// cache): said so within it, the vehicle the user is on may be the one…
   static const _atStopLag = Duration(minutes: 2);
@@ -304,10 +307,13 @@ class VehicleMatch {
     return away != null && away.isAfter(at) ? away : at;
   }
 
-  /// [candidate] may be the one: its stops known, not cancelled, leaving within [window] of when the user did
+  /// [candidate] may be the one: its stops known, else where it arrives (a metro's real time gives no stops: 6
+  /// December, the metro 1 taken at Les Sablons at 19:20 was never followed, the journey kept on the 19:23 aimed at),
+  /// not cancelled, leaving within [window] of when the user did
   bool _leftWithUser(_Candidate candidate) {
     final time = candidate.leftAround;
-    return candidate.ride.stops.length >= 2 && !candidate.ride.departure.cancelled &&
+    final ride = candidate.ride;
+    return (ride.stops.length >= 2 || ride.arrivalAt != null) && !ride.departure.cancelled &&
         !time.isBefore(_departedAt!.subtract(window)) && !time.isAfter(_leftUntil.add(window));
   }
 
@@ -334,8 +340,11 @@ class VehicleMatch {
 
   /// When each departure was measured leaving the stop ([DepartedRide], IDFM's new real time, a minute or two after
   /// it did), found by its train number, else its scheduled time: once the user left, the departures are weighed again
-  /// by these times, and one now known to have left with the user becomes a candidate. Nothing changes once one is
-  /// surely taken.
+  /// by these times, and one now known to have left with the user becomes a candidate. One not measured though
+  /// another one was, leaving [_unmeasuredAfter] after its own time, had not left by then ([_Candidate.unmeasured]):
+  /// the measures come from one snapshot of the network, it would be in it (7 December, the NOPE of 18:09 "delayed"
+  /// to the coming minute until 18:22 and never gone, while the NOPE of 18:22 was measured leaving at 18:22:46 with
+  /// the user). Nothing changes once one is surely taken.
   void measured(List<DepartedRide> departed) {
     var changed = false;
     for (final candidate in _all) {
@@ -345,6 +354,23 @@ class VehicleMatch {
           : measured.aimedTime != null && measured.aimedTime == departure.aimedTime).firstOrNull;
       if (found != null && candidate.measuredAt != found.leftAt) {
         candidate.measuredAt = found.leftAt;
+        changed = true;
+        // Measured after all: it left (a late train's time not updated), whatever its absence said before
+        if (candidate.unmeasured) {
+          candidate.unmeasured = false;
+          candidate.forget(_ruledOut, strong: true);
+        }
+      }
+    }
+    final lastMeasured = _all.map((candidate) => candidate.measuredAt).nonNulls.fold<DateTime?>(
+        null, (last, at) => last == null || at.isAfter(last) ? at : last);
+    for (final candidate in _all) {
+      final departure = candidate.ride.departure;
+      final known = departure.trainNumber != null || departure.aimedTime != null;
+      if (lastMeasured != null && known && candidate.measuredAt == null && !candidate.unmeasured &&
+          !candidate.leftAround.add(_unmeasuredAfter).isAfter(lastMeasured)) {
+        candidate.unmeasured = true;
+        candidate.against(_ruledOut, strong: true);
         changed = true;
       }
     }
@@ -499,7 +525,7 @@ class VehicleMatch {
   static double? _expectedAlong(_Candidate candidate, DateTime at) {
     final stops = candidate.ride.stops;
     final alongs = candidate.alongs;
-    final first = stops.first.time;
+    final first = stops.length < 2 ? null : stops.first.time;
     if (alongs == null || first == null || stops.any((stop) => stop.time == null)) {
       return null;
     }
@@ -525,6 +551,9 @@ class VehicleMatch {
   void _decide(_Station station, {required bool stopped}) {
     station.decided = true;
     for (var i = 0; i < _candidates.length; i++) {
+      if (_candidates[i].ride.stops.length < 2) {
+        continue;
+      }
       final serves = station.stopping.contains(i);
       if (stopped && !serves) {
         _candidates[i].against(_stoppedPenalty);
@@ -543,11 +572,17 @@ class VehicleMatch {
     ];
   }
 
-  /// The stations between the boarding and alighting stops where the candidates differ, along the way
+  /// The stations between the boarding and alighting stops where the candidates differ, along the way; of those whose
+  /// stops are known only (one without says nothing of a station)
   static List<_Station> _stationsApart(GoStep ride, List<_Candidate> candidates) {
     final byName = <String, _Station>{};
+    var known = 0;
     for (final (index, candidate) in candidates.indexed) {
       final stops = candidate.ride.stops;
+      if (stops.length < 2) {
+        continue;
+      }
+      known++;
       var minAlong = 0.0;
       for (final stop in stops.sublist(1, stops.length - 1)) {
         final along = ride.line.project(LatLng(stop.lat, stop.lon), minAlong: minAlong)?.along ?? minAlong;
@@ -555,7 +590,7 @@ class VehicleMatch {
         byName.putIfAbsent(stop.name, () => _Station(along)).stopping.add(index);
       }
     }
-    return byName.values.where((station) => station.stopping.length < candidates.length).toList()
+    return byName.values.where((station) => station.stopping.length < known).toList()
       ..sort((a, b) => a.along.compareTo(b.along));
   }
 }
@@ -602,6 +637,19 @@ class _Candidate {
     }
   }
 
+  /// A sign [against] it taken back
+  void forget(double points, {bool strong = false}) {
+    score += points;
+    if (strong) {
+      this.strong--;
+    } else if (points >= VehicleMatch._weakSign) {
+      weak--;
+    }
+  }
+
+  /// Not measured leaving though a departure was, after its time ([VehicleMatch.measured]): it had not left
+  bool unmeasured = false;
+
   /// Last time the real time said it was at the stop
   DateTime? atStopAt;
 
@@ -618,8 +666,9 @@ class _Candidate {
   /// What being behind where it should be took off it so far ([VehicleMatch._maxBehindPenalty] at most)
   double behind = 0;
 
-  /// Its ride as it really left: on its measured time, its stops' times shifted as much, when measured (a late train
-  /// whose listed time was never updated: followed on that time, the user would seem behind it, not on it)
+  /// Its ride as it really left: on its measured time, its stops' times and its arrival shifted as much, when measured
+  /// (a late train whose listed time was never updated: followed on that time, the user would seem behind it, not on
+  /// it; its arrival left as listed, the journey arrived before the train it is on)
   Ride get asLeft {
     final measured = measuredAt;
     if (measured == null) {
@@ -628,6 +677,7 @@ class _Candidate {
     final shift = measured.difference(ride.departure.time);
     return ride.copyWith(
       departure: ride.departure.copyWith(time: measured),
+      arrivalAt: ride.arrivalAt?.add(shift),
       stops: [for (final stop in ride.stops) stop.copyWith(time: stop.time?.add(shift))],
     );
   }

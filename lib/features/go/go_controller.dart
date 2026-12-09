@@ -197,6 +197,10 @@ class GoController extends Notifier<GoState?> {
   final _seen = <int, List<Ride>>{};
   GoTracker? _seenFor;
 
+  /// The ride each list of [_seen] is for (its line, its stops): kept when the journey moves to another departure
+  /// ([choose]) while the ride stays the same
+  final _seenRide = <int, ({String lineId, String from, String to})>{};
+
   /// From waiting for a ride to its alighting stop, which of them the user is on, and the journey being moved to it
   VehicleMatch? _match;
   DateTime? _matchedFixAt;
@@ -954,6 +958,7 @@ class GoController extends Notifier<GoState?> {
     _departuresOf = null;
     _rides = null;
     _seen.clear();
+    _seenRide.clear();
     _seenFor = null;
     _match = null;
     _chosenByUser = null;
@@ -1404,9 +1409,22 @@ class GoController extends Notifier<GoState?> {
   void _remember(({RideKey key, GoTracker tracker, int step}) of, List<Ride> rides, GoState latest) {
     _trace?.rides(of.step, rides, _now());
     if (_seenFor != of.tracker) {
-      _seen.clear();
+      // The journey moved to another departure (one aimed at, chosen): the same rides keep what was seen at their stops,
+      // a departure gone from the lists since included (6 December, the metro 1 of 16:22 at La Défense, dropped from
+      // the list half a minute before its time, the next one aimed at: forgotten, the user on board it was never seen
+      // so)
+      for (final step in [..._seen.keys]) {
+        final section = step < of.tracker.steps.length ? of.tracker.steps[step].section : null;
+        final ride = (lineId: section?.line?.id, from: section?.from?.stopAreaId, to: section?.to?.stopAreaId);
+        final known = _seenRide[step];
+        if (known == null || known.lineId != ride.lineId || known.from != ride.from || known.to != ride.to) {
+          _seen.remove(step);
+          _seenRide.remove(step);
+        }
+      }
       _seenFor = of.tracker;
     }
+    _seenRide[of.step] = (lineId: of.key.lineId, from: of.key.from, to: of.key.to);
     final seen = _seen.putIfAbsent(of.step, () => []);
     for (final ride in rides) {
       final known = seen.indexWhere((other) => sameDeparture(other, ride));

@@ -477,12 +477,19 @@ Ride? replacementRide(List<Ride> rides, GoIssue issue, DateTime planned, DateTim
 /// next one than one missed by a few seconds
 const catchMargin = Duration(seconds: 45);
 
+/// The departure aimed at is kept while the user gets onto the platform at least that long before it leaves: aimed at
+/// with [catchMargin] to spare, it is not swapped for the next one as soon as the estimate moves by a few seconds (the
+/// GPS along the walk wobbles by ±20 s: Saint-Lazare, 8 December, the 18:59 aimed at, then the 19:05 a second later,
+/// then the 18:59 again)
+const keepMargin = Duration(seconds: 15);
+
 /// Where a ride's vehicle gets to the alighting stop: its arrival as the API gives it, else its last stop's time
 DateTime? rideArrival(Ride ride) => ride.arrivalAt ?? ride.stops.lastOrNull?.time;
 
 /// The departure GO aims at for a ride the user isn't on yet, given when they get onto its platform ([platformAt],
 /// see [readyAtRide]): principle 7 of `docs/go-tracking.md`. Of the departures they can catch, those leaving
-/// [catchMargin] after it (none once on the platform, [onPlatform]: the one there is tried), the one arriving first
+/// [catchMargin] after it ([current], already aimed at, [keepMargin]; none once on the platform, [onPlatform]: the one
+/// there is tried), the one arriving first
 /// (the earlier of two arriving together): the user at their next connection as early as can be, a direct train never
 /// swapped for a stopping one leaving first; on the platform, one the real time says is there counts, its time past or
 /// not. [current] when [held] (the user's own choice) until it leaves ([now]: the
@@ -499,6 +506,9 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
     return kept;
   }
   final from = onPlatform ? platformAt : platformAt.add(catchMargin);
+  // The one aimed at: kept while possibly caught, another one aimed at only when surely caught (nothing flickers at the
+  // limit)
+  final keptFrom = onPlatform ? platformAt : platformAt.add(keepMargin);
   Ride? best;
   DateTime? bestArrival;
   for (final ride in rides) {
@@ -506,7 +516,8 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
     // On the platform, a train the real time says is there is caught, whatever its time says (a late one's stale time:
     // the one at the platform is tried, G5)
     final there = onPlatform && ride.departure.atStop == true && !ride.departure.departed;
-    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from) && !there) {
+    final limit = kept != null && sameDeparture(ride, kept) ? keptFrom : from;
+    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(limit) && !there) {
       continue;
     }
     if (best == null || arrival.isBefore(bestArrival!) || arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
@@ -519,18 +530,25 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
 
 /// The departures of the ride [step] GO can't have the user catch (principle 7): those leaving before [readyAtRide]
 /// plus [catchMargin] (on its platform, before now), but one the real time says is at the platform; the departures card
-/// fades them (G5)
+/// fades them (G5). The one aimed at, kept while possibly caught ([keepMargin]), is not faded.
 DateTime catchableFrom(GoState state, int step, DateTime now) {
   final ready = readyAtRide(state, step, now);
-  return ready.isAfter(now) ? ready.add(catchMargin) : now;
+  if (!ready.isAfter(now)) {
+    return now;
+  }
+  final from = ready.add(catchMargin);
+  final aimed = state.vehicleStep == step ? state.vehicle : null;
+  return aimed != null && aimed.time.isBefore(from) && !aimed.time.isBefore(ready.add(keepMargin)) ? aimed.time : from;
 }
 
 /// When the user gets onto the platform of the ride [step], from where they are at [now] (principle 7): the walk left
 /// to the end of its path (a station's entrance) at the walking speed set in the app ([WalkingSpeed.metersPerSecond],
 /// the one Navitia planned it at, never one measured: a user standing at their door walks at no pace), plus Navitia's
 /// access from there to the platform ([accessSeconds]); the moves after it at their planned durations (access
-/// included), a ride on or waited for at its arrival as the API gives it. Waiting at its stop: the access left since
-/// the walk ended there ([GoProgress.stepSince]), else now.
+/// included), a ride on or waited for at its arrival as the API gives it. The user off the walk's path (another street,
+/// another entrance): the shorter of rejoining the path ([GoTracker.walkLeft]) and their own way toward the stop
+/// ([GoTracker.ownWaySeconds]). Waiting at its stop: the access left since the walk ended there ([GoProgress.stepSince]), else
+/// now.
 DateTime readyAtRide(GoState state, int step, DateTime now) {
   final tracker = state.tracker;
   final progress = state.progress;
@@ -554,7 +572,16 @@ DateTime readyAtRide(GoState state, int step, DateTime now) {
       at = arrival.isAfter(at) ? arrival : at;
     } else if (i == progress.step && progress.phase == GoPhase.moving) {
       final pace = move.section.kind == SectionKind.bike ? movePace(state, move) : state.request.walkingSpeed.metersPerSecond;
-      final seconds = state.tracker.metersLeft(progress) / pace + accessSeconds(move.section);
+      // Off its path, the user's own way there: back to the path ([GoTracker.walkLeft]), or toward the stop
+      // ([GoTracker.ownWaySeconds]), whichever is shorter; started away from the journey, the walk there is counted
+      // above
+      final meters = progress.away ? state.tracker.metersLeft(progress) : state.tracker.walkLeft(progress, position);
+      var seconds = meters / pace + accessSeconds(move.section);
+      final next = i + 1 < tracker.steps.length ? tracker.steps[i + 1] : null;
+      final own = progress.away || next == null || !next.isRide ? null : tracker.ownWaySeconds(progress, position, pace);
+      if (own != null) {
+        seconds = math.min(seconds, own);
+      }
       at = at.add(Duration(milliseconds: (seconds * 1000).round()));
     } else {
       at = at.add(Duration(seconds: move.section.duration));

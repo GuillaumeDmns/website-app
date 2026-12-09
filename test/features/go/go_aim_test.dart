@@ -149,6 +149,30 @@ void main() {
     metro.controller.stop();
   });
 
+  test('a metro dropped from the list before its time, the next one aimed at: the one the user is seen leaving on', () async {
+    // 6 December at La Défense, metro 1: the 16:22 dropped from the list half a minute before its time, the 16:25 aimed
+    // at; the user on board the 16:22, seen at 13 m/s down the line at 16:24
+    final first = train(null, at(6), at(6));
+    final next = train(null, at(9), at(9));
+    final go = await harness([first, next], line: metro1);
+    GoState state() => go.container.read(goControllerProvider)!;
+    go.fix(4, 0);
+    await pumpEventQueue();
+    go.fix(5, 0, along: 20, speed: 0.5);
+    await pumpEventQueue();
+    expect(state().vehicle?.time, at(6));
+    go.list([next]);
+    go.fix(5, 30, along: 40, speed: 1);
+    await pumpEventQueue();
+    expect(state().vehicle?.time, at(9));
+    go.fix(6, 50, along: 600, speed: 13);
+    await pumpEventQueue();
+    expect(state().progress.phase, GoPhase.onBoard);
+    // Left at its time, not on the next one's
+    expect(state().progress.shift.inSeconds.abs(), lessThan(60));
+    go.controller.stop();
+  });
+
   group('missed again and again (G4)', () {
     test('no boarding 30 min past the departure first aimed at: GO ends, and says so', () async {
       final go = await harness([train('A', at(6), at(6))]);
