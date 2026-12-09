@@ -417,6 +417,24 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('waiting: a departure listed before the one taken, arriving after it, says why it is not the one', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+          // Leaving first, arriving last: a stopping train
+          ride(inMinutes(4), trainNumber: '1').copyWith(arrivalAt: inMinutes(20)).toJson(),
+          // The one the journey takes
+          ride(inMinutes(6), trainNumber: '2').copyWith(arrivalAt: inMinutes(14)).toJson(),
+          ride(inMinutes(12), trainNumber: '3').copyWith(arrivalAt: inMinutes(20)).toJson(),
+        ]));
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.waiting), position: LatLng(chatelet.lat, chatelet.lon)),
+        backend: backend);
+
+    final list = find.byType(RideDepartureList);
+    expect(find.descendant(of: list, matching: find.textContaining(currentL10n.goArrivesLater)), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('waiting: a train the real time gives twice at the stop is listed once', (tester) async {
     // The same train (its number), its expected times a minute apart, the same arrival (the line L at Bécon, 30/11)
     final backend = standardBackend();

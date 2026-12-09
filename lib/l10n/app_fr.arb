@@ -1368,6 +1368,7 @@
   "@goCardOf": {"placeholders": {"index": {"type": "int"}, "count": {"type": "int"}}},
   "goTimeLeftAndArrival": "{minutes} min, arrivée à {time}",
   "@goTimeLeftAndArrival": {"placeholders": {"minutes": {"type": "int"}, "time": {"type": "String"}}},
+  "goArrivesLater": "arrive plus tard",
   "goArrivalLater": "arrivée {minutes} min plus tard",
   "@goArrivalLater": {"placeholders": {"minutes": {"type": "int"}}},
   "goNotAtStart": "Vous n'êtes pas au départ",

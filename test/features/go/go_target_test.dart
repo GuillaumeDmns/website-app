@@ -41,6 +41,16 @@ void main() {
     expect(targetRide(rides, at(15, 50), at(15, 50), onPlatform: true), direct);
   });
 
+  test('on the platform, a train the real time says is there is tried, its time past or not (G5)', () {
+    // The direct's stale time says 8:16, it is still at the platform at 8:17: caught; not from the street
+    final there = direct.copyWith(departure: direct.departure.copyWith(atStop: true));
+    expect(targetRide([stopping, there, next], at(17), at(17), onPlatform: true), there);
+    expect(targetRide([stopping, there, next], at(17), at(17)), next);
+    // Said gone: not
+    final gone = there.copyWith(departure: there.departure.copyWith(status: DepartureStatus.departed));
+    expect(targetRide([stopping, gone, next], at(17), at(17), onPlatform: true), next);
+  });
+
   test('the user\'s own choice is kept until it leaves, whatever arrives first', () {
     // The stopping train chosen in a card: kept though the direct arrives first, and though it is tight
     expect(targetRide(rides, at(10), now, current: stopping, held: true), stopping);

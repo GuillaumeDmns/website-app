@@ -550,6 +550,7 @@
   "goCardNow": "in progress",
   "goCardOf": "Step {index} of {count}",
   "goTimeLeftAndArrival": "{minutes} min, arriving at {time}",
+  "goArrivesLater": "arrives later",
   "goArrivalLater": "arriving {minutes} min later",
   "goNotAtStart": "You're not at the start",
   "goRecalculatedHere": "Journey recalculated from where you are",

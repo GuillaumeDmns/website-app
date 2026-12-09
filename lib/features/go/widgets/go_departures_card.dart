@@ -27,6 +27,7 @@ import '../go_glance.dart';
 import '../go_guidance.dart';
 import '../go_state.dart';
 import '../go_tracker.dart';
+import '../go_vehicle_match.dart' show sameDeparture;
 import 'go_card_parts.dart';
 
 /// A ride's departures, like Citymapper's card before boarding: the departure followed in the header (its time and
@@ -168,7 +169,8 @@ class GoDeparturesCard extends ConsumerWidget {
                   loading: options?.isLoading ?? false,
                   selected: selected,
                   planned: planned,
-                  earliest: earliest,
+                  // Faded: those GO can't have the user catch (G5)
+                  catchable: done ? earliest : catchableFrom(state, card.step, now),
                   departures: key,
                 ),
               ],
@@ -377,7 +379,7 @@ class _Departures extends ConsumerWidget {
     required this.loading,
     required this.selected,
     required this.planned,
-    required this.earliest,
+    required this.catchable,
     required this.departures,
   });
 
@@ -389,7 +391,9 @@ class _Departures extends ConsumerWidget {
   final bool loading;
   final Ride? selected;
   final DateTime planned;
-  final DateTime earliest;
+
+  /// Departures leaving before can't be caught: faded
+  final DateTime catchable;
 
   /// Where and from when they are asked
   final RideKey? departures;
@@ -409,7 +413,19 @@ class _Departures extends ConsumerWidget {
       now: now,
       mode: step.section.line?.mode,
       selected: selected,
-      earliest: earliest,
+      // The list fades what leaves more than a minute before
+      earliest: catchable.add(const Duration(minutes: 1)),
+      // Listed before the one taken, caught, but arriving after it: why it is not the one (G5)
+      note: (ride) {
+        final taken = selected;
+        final arrival = rideArrival(ride);
+        final takenArrival = taken == null ? null : rideArrival(taken);
+        return taken != null && arrival != null && takenArrival != null && !sameDeparture(ride, taken) &&
+                ride.departure.time.isBefore(taken.departure.time) && !ride.departure.time.isBefore(catchable) &&
+                arrival.isAfter(takenArrival)
+            ? context.l10n.goArrivesLater
+            : null;
+      },
       onSelect: (ride) => ref.read(goControllerProvider.notifier).choose(index, ride, byUser: true),
       onAllDepartures: () => context.push(Routes.stop(departures!.from)),
     );

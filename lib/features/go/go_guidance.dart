@@ -414,7 +414,8 @@ DateTime? rideArrival(Ride ride) => ride.arrivalAt ?? ride.stops.lastOrNull?.tim
 /// see [readyAtRide]): principle 7 of `docs/go-tracking.md`. Of the departures they can catch, those leaving
 /// [catchMargin] after it (none once on the platform, [onPlatform]: the one there is tried), the one arriving first
 /// (the earlier of two arriving together): the user at their next connection as early as can be, a direct train never
-/// swapped for a stopping one leaving first. [current] when [held] (the user's own choice) until it leaves ([now]: the
+/// swapped for a stopping one leaving first; on the platform, one the real time says is there counts, its time past or
+/// not. [current] when [held] (the user's own choice) until it leaves ([now]: the
 /// "hurry" alert says when it is tight); on the platform, when it just left (the user may be on it); without any to
 /// catch, the one aimed at stays.
 Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? current, bool held = false, bool onPlatform = false}) {
@@ -432,7 +433,10 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
   DateTime? bestArrival;
   for (final ride in rides) {
     final arrival = rideArrival(ride);
-    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from)) {
+    // On the platform, a train the real time says is there is caught, whatever its time says (a late one's stale time:
+    // the one at the platform is tried, G5)
+    final there = onPlatform && ride.departure.atStop == true && !ride.departure.departed;
+    if (arrival == null || ride.departure.cancelled == true || ride.departure.time.isBefore(from) && !there) {
       continue;
     }
     if (best == null || arrival.isBefore(bestArrival!) || arrival == bestArrival && ride.departure.time.isBefore(best.departure.time)) {
@@ -441,6 +445,14 @@ Ride? targetRide(List<Ride> rides, DateTime platformAt, DateTime now, {Ride? cur
     }
   }
   return best ?? kept;
+}
+
+/// The departures of the ride [step] GO can't have the user catch (principle 7): those leaving before [readyAtRide]
+/// plus [catchMargin] (on its platform, before now), but one the real time says is at the platform; the departures card
+/// fades them (G5)
+DateTime catchableFrom(GoState state, int step, DateTime now) {
+  final ready = readyAtRide(state, step, now);
+  return ready.isAfter(now) ? ready.add(catchMargin) : now;
 }
 
 /// When the user gets onto the platform of the ride [step], from where they are at [now] (principle 7): the walk left

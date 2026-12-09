@@ -259,7 +259,10 @@ board, after every progress and every departures refresh, for every ride ahead (
   it at their planned durations, a ride before it at its API arrival; waiting at the stop, the access left since the
   walk ended (`GoTracker.onPlatformAt`), then now.
 - **Caught**: leaving at least `catchMargin` (45 s, to be checked against more trips) after that; on the platform, not
-  left yet (the one there is tried). Of those, the one arriving first (the earlier of two arriving together): a direct
+  left yet (the one there is tried), and one the real time says is at the platform whatever its time (a late train's
+  stale time: the one at the platform that serves the stop is proposed, Saint-Lazare, Nov 24). The departures card fades
+  those that can't be caught (`catchableFrom`) and says of one listed before the one aimed at, caught but arriving
+  after it, "arrive plus tard" (G5). Of those, the one arriving first (the earlier of two arriving together): a direct
   train is never swapped for a stopping one leaving first. Nothing keeps the one aimed at when it no longer can be
   caught, and an earlier one is aimed at again as soon as it can be.
 - **No back and forth**: a departure just left is not aimed at again for 30 s (`_backAfter`: at the limit, the GPS
