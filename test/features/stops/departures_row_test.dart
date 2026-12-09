@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/theme.dart';
@@ -63,7 +64,7 @@ void main() {
   testWidgets("a stop's card (Mes arrêts, À proximité): the next departure first", (tester) async {
     LineDepartures row(String destination, int minutes) =>
         LineDepartures(line: rerA, destination: destination, departures: [departure(inMinutes(minutes))]);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
       theme: AppTheme.lightTheme,
       locale: const Locale('fr'),
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
@@ -79,14 +80,14 @@ void main() {
           ]),
         ),
       ),
-    ));
+    )));
     expect([for (final row in tester.widgetList<LineDeparturesRow>(find.byType(LineDeparturesRow))) row.row.destination],
         ['Versailles Rive Droite', 'Saint-Nom-la-Bretèche', 'Paris Saint-Lazare', 'Saint-Cloud']);
   });
 
   testWidgets('its last departure said first, the following ones up to it', (tester) async {
     final departures = [for (final minutes in [7, 12, 47]) departure(inMinutes(minutes))];
-    Future<void> show(Departure? last) => tester.pumpWidget(MaterialApp(
+    Future<void> show(Departure? last) => tester.pumpWidget(ProviderScope(child: MaterialApp(
           theme: AppTheme.lightTheme,
           locale: const Locale('fr'),
           localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
@@ -94,7 +95,7 @@ void main() {
           home: Scaffold(
             body: LineDeparturesRow(row: LineDepartures(line: bus38, destination: 'Gare de Lyon', departures: departures), now: now, last: last),
           ),
-        ));
+        )));
     String details() => tester.widget<Text>(find.byWidgetPredicate((widget) => widget is Text && widget.textSpan != null)).textSpan!.toPlainText();
     await show(departures[2]);
     expect(details(), '${currentL10n.lastDepartureAt(formatClock(departures[2].time))} · puis 12 min');
@@ -117,13 +118,13 @@ void main() {
   });
 
   group('a line and destination of a stop', () {
-    Future<void> pump(WidgetTester tester, LineDepartures row, {bool realtimeAvailable = true}) => tester.pumpWidget(MaterialApp(
+    Future<void> pump(WidgetTester tester, LineDepartures row, {bool realtimeAvailable = true}) => tester.pumpWidget(ProviderScope(child: MaterialApp(
           theme: AppTheme.lightTheme,
           locale: const Locale('fr'),
           localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(body: LineDeparturesRow(row: row, now: now, realtimeAvailable: realtimeAvailable)),
-        ));
+        )));
 
     testWidgets('the destination in clear, one departure large, the next ones under the destination', (tester) async {
       await pump(tester, LineDepartures(line: bus38, destination: 'Gare de Lyon', departures: [

@@ -10,6 +10,7 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/offline/offline_banner.dart';
 import '../../core/platform/share.dart';
 import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
@@ -324,6 +325,7 @@ class _DepartureList extends ConsumerWidget {
     final summary = StopAreaSummary(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon, lines: stop.lines);
     VoidCallback? follow(LineDepartures row, String destination, Departure? departure) =>
         followDepartureAction(context, ref, stop: summary, line: row.line, destination: destination, departure: departure);
+    final departures = shownDepartures(ref, this.departures, now);
     final rows = departures.lines
         .where((line) => line.departures.isNotEmpty && (keep == null || keep!.contains(line.line.id)))
         .toList();

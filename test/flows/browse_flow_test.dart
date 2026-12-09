@@ -304,6 +304,12 @@ void main() {
     expect(find.text('Nation'), findsWidgets);
     expect(find.textContaining(currentL10n.offlineSince('').split('{').first.trim()), findsOneWidget);
 
+    // Raised, the sheet still says it (audit O1), and its blocks never say they are up to date
+    await tester.drag(find.byType(DraggableScrollableSheet), const Offset(0, -3000));
+    await settle(tester);
+    expect(find.textContaining(currentL10n.offlineSince('').split('{').first.trim()), findsOneWidget);
+    expect(find.text(currentL10n.updatedJustNow), findsNothing);
+
     await closeApp(tester);
   });
 

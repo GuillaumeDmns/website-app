@@ -1,15 +1,18 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../l10n/l10n.dart';
 import '../api/models.dart';
+import '../offline/offline_cache.dart';
 import '../utils/punctuality.dart';
 import '../utils/time_format.dart';
 
 /// Time until a departure, Citymapper-like: the minutes in large figures, "min" small beside, green with the
 /// real-time signal when it comes from real time, plain from the schedule; `À quai` (`À l'arrêt` for a bus), a clock
-/// time or `Supprimé` as text.
-class DepartureTime extends StatelessWidget {
+/// time or `Supprimé` as text. Offline, data kept on the device: no real-time signal, nor a vehicle said at the stop
+/// (audit O1).
+class DepartureTime extends ConsumerWidget {
   const DepartureTime(this.departure, {super.key, required this.now, this.mode, this.emphasized = false});
 
   final Departure departure;
@@ -22,10 +25,12 @@ class DepartureTime extends StatelessWidget {
   final bool emphasized;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final scheme = Theme.of(context).colorScheme;
-    final live = departure.realtime && !departure.cancelled;
+    final offline = ref.watch(offlineProvider.select((since) => since != null));
+    final departure = offline && this.departure.atStop != null ? this.departure.copyWith(atStop: null) : this.departure;
+    final live = departure.realtime && !departure.cancelled && !offline;
     final color = departure.cancelled
         ? colors.cancelled
         : departure.late

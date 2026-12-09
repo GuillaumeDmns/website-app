@@ -26,7 +26,7 @@
   },
   "today": "aujourd'hui",
   "tomorrow": "demain",
-  "errorServerUnreachable": "Connexion au serveur impossible",
+  "errorServerUnreachable": "Hors ligne : le serveur ne répond pas",
   "errorSessionExpired": "Session expirée, reconnectez-vous",
   "errorNotFound": "Introuvable",
   "errorTooManyRequests": "Trop de requêtes, réessayez dans un instant",
@@ -182,7 +182,7 @@
   "signInAction": "Se connecter",
   "linkCopied": "Lien copié",
   "close": "Fermer",
-  "offlineSince": "Hors ligne · données du {when}",
+  "offlineSince": "Hors ligne · données de {when}",
   "@offlineSince": {
     "placeholders": {
       "when": {
@@ -1275,6 +1275,8 @@
   "@updatedSecondsAgo": {"placeholders": {"seconds": {"type": "int"}}},
   "updatedMinutesAgo": "Il y a {minutes} min",
   "@updatedMinutesAgo": {"placeholders": {"minutes": {"type": "int"}}},
+  "dataFrom": "Données de {time}",
+  "@dataFrom": {"placeholders": {"time": {"type": "String"}}},
   "goTurnByTurn": "Itinéraire détaillé",
   "goKickerOnFoot": "À pied",
   "goKickerByBike": "À vélo",
