@@ -204,6 +204,7 @@ class GoProgress {
     this.preciseFixAt,
     this.offAt,
     this.stepSince,
+    this.accessLeft,
     this.stillSince,
     this.refused,
     this.refusedVehicle,
@@ -272,6 +273,11 @@ class GoProgress {
   /// through the station to its platform (Navitia's access, see `readyAtRide`)
   final DateTime? stepSince;
 
+  /// Waiting: the seconds of Navitia's access through the station still to walk when the walk there ended: all of it
+  /// (null) at the end of its path, its share by how close to the stop when it ended in the station by another way
+  /// ([GoTracker.onPlatformAt])
+  final int? accessLeft;
+
   /// Waiting: since when fresh fixes, however rough, keep saying the user is still at the stop after the vehicle aimed
   /// at left (principle 8, `GoTracker._stillThere`); null once one doesn't
   final DateTime? stillSince;
@@ -318,6 +324,7 @@ class GoProgress {
     DateTime? preciseFixAt,
     DateTime? offAt,
     DateTime? stepSince,
+    int? Function()? accessLeft,
     DateTime? Function()? stillSince,
     DateTime? refused,
     Departure? refusedVehicle,
@@ -347,6 +354,7 @@ class GoProgress {
         preciseFixAt: preciseFixAt ?? this.preciseFixAt,
         offAt: offAt ?? this.offAt,
         stepSince: stepSince ?? this.stepSince,
+        accessLeft: accessLeft != null ? accessLeft() : this.accessLeft,
         stillSince: stillSince != null ? stillSince() : this.stillSince,
         refused: refused ?? this.refused,
         refusedVehicle: refusedVehicle ?? this.refusedVehicle,
@@ -575,6 +583,83 @@ class GoTracker {
     return step == null ? 0 : math.max(0, step.line.length - progress.along);
   }
 
+  /// On a move, a fix this close to its path is on it (the progress along it, [GoProgress.joined])
+  static const onWalkMeters = 80.0;
+
+  /// On a move, the meters the user at [position] has left to its end: along its path from where they are on it; off
+  /// it (more than [onWalkMeters] away: another street, the user's own way to the station), the shortest of going
+  /// straight, a third longer, to a point of the path still ahead and along it from there. Following the path from
+  /// where they left it, the user taking a parallel street was seen 8 minutes from a station they reached in 4
+  /// (Bécon, 7 and 8 December), the train aimed at swapping as that grew.
+  double walkLeft(GoProgress progress, LatLng? position) {
+    final step = stepOf(progress);
+    final left = metersLeft(progress);
+    if (step == null || step.isRide || position == null || step.line.points.length < 2) {
+      return left;
+    }
+    final line = step.line;
+    final projection = line.project(position, minAlong: progress.along);
+    if (projection == null || projection.distance <= onWalkMeters) {
+      return left;
+    }
+    var best = double.infinity;
+    for (var i = 0; i < line.points.length; i++) {
+      if (line.cumulative[i] < progress.along) {
+        continue;
+      }
+      best = math.min(best, metersBetween(position, line.points[i]) * _detour + line.length - line.cumulative[i]);
+    }
+    return best.isFinite ? best : left;
+  }
+
+  /// Off the path of the move in progress (as [walkLeft] says), the seconds the user at [position] still needs to get
+  /// to where the move ends (a station: its stop's point, on the platform) by their own way, at [pace] m/s: straight
+  /// toward it, a third longer, until as close to it as the path's end (Navitia's entrance), then the share of Navitia's
+  /// access ([accessSeconds]) left from there, by how close they are. At the path's end, its access exactly, as once the
+  /// walk ends there ([onPlatformAt]); null on the path. Navitia's way in may be through another entrance: at
+  /// Saint-Lazare (30 November), the user in the station's hall 100 m from the platform still had the walk to the rue
+  /// Intérieure, 180 m away, and its 226 s of access ahead by the path.
+  double? ownWaySeconds(GoProgress progress, LatLng? position, double pace) {
+    final step = stepOf(progress);
+    final end = step?.end;
+    if (step == null || step.isRide || position == null || end == null || step.line.points.length < 2 || pace <= 0) {
+      return null;
+    }
+    final projection = step.line.project(position, minAlong: progress.along);
+    if (projection == null || projection.distance <= onWalkMeters) {
+      return null;
+    }
+    final entrance = metersBetween(step.line.points.last, end);
+    final meters = metersBetween(position, end);
+    return math.max(0.0, meters - entrance) * _detour / pace + accessSeconds(step.section) * (accessShare(step, position) ?? 1);
+  }
+
+  /// Of a move ending at a station, the share of Navitia's access through it left from [position]: 1 as far from the
+  /// stop as the path's end (the entrance it leads to) or farther, less the nearer the stop; null without its end
+  static double? accessShare(GoStep step, LatLng position) {
+    final end = step.end;
+    if (end == null || step.line.points.isEmpty) {
+      return null;
+    }
+    final entrance = metersBetween(step.line.points.last, end);
+    return entrance <= 0 ? 1.0 : math.min(1.0, metersBetween(position, end) / entrance);
+  }
+
+  /// On the move [step] to the ride [ride], [fix] says the user is in its station, come in by another way than the
+  /// path's: nearer the stop than the path's end, and on the stretch of the line where its vehicle stands
+  /// ([GoStep.alongInPlatformZone]). At Bécon the path ends 34 m from the stop: that is its last 40 m; at Saint-Lazare
+  /// 177 m away, by the rue Intérieure, while the user walks in through the hall.
+  static bool _inStation(GoStep step, GoStep ride, LatLng fix, double accuracy) {
+    final end = step.end;
+    if (end == null || step.line.points.isEmpty) {
+      return false;
+    }
+    return metersBetween(fix, end) < metersBetween(step.line.points.last, end) && ride.alongInPlatformZone(fix, accuracy) != null;
+  }
+
+  /// A straight way is that much shorter than the streets walked
+  static const _detour = 1.3;
+
   /// On board, where the user is between the last stop left ([GoProgress.stopIndex]) and the next one: 0 at the stop
   /// left, 1 at the next one. A recent precise fix on the ride's path says it (the GPS, above ground); otherwise
   /// (underground, or only the network's positions, which stay at a station) the clock does, from when the stop was
@@ -783,7 +868,9 @@ class GoTracker {
       return null;
     }
     final walked = progress.step > 0 && progress.step <= steps.length ? steps[progress.step - 1] : null;
-    return walked == null || walked.isRide ? since : since.add(Duration(seconds: accessSeconds(walked.section)));
+    return walked == null || walked.isRide
+        ? since
+        : since.add(Duration(seconds: progress.accessLeft ?? accessSeconds(walked.section)));
   }
 
   /// [input]'s position when fresh, however rough (principle 8: it says what its accuracy can't explain); a position
@@ -808,8 +895,18 @@ class GoTracker {
 
     if (fix != null) {
       final projection = step.line.project(fix, minAlong: math.max(0, current.along - 30));
-      if (projection != null) {
-        current = current.copyWith(along: math.max(current.along, projection.along));
+      // Faster than the move goes: still in the vehicle of the ride before (the clock got the user off it), its fixes
+      // passing by the path are no progress along it (8 December: at 13 m/s into Bécon, 73 m from the walk home, it
+      // was joined 267 m along and the user, out of the station, off the way)
+      final pace = _topPace(step);
+      final faster = pace != null && (input.speed ?? 0) >= math.max(pace, _movingSpeed);
+      if (projection != null && !faster) {
+        // Progress along the path only from a fix on it, give or take its accuracy: the user taking another street is
+        // no progress along it (6 December: a fix 234 m off the path, its closest point the path's end, ended the walk
+        // 260 m from Bécon; [walkLeft] says how far they are then)
+        if (projection.distance <= onWalkMeters + (input.accuracy ?? 0)) {
+          current = current.copyWith(along: math.max(current.along, projection.along));
+        }
 
         // Away from the path for more than a minute, as far as the fix is sure of it (indoors, a fix may be 100 m off);
         // not where the move starts before the path was joined: out of a train, the platform is hundreds of meters
@@ -837,10 +934,21 @@ class GoTracker {
         }
       }
       final end = step.end;
+      final atPathEnd = step.line.length - current.along < 40;
       done = nextStep == null
           // The destination: right by it, not where the progress along the path (run ahead by GPS noise) says
           ? _atDestination(current, fix, input.accuracy, input.now)
-          : step.line.length - current.along < 40 || (end != null && metersBetween(fix, end) < 40);
+          : atPathEnd || (end != null && metersBetween(fix, end) < 40) ||
+              // In the station, come in by another way than the path's: nearer the stop than its end, on the platform's
+              // stretch of the line (Saint-Lazare's hall, 30 November)
+              nextStep.isRide && !current.away && _inStation(step, nextStep, fix, input.accuracy ?? 0);
+      // Done elsewhere than at the path's end: only the share of Navitia's access left from there
+      if (done && nextStep != null && nextStep.isRide && !atPathEnd) {
+        final share = accessShare(step, fix);
+        if (share != null) {
+          current = current.copyWith(accessLeft: () => (accessSeconds(step.section) * share).round());
+        }
+      }
 
       // Already riding the next vehicle (seen far along its line too, back from a tunnel, unless still on the walk)
       if (!done && nextStep != null && nextStep.isRide) {
@@ -1687,6 +1795,8 @@ class GoTracker {
       preciseFixAt: progress.preciseFixAt,
       offAt: progress.offAt,
       stepSince: now,
+      // A walk ended in the station by another way: what is left of the access to the platform waited at
+      accessLeft: progress.phase == GoPhase.moving ? progress.accessLeft : null,
       fired: progress.fired,
       byClock: byClock,
       seenStep: byClock ? _seenBefore(progress) : null,

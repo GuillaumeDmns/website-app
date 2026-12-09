@@ -57,6 +57,7 @@ void main() {
     test('GO trace $id${note is String ? ': $note' : ''}', () async {
       final events = [for (final event in session['events'] as List) (event as Map).cast<String, Object?>()];
       final seen = _ridesSeen(events);
+      final measured = _measured(events);
       final taps = <DateTime, Future<void> Function(GoController)>{};
       for (final tap in (said['taps'] as List?) ?? const []) {
         final map = (tap as Map).cast<String, Object?>();
@@ -136,7 +137,7 @@ void main() {
         }
         final last = onBoard.last;
         final section = last.state.tracker.steps[step].section;
-        final followed = _closest(seen[step] ?? const [], section);
+        final followed = _closest(seen[step] ?? const [], section, measured[step] ?? const []);
         // The boarding that held: one by the clock taken back (principle 4) doesn't count
         var boarded = replayed.indexWhere((replayed) => identical(replayed, last));
         while (boarded > 0 && replayed[boarded - 1].state.progress.step == step &&
@@ -249,8 +250,42 @@ Ride? _find(List<Ride> rides, String said) {
       .firstOrNull;
 }
 
-/// Of [rides], the one closest to leaving at [departure] and arriving at [arrival]: the one the journey follows
-Ride? _closest(List<Ride> rides, JourneySection section) {
+/// The departures measured leaving each ride's stop (`departed` events), each once
+Map<int, List<DepartedRide>> _measured(List<Map<String, Object?>> events) {
+  final measured = <int, List<DepartedRide>>{};
+  for (final event in events.where((event) => event['kind'] == 'departed')) {
+    final list = measured.putIfAbsent(event['step'] as int, () => []);
+    for (final json in event['departed'] as List) {
+      final departed = DepartedRide.fromJson((json as Map).cast<String, dynamic>());
+      list.removeWhere((other) => other.trainNumber == departed.trainNumber && other.aimedTime == departed.aimedTime);
+      list.add(departed);
+    }
+  }
+  return measured;
+}
+
+/// [ride] as it left: on its measured time ([measured], found as `VehicleMatch.measured` finds it), its stops shifted as
+/// much, as the journey follows a departure known to have left (`_Candidate.asLeft`); else as last listed
+Ride _asLeft(Ride ride, List<DepartedRide> measured) {
+  final departure = ride.departure;
+  final found = measured.where((measured) => departure.trainNumber != null
+      ? measured.trainNumber == departure.trainNumber
+      : measured.aimedTime != null && measured.aimedTime == departure.aimedTime).firstOrNull;
+  if (found == null) {
+    return ride;
+  }
+  final shift = found.leftAt.difference(departure.time);
+  return ride.copyWith(
+    departure: departure.copyWith(time: found.leftAt),
+    arrivalAt: ride.arrivalAt?.add(shift),
+    stops: [for (final stop in ride.stops) stop.copyWith(time: stop.time?.add(shift))],
+  );
+}
+
+/// Of [rides], the one closest to leaving at [departure] and arriving at [arrival]: the one the journey follows. A
+/// departure measured leaving ([measured]) is the journey's on that time: a ghost listed at the same minute as the train
+/// taken (7 December, the NOPE of 18:09 "delayed" to 18:22) is not the one followed on the time it really left.
+Ride? _closest(List<Ride> rides, JourneySection section, List<DepartedRide> measured) {
   // The journey on a departure takes its stops (a direct train's few): those first, then the closest times (a train's
   // real time moves on after it was chosen)
   final names = [for (final stop in section.stops) stop.name];
@@ -258,12 +293,13 @@ Ride? _closest(List<Ride> rides, JourneySection section) {
   final candidates = rides.where(sameStops).toList();
   Ride? best;
   Duration? bestGap;
-  for (final ride in candidates.isEmpty ? rides : candidates) {
+  for (final listed in candidates.isEmpty ? rides : candidates) {
+    final ride = _asLeft(listed, measured);
     final arrives = ride.arrivalAt ?? ride.stops.lastOrNull?.time;
     final gap = ride.departure.time.difference(section.departure).abs() +
         (arrives == null ? Duration.zero : arrives.difference(section.arrival).abs());
     if (bestGap == null || gap < bestGap) {
-      best = ride;
+      best = listed;
       bestGap = gap;
     }
   }

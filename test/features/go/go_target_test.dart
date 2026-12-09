@@ -30,11 +30,17 @@ void main() {
     expect(targetRide(rides, at(15, 30), now), next);
   });
 
-  test('the earlier one aimed at again as soon as it can be caught: nothing kept but the user\'s own choice', () {
+  test('the earlier one aimed at again as soon as it can be caught; the one aimed at kept while it possibly can', () {
     // Aiming at the next one, the user walking faster: the direct is back
     expect(targetRide(rides, at(10), now, current: next), direct);
-    // Aiming at the direct, slower: the next one at once
-    expect(targetRide(rides, at(15, 30), now, current: direct), next);
+    // Aiming at the direct, a little slower: on the platform 30 s before it leaves, kept (the estimate wobbles by
+    // seconds: Saint-Lazare, 8 December, the 18:59 then the 19:05 a second later, then the 18:59 again)
+    expect(targetRide(rides, at(15, 30), now, current: direct), direct);
+    expect(targetRide(rides, at(15, 45), now, current: direct), direct);
+    // Not aimed at, the same estimate doesn't make it the one: better the next one than one missed
+    expect(targetRide(rides, at(15, 30), now, current: next), next);
+    // Slower still: the next one
+    expect(targetRide(rides, at(15, 50), now, current: direct), next);
   });
 
   test('on the platform the one there is tried, with no margin', () {

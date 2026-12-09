@@ -45,10 +45,10 @@ void main() {
 
   test('the departure that left when the user did, among those seen at the stop', () {
     final later = train('3', at(150), [chatelet, nation]);
-    final rides = [stopping, later, train('4', at(600), [chatelet, nation]), ride(at(140), trainNumber: '5')];
+    final rides = [stopping, later, train('4', at(600), [chatelet, nation]), ride(at(140), trainNumber: '5').copyWith(arrivalAt: null)];
 
     // Seen leaving at 7:12:35: the train of 7:12:30, not the one followed two minutes before (nor one leaving too far
-    // from then, nor one whose stops aren't known)
+    // from then, nor one whose stops and arrival aren't known)
     final guess = VehicleMatch.start(0, onStopping, rides, departed: at(155));
     expect(guess.candidates, [stopping, later]);
     expect(guess.better, later);
@@ -300,6 +300,48 @@ void main() {
       match.measured([DepartedRide(aimedTime: at(0), leftAt: at(395))]);
 
       expect(match.candidates, [bus]);
+    });
+
+    test('not measured leaving though a later one was: it had not left, the one followed or not', () {
+      // 7 December at Saint-Lazare: the NOPE of 18:09 "delayed" to the coming minute until 18:22, never gone; the NOPE
+      // of 18:22 measured leaving at 18:22:46 with the user. Both listed at 7:16 when the user left; the ghost aimed at
+      final ghost = train('1', at(360), [chatelet, gareDeLyon, nation])
+          .copyWith(departure: departure(at(360), aimed: at(-420), trainNumber: '1', status: DepartureStatus.delayed));
+      final taken = train('3', at(360), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch(0, step, followed: ghost.departure)..seen([ghost, taken], at(300));
+      match.departed(at(360), seenAway: at(540));
+      expect(match.better, isNull);
+
+      match.measured([DepartedRide(trainNumber: '3', aimedTime: at(360), leftAt: at(406))]);
+
+      final better = match.better;
+      expect(better?.departure.trainNumber, '3');
+      // On the time it left, its arrival too
+      expect(better?.departure.time, at(406));
+      expect(better?.arrivalAt, taken.arrivalAt!.add(const Duration(seconds: 46)));
+    });
+
+    test('measured after all, a late train whose time was not updated: its absence said nothing', () {
+      final stale = train('1', at(0), [chatelet, gareDeLyon, nation]);
+      final other = train('3', at(60), [chatelet, gareDeLyon, nation]);
+      final match = VehicleMatch(0, step)..seen([stale, other], at(-60));
+      match.measured([DepartedRide(trainNumber: '3', aimedTime: at(60), leftAt: at(60))]);
+      expect(match.scoreOf(stale), -8);
+      match.measured([
+        DepartedRide(trainNumber: '3', aimedTime: at(60), leftAt: at(60)),
+        DepartedRide(trainNumber: '1', aimedTime: at(0), leftAt: at(200)),
+      ]);
+      expect(match.scoreOf(stale), 0);
+    });
+
+    test('a metro listed without its stops: the one that left with the user, by where it arrives', () {
+      // 6 December at Les Sablons, metro 1: the real time gives no stops; the 19:20 taken, the 19:23 aimed at
+      Ride metro(int seconds) => ride(at(seconds), aimed: null).copyWith(departure: departure(at(seconds)).copyWith(aimedTime: null));
+      final taken = metro(14);
+      final aimed = metro(204);
+      final match = VehicleMatch.start(0, step, [taken, aimed], departed: at(30), seenAway: at(80), followed: aimed.departure);
+      expect(match.candidates, [taken, aimed]);
+      expect(match.better, taken);
     });
 
     test('one leaving minutes after the user did had not left', () {

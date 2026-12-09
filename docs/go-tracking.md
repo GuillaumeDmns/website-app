@@ -97,7 +97,11 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
 
 `GoTracker._move`, each fix:
 
-- **Progress**: the fix projected on the path from `along − 30 m` on; `along` never goes back.
+- **Progress**: the fix projected on the path from `along − 30 m` on; `along` never goes back. Only a fix on the path
+  moves it: within 80 m of it plus its accuracy (`onWalkMeters`), at a walking pace (under 4 m/s on foot): the user
+  taking another street is no progress along it (6 December, a fix 234 m off the path, its closest point the path's
+  end, ended the walk 260 m from Bécon), nor are the fixes of the train they are still on passing by it (8 December, at
+  13 m/s into Bécon, 73 m from the walk home).
 - **Joined**: a fix within 80 m of the path.
 - **Off the way**: `distance − accuracy > 150 m` for 1 min → `offRoute` (alert `offroute-<step>`), said with
   "Recalculer" / "Ignorer": the journey is only ever recalculated on the user's tap (`GoController.recalculate`), never on
@@ -112,7 +116,12 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
 - **Out of a ride**, the path not joined yet (`goInStation`: on the platform, in the station's corridors, its rough
   positions jumping): the meters left are along the path only, no straight line from a position 300 m off; no turn is
   said yet (the way out is the exit card's), and the walk card counts from the way out (G7).
-- **Done**: within 40 m of the path's end (or of the step's end point). The journey's **last** move ends only right by
+- **Done**: within 40 m of the path's end (or of the step's end point); before a ride, also **in its station come into
+  another way** (`_inStation`): nearer the stop's point than the path's end is (the entrance Navitia's path leads to), on
+  the ride's platform zone (§3). Saint-Lazare, 30 November: the path ends at the rue Intérieure, 177 m from the stop,
+  while the user walks in through the hall. Ended elsewhere than at the path's end, only the share of Navitia's access
+  left from there counts (`GoProgress.accessLeft`, `accessShare`: by how close to the stop, as close as the entrance
+  being all of it). The journey's **last** move ends only right by
   the destination (`_atDestination`): a fix ≤ 25 m accurate within 25 m of it or of the walk's end; or within 60 m once
   the arrival time is 2 min past (big places, indoors).
 - **Already riding the next vehicle**: if the next step is a ride and the fix is seen riding it (`_riding`, see §3; "far"
@@ -154,7 +163,10 @@ GO works out two things apart, on its own (never asked to the user): **did the u
 
 **The window.** `GoProgress.offAt` = when a precise fix last saw the user off a vehicle: on the way to the stop (the
 walk, the transfer) or waiting at it (kept from one step to the next). A departure seen at the stop
-(`GoInput.departures`: `GoController._seen`, departed ones kept with their last times) can be the one taken only if it
+(`GoInput.departures`: `GoController._seen`, departed ones kept with their last times, also when the journey moves to
+another departure of the same ride, `_seenRide`: 6 December at La Défense, the metro 1 of 16:22 dropped from the list
+half a minute before its time, the next one aimed at, was forgotten, and the user on board it never seen so) can be the
+one taken only if it
 left after `offAt − 60 s` (the real time is a little off; 3 min for a departure only scheduled, often late) and by now
 (a minute's leeway: the user moving along the line as its time comes). `atStop` says nothing here (the API says it for
 a minute and more after the train left). IDFM's new real time (December 2026) says it more plainly: a departure's
@@ -260,14 +272,26 @@ board, after every progress and every departures refresh, for every ride ahead (
   plus Navitia's access from there to the platform (`accessSeconds`: the walk's steps after "Vous êtes arrivé",
   `Accédez à Gare Saint-Lazare via rue Intérieure`, 213 m, 226 s; 43 s at Bécon; none for a bus stop); the moves after
   it at their planned durations, a ride before it at its API arrival; waiting at the stop, the access left since the
-  walk ended (`GoTracker.onPlatformAt`), then now.
+  walk ended (`GoTracker.onPlatformAt`), then now. **Off the walk's path** (more than 80 m from what is left of it: the
+  user's own way, another street, another entrance), the path from where it was left says nothing; the shorter of:
+  - rejoining it (`GoTracker.walkLeft`): straight to a point of it still ahead, a third longer, then along it, plus the
+    access;
+  - going toward the stop (`ownWaySeconds`): straight, a third longer, until as close to the stop's point as the path's
+    end is, then the share of the access left from there (all of it at the entrance, as once the walk ends there).
+
+  Bécon, 7 and 8 December: the user on a street parallel to the path, its progress stuck where they left it, was seen
+  8 minutes from a station they reached in 4, the estimate growing a second a second and the train aimed at swapping
+  as it crossed the margin.
 - **Caught**: leaving at least `catchMargin` (45 s, to be checked against more trips) after that; on the platform, not
   left yet (the one there is tried), and one the real time says is at the platform whatever its time (a late train's
   stale time: the one at the platform that serves the stop is proposed, Saint-Lazare, Nov 24). The departures card fades
   those that can't be caught (`catchableFrom`) and says of one listed before the one aimed at, caught but arriving
   after it, "arrive plus tard" (G5). Of those, the one arriving first (the earlier of two arriving together): a direct
-  train is never swapped for a stopping one leaving first. Nothing keeps the one aimed at when it no longer can be
-  caught, and an earlier one is aimed at again as soon as it can be.
+  train is never swapped for a stopping one leaving first. An earlier one is aimed at again as soon as it can be.
+- **Kept while possibly caught** (`keepMargin`): the one aimed at stays while it leaves at least 15 s after the user
+  gets onto the platform; another one is aimed at only with the 45 s. The estimate wobbles by ±20 s with the GPS along
+  the walk: Saint-Lazare, 8 December, the 18:59 aimed at, the 19:05 a second later (on the platform at 18:58:15, 45 s
+  and a second), then the 18:59 again. The departures card doesn't fade it meanwhile (`catchableFrom`).
 - **No back and forth**: a departure just left is not aimed at again for 30 s (`_backAfter`: at the limit, the GPS
   wandering would swap them every few seconds).
 - **On the platform, the one aimed at that just left** may carry the user: it stays aimed at for 90 s (`_letGo`), until
@@ -316,12 +340,15 @@ slowdown, a stop at a signal, a rough GPS):
 | **Not yet left** | strong | a candidate leaving > 60 s after a fix saw the user away from the stop | −8 |
 | **Time left, measured** | strong | the user seen leaving (not `byClock`): a candidate leaving > 90 s from that time | −8 |
 | **Time left** | weak | at boarding (`departed`), the others, by their gap to the time left | −min(4, (gap / 30 s)² / 2) |
+| **Not measured** | strong | a departure measured leaving (`VehicleMatch.measured`) 30 s or more after another one's time, that other one not measured: it had not left (the measures come from one snapshot of the network). Taken back once it is measured after all (a late train whose time was not updated) | −8 |
 | **Where it should be** | weak | on board, a P fix, at most once a minute: expected position by its real departure and stop times vs the GPS | −min(4, (Δ / (500 m + 10 % of the way))² / 2); a sign only when the user is **ahead** of it (a slowing train is behind its times, never ahead); behind it, at most 4 points in all (`_maxBehindPenalty`: a train held up falls behind minute after minute). Expected from its stops' times, which already have its delay: shifted by how much later than their first one it left (`leftAround`), not than its scheduled time (a late train was expected twice its delay behind) |
 | **Station stopped at** | weak | a station where the candidates' stops differ: still (< 1 m/s and < 1.5 m/s along) 15 s within 200 m of it | −3 for those not stopping there (a signal, maybe) |
 | **Station run through** | strong | crossed never under 5 m/s, fixes ≤ 15 s apart | −8 for those stopping there |
 | **Still at the stop** | strong | the real time says a candidate is at the stop while the user is already beyond the zone, 2 min or more after they left, or leaving over 30 s after them by its real time (`_leftBehind`: the API says the vehicle the user is on still at the stop a minute and more after it left; T6 at Mail de la Plaine, 4 December 2026, the tram of 18:26 ruled out as it left with the user) | −8 |
 
-A weak sign counts from 1 point. Candidates at boarding: departures whose stops are known (≥ 2), not cancelled,
+A weak sign counts from 1 point. Candidates at boarding: departures whose stops are known (≥ 2), else their arrival (a
+metro's real time gives no stops: 6 December at Les Sablons, the 19:20 taken was never one, the journey kept on the
+19:23 aimed at; without stops, no station tells it apart), not cancelled,
 leaving between the last time the user was seen on the platform and the first time seen away, ±3 min (only around
 the time assumed without the GPS). The departure aimed at (found by what it is, else the one leaving closest to the
 ride's time, within 60 s) is followed at first; following none, one scoring ≥ −2. **Another one is followed** when it
@@ -329,7 +356,8 @@ scores **2 points** better and has fewer strong signs, or at least two weak sign
 GPS gives few signs and leaves the one aimed at, a slowing train never makes it another one. **Locked**: once one leads
 every other by 8 points, each of them with a strong sign against it, it is the one until the alighting stop.
 Switching retimes the journey on it (`_followRide`, `retimeJourney`: its stops, its arrival, the connections after
-it) and keeps the progress (`onAnotherVehicle`).
+it) and keeps the progress (`onAnotherVehicle`); one measured leaving is followed on that time, its stops and its
+arrival shifted as much (`_Candidate.asLeft`).
 
 Every fix counts, weighed by its accuracy (principle 8): a station is surely approached by a fix whose position plus
 its accuracy is before its zone, surely passed by one whose position less its accuracy is beyond it, about it
@@ -441,6 +469,10 @@ Relocation also runs after a **restart** (the session restored, its last fix not
 | Planned vehicle late, real time says "à quai" | never missed |
 | Rough positions jumping on a metro platform ("7 m/s"), the next metro minutes away | still waiting: a rough fix's speed is no sign, and no departure left since the GPS saw the user in the corridor (Saint-Lazare, metro 12, 13:52 for 13:56) |
 | Walking to the stop, an earlier train arrives first but leaves as the user gets in | not aimed at: it can't be caught 45 s early (Bécon, 13:30 for 13:37) |
+| Walking a street parallel to the path, or standing at a light | off the path, the user's own way there counts, not the path from where they left it; the one aimed at kept while 15 s early: no back and forth (Bécon, Dec 6–8) |
+| Into a big station by another entrance than the path's (Saint-Lazare's hall) | the walk ends there, nearer the stop than the path's end, the access left by how close (Nov 30) |
+| A ghost train "delayed" to the coming minute again and again (the NOPE of 18:09, Dec 7) | not the one: the next one was measured leaving, it never was |
+| A metro dropped from the list before its time, the next one aimed at (La Défense, Dec 6) | still one the user may be seen leaving on; followed by its time and arrival, without stops |
 | Standing at the door before walking, or at the office | no change: the speed set in the app, not one measured standing still (Bécon, 8:45 → 8:59 → 8:49 → 8:45 on Nov 30) |
 | On the platform, a direct arriving first leaves before the train aimed at | the direct aimed at (Bécon, 8:41 left at 8:45:45 instead of the stopping 8:45, Nov 30) |
 | The train aimed at leaves, the user got there too late | missed once gone from the departures (no longer "à quai"), the next one kept, said |
