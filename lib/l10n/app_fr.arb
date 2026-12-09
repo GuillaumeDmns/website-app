@@ -1387,6 +1387,7 @@
   "widgetSetupEmpty": "Cherchez l'arrêt dont le widget affichera les prochains départs.",
   "widgetSetupLines": "Lignes à afficher",
   "widgetSetupAll": "Toutes",
+  "widgetSetupBothWays": "Les deux sens",
   "widgetSetupChange": "Changer d'arrêt",
   "widgetSetupConfirm": "Afficher sur le widget",
   "widgetSetupNoLine": "Aucun départ prochainement à cet arrêt : le widget affichera toutes ses lignes.",

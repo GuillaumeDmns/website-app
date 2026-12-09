@@ -7,6 +7,7 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/home/home_screen.dart';
+import 'package:website_app/features/home_widget/android_widgets.dart';
 import 'package:website_app/features/home_widget/widget_setup_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -96,6 +97,43 @@ void main() {
     expect(widgets.data['w9_stop_id'], chatelet.id);
     // Every direction
     expect(widgets.data['w9_filter'], isNull);
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a line kept, one of its directions: the widget shows that way only (audit W1)", (tester) async {
+    final widgets = FakeHomeWidget(widgetIds: [6]);
+    final backend = standardBackend();
+    StopRef ref(StopAreaSummary stop) => StopRef(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon);
+    const laDefense = StopRef(id: 'IDFM:70010', name: 'La Défense', lat: 48.892, lon: 2.238);
+    // The metro 1 through Châtelet both ways
+    backend.get('/api/v2/lines/C01371', LineDetail(line: metro1, directions: [
+      LineDirection(directionId: 0, branches: [
+        LineBranch(headsign: 'Château de Vincennes', tripCount: 120, stops: [laDefense, ref(chatelet), ref(gareDeLyon), ref(nation)]),
+      ]),
+      LineDirection(directionId: 1, branches: [
+        LineBranch(headsign: 'La Défense', tripCount: 120, stops: [ref(nation), ref(gareDeLyon), ref(chatelet), laDefense]),
+      ]),
+    ]).toJson());
+    final favorite = Favorite(id: -2, kind: FavoriteKind.stop, stopAreaId: chatelet.id, label: chatelet.name, stop: chatelet);
+    await pumpApp(tester, backend, store: MemoryStore({'favorites': [favorite.toJson()]}));
+    await open(tester, Routes.widgetSetup(6));
+    await tapOn(tester, find.text(chatelet.name));
+
+    // No direction to choose before a line is
+    expect(find.text(currentL10n.widgetSetupBothWays), findsNothing);
+    await tapOn(tester, lineChip(metro1.id));
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, currentL10n.widgetSetupBothWays)).selected, isTrue);
+    await tapOn(tester, find.text(currentL10n.towards('Château de Vincennes')));
+    await tapOn(tester, find.text(currentL10n.widgetSetupConfirm));
+
+    expect(widgets.data['w6_filter'], metro1.id);
+    final direction = WidgetDirection.decode(widgets.data['w6_directions']!)!;
+    expect(direction.key, metro1.id);
+    expect(direction.value.id, 0);
+    expect(direction.value.towards, ['Château de Vincennes', gareDeLyon.name, nation.name]);
+    // The standard board's metro 1 goes to Nation: shown
+    expect(widgets.data['w6_rows'], startsWith('1|'));
 
     await closeApp(tester);
   });

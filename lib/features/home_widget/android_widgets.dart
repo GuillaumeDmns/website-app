@@ -7,13 +7,16 @@ import '../../core/api/models.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_request.dart';
+import '../lines/line_screen.dart' show plainName;
 
 /// Android's home screen widgets (`NextDepartures.kt`): each one shows the next departures of the stop its user chose
 /// for it (`WidgetSetupScreen`), all its lines or the ones kept. What a widget reads is kept per widget id, as strings,
 /// by home_widget: `w<id>_stop_id`, `w<id>_stop_name`, `w<id>_filter` (the ids of the lines kept, one per line of text;
-/// none: every line), `w<id>_rows` ([androidWidgetRows]), `w<id>_message` (shown without rows), `w<id>_stale` (shown
+/// none: every line), `w<id>_directions` (a line's direction kept, [WidgetDirection.encode], one per line of text; none:
+/// both ways), `w<id>_rows` ([androidWidgetRows]), `w<id>_message` (shown without rows), `w<id>_stale` (shown
 /// once its rows have all left, the data too old: when they date from, the message refreshing them on a tap) and
-/// `w<id>_updated` (when, as shown in its header). The widget draws itself again as its departures leave, and says
+/// `w<id>_updated` (when, as shown in its header) with `w<id>_updated_at` (the same in ms since the epoch: the widget says
+/// older data as such, "Données de 18:12", without the real-time color). The widget draws itself again as its departures leave, and says
 /// how long until them within the hour when it can be drawn every minute (`NextDepartures.kt`); it is fetched again
 /// every 15 min while the screen is on (`WidgetRefreshWorker.kt`) and when the app's home page shows.
 const _qualifiedName = 'com.guillaumedamiens.app.NextDepartures';
@@ -28,14 +31,44 @@ String _key(int widgetId, String name) => 'w${widgetId}_$name';
 /// What the user chose for a widget
 @immutable
 class WidgetChoice {
-  const WidgetChoice({required this.stopId, required this.stopName, this.lines});
+  const WidgetChoice({required this.stopId, required this.stopName, this.lines, this.directions = const {}});
 
   final String stopId;
   final String stopName;
 
-  /// The ids of the lines shown, each in all its directions (a big station has dozens of destinations: choosing among
-  /// them was a long list); null: all of them
+  /// The ids of the lines shown (a big station has dozens of destinations: choosing among them was a long list); null:
+  /// all of them
   final Set<String>? lines;
+
+  /// Per line id, the one direction shown (audit W1: Bécon's five destinations of the L); a line without one: both ways
+  final Map<String, WidgetDirection> directions;
+}
+
+/// A line's direction a widget keeps: its id in the line's detail and the names of the stops it goes to from the
+/// widget's stop, which a departure's destination is one of (its terminus, or a stop where a short train ends)
+@immutable
+class WidgetDirection {
+  const WidgetDirection({required this.id, required this.towards});
+
+  final int id;
+  final List<String> towards;
+
+  /// Whether a departure to [destination] goes this way: named after one of its stops, the one starting with the
+  /// other's words ("La Défense (voie Perronet Nord)")
+  bool goesTo(String destination) {
+    final plain = plainName(destination);
+    return plain.isNotEmpty &&
+        towards.map(plainName).any((name) => name.isNotEmpty && (name == plain || plain.startsWith('$name ') || name.startsWith('$plain ')));
+  }
+
+  /// `C01740|1|Clichy - Levallois;Paris Saint-Lazare`
+  String encode(String lineId) => '$lineId|$id|${towards.map((name) => name.replaceAll(RegExp(r'[|;\n]'), ' ')).join(';')}';
+
+  static MapEntry<String, WidgetDirection>? decode(String text) {
+    final parts = text.split('|');
+    final id = parts.length == 3 ? int.tryParse(parts[1]) : null;
+    return id == null ? null : MapEntry(parts[0], WidgetDirection(id: id, towards: parts[2].split(';')));
+  }
 }
 
 /// The widget's rows: one per line and direction (of [lines] when given), the soonest first, at most
@@ -43,11 +76,11 @@ class WidgetChoice {
 /// being the next departures as `seconds since the epoch:state` joined by commas (`state`: `l` real time, `d` late,
 /// `s` scheduled). The widget makes the time left or the clock time out of them when it is drawn.
 @visibleForTesting
-String androidWidgetRows(StopDepartures departures, {Set<String>? lines}) {
+String androidWidgetRows(StopDepartures departures, {Set<String>? lines, Map<String, WidgetDirection> directions = const {}}) {
   String field(String? value) => (value ?? '').replaceAll('|', '/').replaceAll('\n', ' ');
   final groups = [
     for (final line in departures.lines)
-      if (lines == null || lines.contains(line.line.id))
+      if ((lines == null || lines.contains(line.line.id)) && (directions[line.line.id]?.goesTo(line.destination) ?? true))
         if (line.departures.where((departure) => !departure.cancelled).toList() case final upcoming when upcoming.isNotEmpty)
           (line: line, upcoming: upcoming),
   ]..sort((a, b) => a.upcoming.first.time.compareTo(b.upcoming.first.time));
@@ -88,10 +121,12 @@ Future<WidgetChoice?> readWidgetChoice(int widgetId) async {
     return null;
   }
   final filter = await HomeWidget.getWidgetData<String>(_key(widgetId, 'filter'));
+  final directions = await HomeWidget.getWidgetData<String>(_key(widgetId, 'directions'));
   return WidgetChoice(
     stopId: stopId,
     stopName: await HomeWidget.getWidgetData<String>(_key(widgetId, 'stop_name')) ?? '',
     lines: filter == null || filter.isEmpty ? null : filter.split('\n').toSet(),
+    directions: Map.fromEntries((directions ?? '').split('\n').map(WidgetDirection.decode).nonNulls),
   );
 }
 
@@ -102,7 +137,10 @@ Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures 
       'stop_id': choice.stopId,
       'stop_name': choice.stopName,
       'filter': choice.lines?.join('\n'),
-      ...widgetContent(departures, DateTime.now(), lines: choice.lines),
+      'directions': choice.directions.isEmpty
+          ? null
+          : choice.directions.entries.map((entry) => entry.value.encode(entry.key)).join('\n'),
+      ...widgetContent(departures, DateTime.now(), lines: choice.lines, directions: choice.directions),
     });
     await _fetched(DateTime.now());
     await _redraw();
@@ -113,8 +151,9 @@ Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures 
 
 /// What a widget shows of [departures]: its rows, else why there is none, and when they were fetched
 @visibleForTesting
-Map<String, String?> widgetContent(StopDepartures departures, DateTime now, {Set<String>? lines}) {
-  final rows = androidWidgetRows(departures, lines: lines);
+Map<String, String?> widgetContent(StopDepartures departures, DateTime now,
+    {Set<String>? lines, Map<String, WidgetDirection> directions = const {}}) {
+  final rows = androidWidgetRows(departures, lines: lines, directions: directions);
   return {
     'rows': rows.isEmpty ? null : rows,
     'message': rows.isEmpty ? currentL10n.widgetNoDeparture : null,
@@ -122,6 +161,9 @@ Map<String, String?> widgetContent(StopDepartures departures, DateTime now, {Set
     // "Aucun départ prochainement", which it said 11 hours later
     'stale': rows.isEmpty ? null : currentL10n.widgetStale(formatClock(now)),
     'updated': formatClock(now),
+    'updated_at': '${now.millisecondsSinceEpoch}',
+    // Its departures still to come, but fetched long ago: said as such in its header
+    'old': currentL10n.dataFrom(formatClock(now)),
   };
 }
 
@@ -148,7 +190,7 @@ Future<void> refreshAndroidWidgets(MobilityApi api) async {
     final now = DateTime.now();
     for (final MapEntry(key: id, value: choice) in choices.entries) {
       await _save(id, switch (fetched[choice.stopId]) {
-        final departures? => widgetContent(departures, now, lines: choice.lines),
+        final departures? => widgetContent(departures, now, lines: choice.lines, directions: choice.directions),
         null => {'updated': currentL10n.widgetFailedAt(formatClock(now))},
       });
     }

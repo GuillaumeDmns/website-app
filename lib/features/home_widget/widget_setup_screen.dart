@@ -15,6 +15,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorites_controller.dart';
+import '../lines/line_screen.dart' show leaves, lineDetailProvider;
 import 'android_widgets.dart';
 
 /// The stops of a query, nothing else (the widget shows a stop's departures). Without the user's position: the widget's
@@ -61,7 +62,7 @@ class _NativeWidgetBridge implements WidgetBridge {
 WidgetBridge widgetBridge = _NativeWidgetBridge();
 
 /// Chooses what an Android home screen widget shows (design 2): the stop (favorite stops first, then a search), then,
-/// if the user wants, the lines among its departures. Opened by Android when the widget is placed or
+/// if the user wants, the lines among its departures, and for each line kept one of its directions (audit W1). Opened by Android when the widget is placed or
 /// reconfigured ([configure]: the page ends the system's setup), and from a widget without stop.
 class WidgetSetupScreen extends ConsumerStatefulWidget {
   const WidgetSetupScreen({super.key, required this.widgetId, this.configure = false});
@@ -83,6 +84,9 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
 
   /// Ids of the lines kept; null: all of them
   Set<String>? _lines;
+
+  /// Per line id kept, its one direction shown; a line without: both ways
+  var _directions = <String, WidgetDirection>{};
   bool _saving = false;
 
   late final _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(widgetTimeLeftProvider));
@@ -97,6 +101,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
         setState(() {
           _stop = (id: choice.stopId, name: choice.stopName);
           _lines = choice.lines;
+          _directions = {...choice.directions};
         });
       }
     }).catchError((Object _) {});
@@ -122,6 +127,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
   void _choose(String id, String name) => setState(() {
         _stop = (id: id, name: name);
         _lines = null;
+        _directions = {};
       });
 
   /// [ids]: one line as the traveller sees it (the RER D and R come under two ids, from the RATP and the SNCF)
@@ -131,6 +137,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
           _lines = ids;
         } else if (kept.containsAll(ids)) {
           kept.removeAll(ids);
+          _directions = {..._directions}..removeWhere((id, _) => ids.contains(id));
           _lines = kept.isEmpty ? null : kept;
         } else {
           _lines = {...kept, ...ids};
@@ -154,7 +161,12 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
     HapticFeedback.lightImpact();
     await saveWidgetChoice(
       widget.widgetId,
-      WidgetChoice(stopId: stop.id, stopName: stop.name, lines: _lines),
+      WidgetChoice(
+        stopId: stop.id,
+        stopName: stop.name,
+        lines: _lines,
+        directions: _lines == null ? const {} : {for (final entry in _directions.entries) if (_lines!.contains(entry.key)) entry.key: entry.value},
+      ),
       departures,
     );
     if (!mounted) {
@@ -340,7 +352,10 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                         FilterChip(
                           label: Text(context.l10n.widgetSetupAll),
                           selected: _lines == null,
-                          onSelected: (_) => setState(() => _lines = null),
+                          onSelected: (_) => setState(() {
+                            _lines = null;
+                            _directions = {};
+                          }),
                         ),
                         // The badge alone: a line in all its directions
                         for (final (:line, :ids) in lines.values)
@@ -359,6 +374,20 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                           ),
                       ],
                     ),
+                  // Each line kept: which way, when more than one leaves this stop
+                  for (final (:line, :ids) in lines.values)
+                    if (_lines?.containsAll(ids) ?? false)
+                      _DirectionChoice(
+                        stopId: stopId,
+                        line: line,
+                        chosen: _directions[ids.first]?.id,
+                        onChanged: (direction) => setState(() {
+                          _directions = {..._directions}..removeWhere((id, _) => ids.contains(id));
+                          if (direction != null) {
+                            _directions.addAll({for (final id in ids) id: direction});
+                          }
+                        }),
+                      ),
                 ],
               ),
             ),
@@ -411,4 +440,79 @@ class _StopTile extends StatelessWidget {
               ),
         onTap: onTap,
       );
+}
+
+/// The directions of a line leaving [stopId], as they show on its departures: each named after where it goes from
+/// there ([WidgetDirection.towards]: every stop after this one, a short train's end included)
+@visibleForTesting
+List<({WidgetDirection direction, List<String> destinations})> directionsLeaving(LineDetail detail, String stopId) => [
+      for (final direction in detail.directions)
+        if (direction.branches.where((branch) => leaves(branch, stopId)).toList() case final branches when branches.isNotEmpty)
+          (
+            direction: WidgetDirection(
+              id: direction.directionId,
+              towards: {
+                for (final branch in branches) ...[
+                  branch.headsign,
+                  for (final stop in branch.stops.skip(branch.stops.indexWhere((stop) => stop.id == stopId) + 1)) stop.name,
+                ],
+              }.toList(),
+            ),
+            // Its termini from here, the busiest first
+            destinations: ({for (final branch in branches..sort((a, b) => b.tripCount.compareTo(a.tripCount))) branch.headsign}).toList(),
+          ),
+    ];
+
+/// Which way a line kept goes on the widget: both, or one of the directions leaving the stop (its termini named);
+/// nothing when only one leaves (a terminus)
+class _DirectionChoice extends ConsumerWidget {
+  const _DirectionChoice({required this.stopId, required this.line, required this.chosen, required this.onChanged});
+
+  final String stopId;
+  final LineSummary line;
+
+  /// The direction chosen; null: both ways
+  final int? chosen;
+  final ValueChanged<WidgetDirection?> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(lineDetailProvider(line.id)).value;
+    final directions = detail == null ? const <({WidgetDirection direction, List<String> destinations})>[] : directionsLeaving(detail, stopId);
+    if (directions.length < 2) {
+      return const SizedBox.shrink();
+    }
+    String towards(List<String> destinations) => context.l10n.towards(
+          destinations.length > 2 ? '${destinations.take(2).join(', ')}…' : destinations.join(', '),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 6), child: LineBadge(line, size: 24)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(context.l10n.widgetSetupBothWays),
+                  selected: chosen == null,
+                  onSelected: (_) => onChanged(null),
+                ),
+                for (final (:direction, :destinations) in directions)
+                  ChoiceChip(
+                    label: Text(towards(destinations), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    selected: chosen == direction.id,
+                    onSelected: (_) => onChanged(direction),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

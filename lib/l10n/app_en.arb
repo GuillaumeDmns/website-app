@@ -568,6 +568,7 @@
   "widgetSetupFavorites": "Favorite stops",
   "widgetSetupEmpty": "Search for the stop whose next departures the widget will show.",
   "widgetSetupLines": "Lines to show",
+  "widgetSetupBothWays": "Both ways",
   "widgetSetupAll": "All",
   "widgetSetupChange": "Change stop",
   "widgetSetupConfirm": "Show on the widget",
