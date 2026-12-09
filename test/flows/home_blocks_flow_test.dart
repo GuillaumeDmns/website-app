@@ -107,4 +107,32 @@ void main() {
 
     await closeApp(tester);
   });
+
+  testWidgets("a stop searched from \"Un arrêt\" is starred and gets one block, never two", (tester) async {
+    final store = await pumpApp(tester, standardBackend());
+    await openEdit(tester);
+    await tapOn(tester, find.text(currentL10n.blockStop));
+    await tapOn(tester, find.text(currentL10n.blockSearchStop));
+    await tester.enterText(find.byType(TextField), 'chatelet');
+    await settle(tester);
+    await tapOn(tester, find.widgetWithText(ListTile, 'Châtelet (Paris)'));
+
+    expect(store.values['favorites'], contains(chatelet.id));
+    expect(editRows(tester).where((title) => title == 'Châtelet'), hasLength(1));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('every stop around in a block, buses hidden over the map: "À proximité" says they are above', (tester) async {
+    final starred = Favorite(id: -1, kind: FavoriteKind.stop, label: 'Châtelet', lat: chatelet.lat, lon: chatelet.lon, stopAreaId: chatelet.id, stop: chatelet);
+    await pumpApp(tester, standardBackend(), store: MemoryStore({
+      'favorites': [starred.toJson()],
+      'map_hidden_kinds': ['bus'],
+    }));
+    await scrollTo(tester, find.byType(NearbyDeparturesList));
+    expect(find.text(currentL10n.nearbyAllSaved), findsOneWidget);
+    expect(find.text(currentL10n.nearbyNothingForMode), findsNothing);
+
+    await closeApp(tester);
+  });
 }

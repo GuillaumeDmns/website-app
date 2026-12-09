@@ -289,9 +289,8 @@ class NearbyDeparturesList extends ConsumerWidget {
                 case final lines when lines.isNotEmpty)
               departures.copyWith(lines: lines),
         ];
-        // Every stop around in the blocks above
-        if (shown.isEmpty && stops.isNotEmpty && above.isNotEmpty &&
-            stops.every((departures) => above.any((block) => block.stopId == departures.stop.id))) {
+        // Nothing left: what is around is in the blocks above (the kinds hidden aside, said over the list)
+        if (shown.isEmpty && stops.any((departures) => above.any((block) => block.stopId == departures.stop.id))) {
           return Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
             child: Text(context.l10n.nearbyAllSaved, style: Theme.of(context).textTheme.bodySmall),

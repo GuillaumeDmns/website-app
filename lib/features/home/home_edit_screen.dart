@@ -169,6 +169,9 @@ class HomeEditScreen extends ConsumerWidget {
           messenger.showSnackBar(SnackBar(content: Text(currentL10n.favoriteNotSaved('$e'))));
           return;
         }
+        // Starred: its block comes by itself at the bottom (taken off before: back), never twice
+        await layout.starred(StopBlock(stopId: stopId).hideKey);
+        return;
       }
     }
     await layout.add(StopBlock(stopId: stopId));
