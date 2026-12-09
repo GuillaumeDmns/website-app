@@ -323,7 +323,8 @@ class _GoScreenState extends ConsumerState<GoScreen> {
   /// The next turn of the walk, named where it is, like Citymapper: `↰ Rue Cantin`
   MapPin? _turnPin(GoState state) {
     final step = state.tracker.stepOf(state.progress);
-    if (step == null || step.isRide) {
+    // Still in the station out of a ride: no turn of the walk yet (G7)
+    if (step == null || step.isRide || goInStation(state)) {
       return null;
     }
     final maneuver = nextManeuver(step, state.progress.along);
