@@ -11,8 +11,6 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import '../../app/routes.dart';
 import '../../app/shell.dart';
 import '../../app/theme.dart';
-import '../../core/storage/local_store.dart';
-import '../../core/platform/share.dart';
 import '../../core/api/models.dart';
 import '../../core/config.dart';
 import '../../core/location/location_providers.dart';
@@ -27,6 +25,7 @@ import '../journey/station_accesses.dart';
 import '../journey/widgets/journey_map.dart';
 import '../stops/stop_screen.dart';
 import 'go_trace.dart';
+import 'go_trace_export.dart';
 import 'go_cards.dart';
 import 'go_controller.dart';
 import 'go_guidance.dart';
@@ -586,19 +585,13 @@ class GoGpsStats extends ConsumerWidget {
             icon: const Icon(Icons.flag_outlined),
             onPressed: () => _flag(context, ref),
           ),
-          // The sessions' traces, to play a journey GO got wrong again in the tests
+          // The sessions' traces, one chosen in a list, to play a journey GO got wrong again in the tests
           IconButton(
             visualDensity: VisualDensity.compact,
             iconSize: 18,
             tooltip: context.l10n.goExportTrace,
             icon: const Icon(Icons.ios_share),
-            onPressed: () async {
-              await ref.read(goTraceProvider)?.flush();
-              final text = await GoTrace.export(ref.read(localStoreProvider));
-              if (context.mounted) {
-                await exportText(context, title: context.l10n.goExportTrace, fileName: 'go-traces.json', text: text);
-              }
-            },
+            onPressed: () => showGoTraceExport(context, ref),
           ),
         ],
       ),

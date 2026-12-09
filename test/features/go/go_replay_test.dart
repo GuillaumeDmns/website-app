@@ -102,7 +102,7 @@ void main() {
     expect(events.firstWhere((event) => (event as Map)['kind'] == 'flag'), containsPair('note', 'wrong train'));
     expect(((events.last as Map)['departure'] as Map)['trainNumber'], 'A');
     // Exported as text, read back
-    expect(await GoTrace.export(store), contains('"kind": "fix"'));
+    expect(GoTrace.export(sessions), contains('"kind": "fix"'));
 
     // Played again: waiting until it leaves, then on board that train, on its times six minutes late
     final replayed = await replayGoTrace(sessions.single);

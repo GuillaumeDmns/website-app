@@ -12,15 +12,15 @@ import 'go_tracker.dart';
 /// What GO received during a session and what it made of it, in the development builds: the journey, every position
 /// fix as the device gave it, the departures received for each ride, the location turned off and on, the progress as
 /// it changed, the vehicles followed, the departures chosen, and what the user said (the train taken, asked once
-/// arrived; "GO se trompe" at a moment). Exported from GO's page ("Exporter la trace"), a session is played again in
-/// the tests (`test/support/go_replay.dart`): a journey GO got wrong becomes a test. Kept on the device only, the last
-/// [sessions] sessions, written when the app leaves the screen, when the session ends and every [_flushEvery] events
+/// arrived; "GO se trompe" at a moment). Exported one by one from GO's page or the settings ("Exporter une trace",
+/// `showGoTraceExport`), a session is played again in the tests (`test/support/go_replay.dart`): a journey GO got
+/// wrong becomes a test. Kept on the device only, the last [sessions] sessions, written when the app leaves the screen, when the session ends and every [_flushEvery] events
 /// (each write rewrites the whole preferences file on Android).
 class GoTrace {
   GoTrace(this._store);
 
   static const storageKey = 'go_traces';
-  static const sessions = 3;
+  static const sessions = 5;
 
   /// A session longer than this keeps its last events (about two hours of fixes a second)
   static const _maxEvents = 8000;
@@ -159,8 +159,18 @@ class GoTrace {
     return json is List ? [for (final session in json) if (session is Map) session.cast<String, Object?>()] : [];
   }
 
-  /// The sessions kept, as the text exported
-  static Future<String> export(LocalStore store) async => const JsonEncoder.withIndent(' ').convert(await read(store));
+  /// [sessions] as the text exported: a list, as `traces/` holds them
+  static String export(List<Map<String, Object?>> sessions) => const JsonEncoder.withIndent(' ').convert(sessions);
+
+  /// The file a session is exported to: `go-trace-2026-12-08_0904.json`, after when it started
+  static String fileName(String session) {
+    final start = DateTime.tryParse(session);
+    if (start == null) {
+      return 'go-trace.json';
+    }
+    String two(int value) => value.toString().padLeft(2, '0');
+    return 'go-trace-${start.year}-${two(start.month)}-${two(start.day)}_${two(start.hour)}${two(start.minute)}.json';
+  }
 
   /// Through JSON: nested objects as plain maps
   static Object? _json(Object value) => jsonDecode(jsonEncode(value));

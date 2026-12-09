@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/routes.dart';
 import '../../app/shell.dart';
 import '../../app/theme.dart';
+import '../../core/config.dart';
 import '../../core/platform/notification_access.dart';
 import '../../core/telemetry/statistics.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
+import '../go/go_trace_export.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_request.dart';
 
@@ -22,7 +24,8 @@ final notificationsEnabledProvider = FutureProvider.autoDispose<bool?>((ref) {
 
 /// The app's settings in one page (`/settings`, from the account sheet; audit R1): the language as a list, what every
 /// journey search applies (walking speed, step-free journeys: also chosen under the search, kept the same), the
-/// notifications (Android) and the anonymous statistics (also under what they are, on the privacy page).
+/// notifications (Android) and the anonymous statistics (also under what they are, on the privacy page); in the
+/// development and beta builds, GO's traces to export (no session started to get at a past one).
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -128,6 +131,15 @@ class SettingsScreen extends ConsumerWidget {
           trailing: Icon(Icons.chevron_right, color: muted),
           onTap: () => context.push(Routes.privacy),
         ),
+        if (AppConfig.isDev || AppConfig.isBeta) ...[
+          heading(l10n.settingsDevelopment),
+          ListTile(
+            leading: const Icon(Icons.route_outlined),
+            title: Text(l10n.goTracesTitle),
+            trailing: Icon(Icons.chevron_right, color: muted),
+            onTap: () => showGoTraceExport(context, ref),
+          ),
+        ],
       ],
     );
   }
