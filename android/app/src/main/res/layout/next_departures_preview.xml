@@ -65,20 +65,22 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="08:11"
-            android:textColor="@color/widget_text_muted"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:gravity="end"
             android:minWidth="44dp"
             android:text="3 min"
             android:textColor="@color/widget_live"
             android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:gravity="end"
+            android:minWidth="40dp"
+            android:text="11 min"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -127,20 +129,22 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="08:12"
-            android:textColor="@color/widget_text_muted"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:gravity="end"
             android:minWidth="44dp"
             android:text="4 min"
             android:textColor="@color/widget_live"
             android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:gravity="end"
+            android:minWidth="40dp"
+            android:text="9 min"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -189,19 +193,21 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="08:19"
-            android:textColor="@color/widget_text_muted"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:gravity="end"
             android:minWidth="44dp"
             android:text="6 min"
             android:textColor="@color/widget_late"
             android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:gravity="end"
+            android:minWidth="40dp"
+            android:text="21 min"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>
