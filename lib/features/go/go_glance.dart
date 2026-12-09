@@ -439,14 +439,15 @@ bool sameDestination(String? a, String? b) {
 /// The unit under a departure's figure: minutes for a number, none for a word ("maintenant", "à quai")
 String? _unitOf(String figure) => int.tryParse(figure) == null ? null : currentL10n.minutesUnit;
 
-/// The figure of a departure waited for: "à quai" when the real time says it is there, else its minutes, "maintenant"
-/// within 30 s and once its time is past (a late vehicle not gone yet): never a red header without a figure
+/// The figure of a departure waited for, as the departure lists say it (F1): "à quai" ("à l'arrêt" for a bus) when the
+/// real time says it is there, within 30 s and once its time is past (a late vehicle not gone yet), else its minutes:
+/// never a red header without a figure
 String _departureFigure(DateTime departure, DateTime now, Departure? vehicle, LineSummary? line) {
-  // As the departure lists say it (F1): at the platform whatever its time
-  if (vehicle?.atStop == true && line != null) {
+  final minutes = minutesLeft(departure.difference(now));
+  // As the departure lists say it (F1): at the platform when the real time says so, or within 30 s and past its time
+  if (line != null && (vehicle?.atStop == true || minutes == 0)) {
     return atStopLabel(line.mode);
   }
-  final minutes = minutesLeft(departure.difference(now));
   return minutes > 0 ? '$minutes' : currentL10n.now;
 }
 

@@ -63,9 +63,9 @@ void main() {
     expect(glance.kicker, 'Châtelet · Voie 2');
     expect(glance.place, contains(currentL10n.goBoard(currentL10n.boardFront)));
     expect(glance.tone, GoTone.ok);
-    // Leaving now: act
+    // Leaving now: act; "à quai" as the departure lists say it (F1)
     final now = goGlance(state(waiting), at(6));
-    expect(now.hero, currentL10n.now);
+    expect(now.hero, currentL10n.vehicleAtPlatform);
     expect(now.heroUnit, isNull);
     expect(now.tone, GoTone.urgent);
   });
@@ -74,8 +74,8 @@ void main() {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final late = goGlance(state(waiting), at(8));
     expect(late.tone, GoTone.urgent);
-    expect((late.hero, late.heroUnit), (currentL10n.now, null));
-    expect(goLiveUpdate(state(waiting), at(8)).chip, currentL10n.now);
+    expect((late.hero, late.heroUnit), (currentL10n.vehicleAtPlatform, null));
+    expect(goLiveUpdate(state(waiting), at(8)).chip, currentL10n.vehicleAtPlatform);
     // The real time says it is there
     final there = state(waiting).copyWith(vehicle: () => departure(at(6)).copyWith(atStop: true));
     expect(goGlance(there, at(8)).hero, currentL10n.vehicleAtPlatform);
