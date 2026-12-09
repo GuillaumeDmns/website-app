@@ -696,6 +696,27 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('arrived: the time early or late counted on the minutes shown; said arrived far off, no summary (G10)', (tester) async {
+    DateTime minute(DateTime time) {
+      final local = time.toLocal();
+      return DateTime(local.year, local.month, local.day, local.hour, local.minute);
+    }
+    // 3 min 40 s before the plan
+    final arrivedAt = plan.arrival.subtract(const Duration(minutes: 3, seconds: 40));
+    final early = minute(plan.arrival).difference(minute(arrivedAt)).inMinutes;
+    const destination = LatLng(48.8475, 2.4000);
+    await openGo(tester, followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: arrivedAt), position: destination));
+    expect(find.text(currentL10n.goArrivedVsPlanned(formatClock(arrivedAt), formatClock(plan.arrival))), findsOneWidget);
+    expect(find.text(currentL10n.goMinutesEarly(early)), findsOneWidget);
+    await closeApp(tester);
+
+    // "Je suis arrivé" tapped 1 km before
+    await openGo(tester, followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: arrivedAt), position: const LatLng(48.8565, 2.4000)));
+    expect(find.text(currentL10n.goArrivedVsPlanned(formatClock(arrivedAt), formatClock(plan.arrival))), findsNothing);
+    expect(find.textContaining(currentL10n.goMinutesEarly(early)), findsNothing);
+    await closeApp(tester);
+  });
+
   testWidgets('arrived, "Itinéraire retour": the journeys back from here, not the home page', (tester) async {
     const start = JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
     final arrived = followed(GoProgress(step: 3, phase: GoPhase.arrived, arrivedAt: inMinutes(17)), request: const JourneyRequest(from: start));
