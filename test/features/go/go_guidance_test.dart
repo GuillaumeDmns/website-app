@@ -198,6 +198,31 @@ void main() {
     });
   });
 
+  group('the pace on foot (G9)', () {
+    const home = LatLng(48.8600, 2.3400);
+    LatLng north(double meters) => LatLng(home.latitude + meters / 111320, home.longitude);
+
+    test('a phone lying on a desk: its GPS noise, a few m/s, is no pace', () {
+      final pace = GoWalkPace();
+      // 2 m/s said, the position wandering 5 m around, every 2 s for a minute
+      for (var second = 0; second <= 60; second += 2) {
+        pace.add(north(second % 4 == 0 ? 0 : 5), at(0, second), 8, 2.0);
+      }
+      expect(pace.pace, isNull);
+    });
+
+    test('walking: the speed said, once the position really went that way', () {
+      final pace = GoWalkPace();
+      for (var second = 0; second <= 30; second += 2) {
+        pace.add(north(1.3 * second), at(0, second), 8, 1.3);
+      }
+      expect(pace.pace, closeTo(1.3, 0.01));
+      // Rough fixes say nothing
+      pace.add(north(500), at(1), 60, 5);
+      expect(pace.pace, closeTo(1.3, 0.01));
+    });
+  });
+
   group('out of a ride (G7)', () {
     // Off the metro at Nation, the walk to Cours de Vincennes not joined yet: on the platform, rough positions jumping
     final off = state(const GoProgress(step: 2, phase: GoPhase.moving), position: const LatLng(48.8600, 2.4100));

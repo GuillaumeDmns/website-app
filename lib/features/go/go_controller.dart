@@ -108,7 +108,7 @@ class GoController extends Notifier<GoState?> {
   bool _shown = true;
 
   /// The user's pace on the moves (m/s), averaged over the fixes
-  double? _walkSpeed;
+  final _walkPace = GoWalkPace();
 
   /// A move ridden in a vehicle, from the fixes' speeds
   final _vehicleSpeed = GoVehicleSpeed();
@@ -689,7 +689,7 @@ class GoController extends Notifier<GoState?> {
     _closeTimer = null;
     // One live notification: the journey's, not a departure followed from a stop
     ref.read(departureFollowProvider.notifier).handOver();
-    _walkSpeed = null;
+    _walkPace.reset();
     _vehicleSpeed.reset();
     _turnFelt = null;
     // Another journey: its rides are not the ones chosen nor boarded
@@ -854,10 +854,9 @@ class GoController extends Notifier<GoState?> {
     if (step != null && !step.isRide) {
       _vehicleSpeed.add(step.section.kind, speed);
     }
-    // The pace on foot or by bike, from decent fixes while moving
-    if (step != null && !step.isRide && speed != null && speed >= 0.5 && speed <= 9 && position.accuracy <= 30) {
-      final pace = _walkSpeed;
-      _walkSpeed = pace == null ? speed : pace + (speed - pace) * 0.2;
+    // The pace on foot or by bike, from decent fixes while really moving (G9)
+    if (step != null && !step.isRide) {
+      _walkPace.add(LatLng(position.latitude, position.longitude), position.timestamp, position.accuracy, speed);
     }
     _smoother.fix(
       LatLng(position.latitude, position.longitude),
@@ -1025,10 +1024,10 @@ class GoController extends Notifier<GoState?> {
 
     if (progress.step != current.progress.step) {
       // A new move: its own pace (on foot after a bike, say)
-      _walkSpeed = null;
+      _walkPace.reset();
       _vehicleSpeed.reset();
     }
-    var next = current.copyWith(progress: progress, position: position, walkSpeed: _walkSpeed, inVehicle: _vehicleSpeed.inVehicle);
+    var next = current.copyWith(progress: progress, position: position, walkSpeed: _walkPace.pace, inVehicle: _vehicleSpeed.inVehicle);
     // The vehicle kept on its own is said until the user is on board (or elsewhere)
     if (current.retained case final retained?
         when progress.step != retained.step || progress.phase != GoPhase.waiting) {

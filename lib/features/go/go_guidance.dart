@@ -368,6 +368,54 @@ MapFollow? goFollow(GoState state, int shownStep, {double startAlong = 0}) {
 /// A walk's first meters are seen from above (see [goFollow])
 const _overheadFirst = 30.0;
 
+/// The user's pace on a move (m/s), from the fixes' speeds while really moving (G9): the device's speed only counts
+/// when the position went farther, over [_span] to [_kept], than the two fixes' accuracies together (10 m at least),
+/// at a pace not far below that speed. A phone lying on a desk reports a few m/s of GPS noise and stays put: 14 min of walk
+/// no longer become 9.
+class GoWalkPace {
+  /// Over this long at least, the position must have moved
+  static const _span = Duration(seconds: 8);
+
+  /// Fixes kept to look back that far
+  static const _kept = Duration(seconds: 30);
+
+  final _fixes = <({DateTime at, LatLng position, double accuracy})>[];
+  double? _pace;
+
+  /// The pace measured, null until known
+  double? get pace => _pace;
+
+  void reset() {
+    _fixes.clear();
+    _pace = null;
+  }
+
+  /// A fix at [position] of [accuracy] (m), [at], the device saying [speed] (m/s, its sure part)
+  void add(LatLng position, DateTime at, double accuracy, double? speed) {
+    if (accuracy > 30) {
+      return;
+    }
+    _fixes
+      ..removeWhere((fix) => at.difference(fix.at) > _kept)
+      ..add((at: at, position: position, accuracy: accuracy));
+    if (speed == null || speed < 0.5 || speed > 9) {
+      return;
+    }
+    // From the oldest fix kept: over up to 30 s, the accuracies matter less than the way walked
+    final earlier = _fixes.first;
+    final seconds = at.difference(earlier.at).inMilliseconds / 1000;
+    if (seconds < _span.inSeconds) {
+      return;
+    }
+    final moved = metersBetween(earlier.position, position);
+    if (moved < math.max(10, earlier.accuracy + accuracy) || moved / seconds < speed / 2) {
+      return;
+    }
+    final pace = _pace;
+    _pace = pace == null ? speed : pace + (speed - pace) * 0.2;
+  }
+}
+
 /// Whether a move is ridden in a vehicle the journey doesn't know of: faster than on foot (4.5 m/s) or by bike (9 m/s)
 /// two fixes in a row; back on foot after fifteen slower than 60 % of that (a red light doesn't make a car a walk)
 class GoVehicleSpeed {
