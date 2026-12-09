@@ -443,14 +443,10 @@ class _FlutterMainMapState extends ConsumerState<FlutterMainMap> with TickerProv
             listenable: widget.panel ?? const AlwaysStoppedAnimation(0),
             builder: (context, _) => MyLocationButton(bottom: _inset(widget.panel?.live), onPressed: () => _toUser(user)),
           ),
-        RichAttributionWidget(
-          alignment: AttributionAlignment.bottomLeft,
+        ExpandableAttributionLayer(
+          alignment: Alignment.bottomLeft,
           // Full credits on the About page
-          attributions: [
-            TextSourceAttribution('OpenFreeMap © OpenMapTiles', onTap: null),
-            TextSourceAttribution('Île-de-France Mobilités', onTap: null),
-            TextSourceAttribution('© contributeurs OpenStreetMap', onTap: null),
-          ],
+          expandedBuilder: (_) => const Text('OpenFreeMap © OpenMapTiles · Île-de-France Mobilités · © contributeurs OpenStreetMap'),
         ),
       ],
     );
