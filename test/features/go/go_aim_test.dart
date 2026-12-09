@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/platform/live_journey.dart';
@@ -44,7 +45,7 @@ void main() {
       );
 
   /// GO started on the RER A of [planned] (minutes from now), the departures listed being [listed]'s
-  Future<({ProviderContainer container, GoController controller, void Function(List<Ride>) list, void Function(int, int, {double accuracy, double along}) fix, DateTime Function() now, void Function(DateTime) setNow})>
+  Future<({ProviderContainer container, GoController controller, FakeBackend backend, void Function(List<Ride>) list, void Function(int, int, {double accuracy, double along, double north, double speed}) fix, DateTime Function() now, void Function(DateTime) setNow})>
       harness(List<Ride> listed, {int planned = 6, LineSummary line = lineL}) async {
     var time = at(0);
     var rides = listed;
@@ -67,15 +68,17 @@ void main() {
     return (
       container: container,
       controller: controller,
+      backend: backend,
       list: (List<Ride> next) {
         rides = next;
         container.invalidate(rideOptionsProvider);
       },
-      fix: (int minutes, int seconds, {double accuracy = 8, double along = 0}) {
+      // [north]: that many meters north of the line, at [speed] (m/s)
+      fix: (int minutes, int seconds, {double accuracy = 8, double along = 0, double north = 0, double speed = 0}) {
         time = at(minutes, seconds);
         final point = step.line.pointAt(along);
-        fixes.add(Position(latitude: point.latitude, longitude: point.longitude, timestamp: time, accuracy: accuracy,
-            altitude: 0, altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0.5));
+        fixes.add(Position(latitude: point.latitude + north / 111320, longitude: point.longitude, timestamp: time, accuracy: accuracy,
+            altitude: 0, altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: speed, speedAccuracy: 0.5));
       },
       now: () => time,
       setNow: (DateTime value) => time = value,
@@ -144,5 +147,120 @@ void main() {
     expect(aimed.vehicle?.time, at(8));
     expect(goGlance(aimed, metro.now()).action, currentL10n.goTake(metro1.label));
     metro.controller.stop();
+  });
+
+  group('missed again and again (G4)', () {
+    test('no boarding 30 min past the departure first aimed at: GO ends, and says so', () async {
+      final go = await harness([train('A', at(6), at(6))]);
+      go.fix(4, 0);
+      await pumpEventQueue();
+      // Standing there (a new position each time: the same one given again would be no fix)
+      for (var minute = 10; minute <= 35; minute += 5) {
+        go.fix(minute, 0, along: minute % 2 * 4);
+        await pumpEventQueue();
+        expect(go.container.read(goControllerProvider), isNotNull, reason: 'at $minute min');
+      }
+      go.fix(36, 5, along: 2);
+      await pumpEventQueue();
+      expect(go.container.read(goControllerProvider), isNull);
+      expect(go.container.read(goEndedProvider), currentL10n.goGaveUp(lineL.label, 30));
+    });
+
+    test('walking away from the stop after it left, by precise fixes: made again from where the user is, said', () async {
+      final go = await harness([train('A', at(6), at(6))]);
+      go.fix(4, 0);
+      await pumpEventQueue();
+      final asked = go.backend.requestsTo('/api/v2/journeys').length;
+      // 350 m north, then further, on foot
+      for (final (second, north) in [(0, 380.0), (20, 410.0), (40, 440.0), (65, 475.0)]) {
+        go.fix(9, second, north: north, speed: 1.4);
+        await pumpEventQueue();
+      }
+      expect(go.backend.requestsTo('/api/v2/journeys').length, asked + 1);
+      final state = go.container.read(goControllerProvider)!;
+      expect(goGlance(state, go.now()).kicker, currentL10n.goRecalculatedHere);
+      go.controller.stop();
+    });
+
+    test('rough positions far away, or riding something: never made again', () async {
+      final go = await harness([train('A', at(6), at(6))]);
+      go.fix(4, 0);
+      await pumpEventQueue();
+      final asked = go.backend.requestsTo('/api/v2/journeys').length;
+      // The network's positions, 2 km off and drifting
+      for (final (second, north) in [(0, 2000.0), (30, 2100.0), (60, 2200.0), (90, 2300.0)]) {
+        go.fix(9, second, north: north, accuracy: 150);
+        await pumpEventQueue();
+      }
+      // Precise, but 12 m/s
+      for (final (second, north) in [(0, 400.0), (30, 760.0), (60, 1120.0), (90, 1480.0)]) {
+        go.fix(11, second, north: north, speed: 12);
+        await pumpEventQueue();
+      }
+      expect(go.backend.requestsTo('/api/v2/journeys').length, asked);
+      go.controller.stop();
+    });
+
+    test('missed a second time at the same stop: the next one aimed at without a word', () async {
+      final go = await harness([train('A', at(6), at(6)), train('B', at(12), at(12)), train('C', at(18), at(18))]);
+      // Got onto the platform late, as A left
+      go.fix(6, 30);
+      await pumpEventQueue();
+      go.list([train('B', at(12), at(12)), train('C', at(18), at(18))]);
+      go.fix(7, 30, along: 3);
+      await pumpEventQueue();
+      go.fix(8, 0, along: 6);
+      await pumpEventQueue();
+      var state = go.container.read(goControllerProvider)!;
+      expect(state.vehicle?.trainNumber, 'B');
+      expect(state.retained, isNotNull);
+      expect(goGlance(state, go.now()).action, currentL10n.goMissedShort(lineL.label));
+      // B leaves while the user still stands there, got there after... (still the same stop: missed again)
+      go.list([train('C', at(18), at(18))]);
+      for (var second = 0; second <= 120; second += 30) {
+        go.fix(14, second, along: second / 10);
+        await pumpEventQueue();
+      }
+      state = go.container.read(goControllerProvider)!;
+      expect(state.vehicle?.trainNumber, 'C');
+      expect(state.retained, isNull);
+      expect(goGlance(state, go.now()).action, isNot(currentL10n.goMissedShort(lineL.label)));
+      go.controller.stop();
+    });
+  });
+
+  test('started away from the journey (G8): said, nothing missed, the departure aimed at counts the walk there', () async {
+    final go = await harness([train('A', at(6), at(6)), train('B', at(12), at(12)), train('C', at(40), at(40))]);
+    // 1.5 km north of the stop: 23 min on foot at the speed set in the app
+    go.fix(1, 0, north: 1500);
+    await pumpEventQueue();
+    final state = go.container.read(goControllerProvider)!;
+    expect(state.progress.away, isTrue);
+    final glance = goGlance(state, go.now());
+    expect(glance.action, currentL10n.goNotAtStart);
+    expect(glance.heroUnit, 'km');
+    // Neither A nor B can be caught from there
+    expect(state.vehicle?.trainNumber, 'C');
+    expect(glance.place, contains('L de ${formatClock(at(40))}'));
+    // Long after A and B left, still there: nothing missed
+    go.fix(15, 0, north: 1510);
+    await pumpEventQueue();
+    expect(go.container.read(goControllerProvider)!.progress.issue, isNull);
+    // At the stop: no longer away
+    go.fix(30, 0);
+    await pumpEventQueue();
+    expect(go.container.read(goControllerProvider)!.progress.away, isFalse);
+    go.controller.stop();
+  });
+
+  test('started near the stop, in a train\'s platform zone 350 m down the line: away, not on the platform', () async {
+    final go = await harness([train('A', at(1), at(1)), train('B', at(15), at(15))]);
+    go.fix(0, 5, along: 350);
+    await pumpEventQueue();
+    final state = go.container.read(goControllerProvider)!;
+    expect(state.progress.away, isTrue);
+    // Not the one leaving in a minute, though along its platform's zone
+    expect(state.vehicle?.trainNumber, 'B');
+    go.controller.stop();
   });
 }

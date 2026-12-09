@@ -101,7 +101,8 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
 - **Joined**: a fix within 80 m of the path.
 - **Off the way**: `distance − accuracy > 150 m` for 1 min → `offRoute` (alert `offroute-<step>`), said with
   "Recalculer" / "Ignorer": the journey is only ever recalculated on the user's tap (`GoController.recalculate`), never on
-  its own (a train's wrong position once had GO swap the plan for a metro the user never meant to take). On foot, the
+  its own (a train's wrong position once had GO swap the plan for a metro the user never meant to take; the one
+  exception, walking away from a stop by precise fixes, is in §3, "Missed again and again"). On foot, the
   tap makes the walk again only, from where the user is to the same end (`/api/v2/journeys/walk`, Navitia's walking path
   alone), the rest of the journey kept: the rides after it keep their departure while it can be caught, else take the
   first one after the new walk (`retimeJourney` from the next section; traced as `walk`); without a walking path, or on
@@ -198,6 +199,31 @@ next ride (`_move`).
   board), once seen still there since (a precise fix on the platform after it, or rough ones it can't explain:
   `GoProgress.stillSince`; unsure, nothing changes: the real time may drop a train from its list for a minute), the
   next one is simply aimed at.
+
+**Missed again and again (G4 of the UX audit; Q5: GO decides, never asks).** The first vehicle missed at a stop is said
+(`missed-<step>`, "L manqué · Prochain départ : L de 19:05 · arrivée 12 min plus tard"); missed again there, the next
+one is aimed at without a new word (`GoController._missedSteps`, the alert given once per stop: `GoTracker.chosen`
+keeps it). Then:
+- **Walking away from the stop**: after a departure the user let go or missed, precise fixes only (30 m, new ones, not
+  the same position given again) more than 300 m from the stop, their accuracy taken off, out of the platform zone,
+  for a minute, farther and farther, on foot (2.5 m/s at most, by the fix's sure speed and between fixes: a vehicle GO
+  didn't see them board is no walking away): the journey is made again from where they are, without a tap
+  (`GoController._walkedAway`, `recalculate(fromStop: true)`; said 20 s, "Itinéraire recalculé depuis votre position").
+  One precise fix back near the stop and nothing happens; rough positions (the network's), however far, never do it.
+  The only recalculation GO makes on its own.
+- **No boarding for too long**: 30 min past the departure first aimed at for the ride waited for (at its stop, or
+  away from the start, below), GO ends (`GoController._givesUp`), and says so: a notification ("GO arrêté · Aucun
+  départ du L pris depuis 30 min") and GO's page (`goEndedProvider`). The 28 November trace (a replacement bus waited
+  for 12 km away, an hour of "manqué") ends at 19:05.
+
+**Started away from the journey (G8).** The first usable fix of a session just started (not taken up again, not
+recalculated from where the user is), more than 300 m from where the journey starts, its accuracy taken off
+(`GoTracker.started`, `GoProgress.away`): GO's header says "Vous n'êtes pas au départ", how far, where, and the
+departure aimed at there. Meanwhile nothing is missed, nobody is put on a vehicle by the clock, the platform zone
+doesn't count (350 m from Bécon's stop, at home by the tracks, was "on the platform": GO went from the 19:11 to the
+18:56 leaving in a minute), a fix nowhere on the journey is no "off the way", and the departure aimed at counts the walk
+there (`readyAtRide`: the straight way a third longer, at the walking speed set in the app). No longer away once a fix
+is within 150 m of where the step in progress starts (its accuracy added, 30 m at most), or on the first move's path.
 
 **Not there yet by the clock**: a fresh fix, however rough, on the ride's line give or take its accuracy (off it by less than its accuracy + 200 m) and more than its accuracy + 500 m before where the user gets off keeps the clock from having them get off (`_roughlyBehind`; 30 November: 273 m off the line at 200 m accuracy, 2.2 km before Bécon).
 
@@ -417,6 +443,9 @@ Relocation also runs after a **restart** (the session restored, its last fix not
 | The clock got the user off, the train crawling 600 m out of the terminus | never off the way: the fixes are on its line give or take their accuracy (Saint-Lazare, Nov 30) |
 | Boarded by the clock, rough fixes still under the station's roof minutes later | taken back off it, said ("Toujours à …"), never on it again by the clock but still aimed at while not said gone; on board once seen leaving (Saint-Lazare, the 18:20 leaving at 18:26, Nov 30) |
 | Vehicle only scheduled, not seen | given up 3 min after its time (90 s with real time) |
+| Missed, missed again at the same stop | said once, the next one aimed at; 30 min without boarding: GO ends and says so |
+| After a departure left, walking away from the stop (precise fixes, 300 m, 1 min) | the journey made again from there, said |
+| GO started 12 km from the start (La Celle-Saint-Cloud, Nov 28) | "Vous n'êtes pas au départ"; nothing missed; ends 30 min after the first departure |
 | Metro, GPS stuck at the entrance | stale → clock from the departure, `shift` from the last measure |
 | Metro, positions near some stations | hints set the clock; one behind ignored unless confirmed |
 | RER: outdoors, tunnel, outdoors | delay measured outdoors, clock in the tunnel from it, GPS leads again at the exit |

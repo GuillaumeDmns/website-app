@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_glance.dart';
@@ -202,13 +203,23 @@ void main() {
     expect(goGlance(state(off).copyWith(recalculating: true), at(1)).place, currentL10n.recalculate);
   });
 
-  test('a missed train replaced by the next one: said, with how much later', () {
+  test('a missed train replaced by the next one: said, what GO aims at and how much later, no question', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final glance = goGlance(
         state(waiting).copyWith(retained: () => (step: 1, later: const Duration(minutes: 8), cancelled: false)), at(2));
     expect(glance.action, currentL10n.goMissedShort('RER A'));
-    expect(glance.hero, '+8');
-    expect(glance.place, currentL10n.goRetained);
+    // The figure is the next one's minutes, its arrival said in words (no lone "+8")
+    expect((glance.hero, glance.heroUnit), ('4', currentL10n.minutesUnit));
+    expect(glance.place, '${currentL10n.goNextOneAt('RER A', formatClock(at(6)))} · ${currentL10n.goArrivalLater(8)}');
+    expect(glance.tone, GoTone.warn);
+  });
+
+  test('started away from the journey: said, how far, what GO aims at there', () {
+    final away = state(tracker.initial().copyWith(away: true)).copyWith(position: const LatLng(48.8800, 2.3470));
+    final glance = goGlance(away, at(0));
+    expect(glance.action, currentL10n.goNotAtStart);
+    expect(glance.heroUnit, 'km');
+    expect(glance.place, contains(currentL10n.goLineAt('RER A', formatClock(at(6)))));
     expect(glance.tone, GoTone.warn);
   });
 

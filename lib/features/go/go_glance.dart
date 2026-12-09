@@ -78,7 +78,6 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
   final progress = state.progress;
   final step = tracker.stepOf(progress);
   final instruction = goInstruction(state, now);
-  final issue = progress.issue != null;
 
   if (progress.phase == GoPhase.arrived || step == null) {
     return GoGlance(
@@ -90,6 +89,34 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
     );
   }
 
+  // Started away from where the journey starts (G8): said, with how far and what GO aims at there
+  if (progress.away) {
+    return _away(state, now);
+  }
+  // Made again from where the user is, on GO's own (G4): said a while over the moment
+  if (heldWarning(state, now) == GoWarning.recalculated) {
+    final glance = _moment(state, now, turns: turns);
+    return GoGlance(
+      kicker: currentL10n.goRecalculatedHere,
+      action: glance.action,
+      hero: glance.hero,
+      heroUnit: glance.heroUnit,
+      place: glance.place,
+      icon: glance.icon,
+      line: glance.line,
+      tone: glance.tone == GoTone.urgent ? GoTone.urgent : GoTone.warn,
+    );
+  }
+  return _moment(state, now, turns: turns);
+}
+
+/// [goGlance] of the moment itself
+GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
+  final tracker = state.tracker;
+  final progress = state.progress;
+  final step = tracker.stepOf(progress)!;
+  final instruction = goInstruction(state, now);
+  final issue = progress.issue != null;
   final section = step.section;
   final line = section.line;
   switch (progress.phase) {
@@ -102,13 +129,19 @@ GoGlance goGlance(GoState state, DateTime now, {bool turns = true}) {
       // The vehicle missed (or cancelled) and the next one kept: said first, with how much later the arrival is
       if (state.retained case final retained? when retained.step == progress.step) {
         final later = retained.later.roundedMinutes;
+        final vehicle = state.currentVehicle;
+        final figure = _departureFigure(departure, now, vehicle, line);
         return GoGlance(
           line: line,
           kicker: [stopName(section.from?.name ?? ''), ?platform?._capitalized].where((part) => part.isNotEmpty).join(' · '),
           action: retained.cancelled ? currentL10n.goCancelledShort(line?.label ?? '') : currentL10n.goMissedShort(line?.label ?? ''),
-          hero: later > 0 ? '+$later' : null,
-          heroUnit: later > 0 ? currentL10n.minutesUnit : null,
-          place: currentL10n.goRetained,
+          // What GO does (Q5: never a question): the next one aimed at, its minutes, how much later the arrival is
+          hero: figure,
+          heroUnit: _unitOf(figure),
+          place: [
+            currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
+            if (later > 0) currentL10n.goArrivalLater(later),
+          ].join(' · '),
           tone: GoTone.warn,
         );
       }
@@ -312,6 +345,33 @@ GoWarning? rawWarning(GoState state, DateTime now) {
     MarginLevel.late => GoWarning.late,
     _ => null,
   };
+}
+
+/// Away from where the journey starts: "Vous n'êtes pas au départ", how far, where, and the departure aimed at there
+GoGlance _away(GoState state, DateTime now) {
+  final tracker = state.tracker;
+  final progress = state.progress;
+  final first = (tracker.stepOf(progress) ?? tracker.steps.first).section.from?.name ?? '';
+  final position = state.position;
+  final meters = position == null ? null : tracker.toStart(position, progress);
+  final (figure, unit) = meters == null ? (null, null) : _distance(meters);
+  final index = tracker.steps.indexWhere((step) => step.isRide, progress.step);
+  final ride = index < 0 ? null : tracker.steps[index];
+  final vehicle = state.vehicleStep == index ? state.vehicle : null;
+  final departure = ride == null ? null : tracker.expectedDeparture(ride, progress, vehicle);
+  return GoGlance(
+    icon: Icons.wrong_location,
+    line: ride?.section.line,
+    kicker: stopName(first),
+    action: currentL10n.goNotAtStart,
+    hero: figure,
+    heroUnit: unit,
+    place: [
+      stopName(first),
+      if (ride != null && departure != null) currentL10n.goLineAt(ride.section.line?.label ?? '', formatClock(departure)),
+    ].join(' · '),
+    tone: GoTone.warn,
+  );
 }
 
 /// GO aims at another departure of the ride [ride] than before, on its own ([GoState.switched], held [goToneHold]):

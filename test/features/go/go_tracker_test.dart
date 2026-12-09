@@ -321,6 +321,33 @@ void main() {
     expect(tracker.eta(progress, null), plan.arrival);
   });
 
+  test('started away from the journey: nothing missed nor boarded by the clock there; back at the start, as usual', () {
+    final ride = tracker.steps[1];
+    final waiting = tracker.jumpTo(tracker.initial(), 1);
+    // A journey starting at Châtelet's platform: 350 m down the line, in a train's platform zone but at home, is away
+    // (more than 300 m); at the stop, or 250 m down, not
+    final rideFirst = GoTracker(journey([transit(at(6), 300, line: rerA, via: [gareDeLyon])]));
+    final line = rideFirst.steps.single.line;
+    final far = ride.line.pointAt(350);
+    expect(rideFirst.started(rideFirst.initial(), line.pointAt(350), 10).away, isTrue);
+    expect(rideFirst.started(rideFirst.initial(), position(chatelet), 10).away, isFalse);
+    expect(rideFirst.started(rideFirst.initial(), line.pointAt(250), 10).away, isFalse);
+    // A rough position far off: its accuracy taken off first
+    expect(rideFirst.started(rideFirst.initial(), line.pointAt(350), 100).away, isFalse);
+
+    final away = waiting.copyWith(away: true);
+    // Still there long after the 8:06: not missed, not on it by the clock
+    var (progress, alerts) = tracker.update(away, input(at(9), position: far, vehicleStep: 1, realtime: true));
+    expect(progress.issue, isNull);
+    expect(progress.phase, GoPhase.waiting);
+    (progress, alerts) = tracker.update(progress, input(at(11), position: far, accuracy: 80));
+    expect(progress.phase, GoPhase.waiting);
+    expect(alerts, isEmpty);
+    // At the stop: no longer away
+    (progress, _) = tracker.update(progress, input(at(12), position: position(chatelet)));
+    expect(progress.away, isFalse);
+  });
+
   test('a rough position\'s speed is no ride: the network\'s jumps on the platform never put the user on board', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final ride = tracker.steps[1];
@@ -596,13 +623,13 @@ void main() {
     expect(tracker.jumpTo(waiting, tracker.steps.length).phase, GoPhase.arrived);
   });
 
-  test('waits for a newly chosen departure, whose alerts can come again', () {
+  test('waits for a newly chosen departure, whose alerts can come again but "missed" (once per stop)', () {
     final missed = tracker.jumpTo(tracker.initial(), 1).copyWith(issue: () => GoIssue.missed, fired: {'soon-1', 'missed-1', 'soon-0'});
 
     final chosen = tracker.chosen(missed, 1);
 
     expect(chosen.issue, isNull);
-    expect(chosen.fired, {'soon-0'});
+    expect(chosen.fired, {'missed-1', 'soon-0'});
     expect(tracker.chosen(missed, 2), missed);
   });
 

@@ -159,8 +159,8 @@ class GoToneMemo {
 
 /// What GO's glance warns of, by increasing weight: walking too slowly for the ride ("Pressez le pas", then "Vous allez
 /// le rater"), another departure aimed at ("Prenez plutôt le PEBU"), taken back off a vehicle the clock had the user on
-/// ("Toujours à …")
-enum GoWarning { hurry, late, switched, notBoarded }
+/// ("Toujours à …"), the journey made again from where the user is, on GO's own ("Itinéraire recalculé")
+enum GoWarning { hurry, late, switched, notBoarded, recalculated }
 
 /// A warning said at a glance holds at least this long, and as long past the last moment it applied: no flicker
 /// between "Pressez le pas", "Vous allez le rater" and a turn (GO's header, the notification)

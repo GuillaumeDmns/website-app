@@ -210,6 +210,7 @@ class GoProgress {
     this.hintStop = 0,
     this.pendingHintStop,
     this.behindAt,
+    this.away = false,
   });
 
   /// Index in [GoTracker.steps]
@@ -290,6 +291,12 @@ class GoProgress {
   /// "get off" waits [GoTracker.behindHold] past it (no flapping off and on board on a train slower than its times)
   final DateTime? behindAt;
 
+  /// GO started far from where the journey starts (G8: more than [GoTracker.awayMeters] from it, its accuracy taken
+  /// off): "Vous n'êtes pas au départ" until a fix close to it ([GoTracker.backAtStartMeters]) or on the first move's
+  /// path; meanwhile nothing is missed, nobody is put on a vehicle by the clock, and the departure aimed at counts the
+  /// walk there
+  final bool away;
+
   GoProgress copyWith({
     int? step,
     GoPhase? phase,
@@ -317,6 +324,7 @@ class GoProgress {
     int? hintStop,
     int? Function()? pendingHintStop,
     DateTime? Function()? behindAt,
+    bool? away,
   }) =>
       GoProgress(
         step: step ?? this.step,
@@ -345,6 +353,7 @@ class GoProgress {
         hintStop: hintStop ?? this.hintStop,
         pendingHintStop: pendingHintStop != null ? pendingHintStop() : this.pendingHintStop,
         behindAt: behindAt != null ? behindAt() : this.behindAt,
+        away: away ?? this.away,
       );
 
   Map<String, dynamic> toJson() => {
@@ -359,6 +368,7 @@ class GoProgress {
         'stopFloor': stopFloor,
         if (departedAt != null) 'departedAt': departedAt!.toIso8601String(),
         'byClock': byClock,
+        if (away) 'away': true,
       };
 
   factory GoProgress.fromJson(Map<String, dynamic> json) => GoProgress(
@@ -374,6 +384,7 @@ class GoProgress {
         departedAt: DateTime.tryParse(json['departedAt'] as String? ?? ''),
         // Taken up after a restart: wherever the user is now, the GPS says it
         byClock: json['byClock'] as bool? ?? true,
+        away: json['away'] as bool? ?? false,
       );
 }
 
@@ -488,6 +499,29 @@ class GoTracker {
     return to == null ? null : LatLng(to.lat, to.lon);
   }
 
+  /// Farther than this from where the journey starts (m, the fix's accuracy taken off), GO was started away from it
+  static const awayMeters = 300.0;
+
+  /// Back this close to where the journey starts (m, the accuracy added): no longer away
+  static const backAtStartMeters = 150.0;
+
+  /// Where the journey starts: its first step's start
+  LatLng? get start => steps.isEmpty ? null : steps.first.start;
+
+  /// The meters from [fix] to where the step of [progress] starts (where the journey starts without it), null without
+  /// either: away, where the user has to get to
+  double? toStart(LatLng fix, [GoProgress? progress]) {
+    final from = (progress == null ? null : stepOf(progress)?.start) ?? start;
+    return from == null ? null : metersBetween(fix, from);
+  }
+
+  /// [progress] at GO's start, given its first usable [fix] of [accuracy]: away when it is farther from the start than
+  /// [awayMeters] give or take that accuracy (G8)
+  GoProgress started(GoProgress progress, LatLng fix, double accuracy) {
+    final meters = toStart(fix);
+    return meters != null && progress.step == 0 && meters - accuracy > awayMeters ? progress.copyWith(away: true) : progress;
+  }
+
   GoProgress initial() => GoProgress(step: 0, phase: steps.isEmpty ? GoPhase.arrived : _phaseOf(0));
 
   GoPhase _phaseOf(int step) => steps[step].isRide ? GoPhase.waiting : GoPhase.moving;
@@ -600,7 +634,8 @@ class GoTracker {
     if (step != progress.step) {
       return progress;
     }
-    final fired = {...progress.fired}..removeWhere((id) => id.endsWith('-$step'));
+    // Its alerts given again for the new departure, but "missed" (once per stop: G4)
+    final fired = {...progress.fired}..removeWhere((id) => id.endsWith('-$step') && !id.startsWith('missed-'));
     return progress.copyWith(phase: GoPhase.waiting, shift: Duration.zero, issue: () => null, fired: fired);
   }
 
@@ -646,9 +681,21 @@ class GoTracker {
       current = back;
     } else if (fix != null && current.phase != GoPhase.arrived) {
       final precise = (input.accuracy ?? 0) <= _preciseAccuracy;
-      current = (input.relocate ? _relocate(current, input, fix, alerts) : null) ??
+      // Started away from the journey: nowhere on it is no news (G8)
+      current = (input.relocate && !current.away ? _relocate(current, input, fix, alerts) : null) ??
           (precise ? _backToSeen(current, input, fix) : null) ??
           current;
+    }
+
+    // Started away from the journey (G8): back at its start once a fix is close to it, or on the first move's path
+    if (current.away && fix != null) {
+      final meters = toStart(fix, current);
+      final accuracy = input.accuracy ?? 0;
+      final step = stepOf(current);
+      final onPath = step != null && !step.isRide && (step.line.project(fix)?.distance ?? double.infinity) < 80 && accuracy <= _preciseAccuracy;
+      if (meters == null || meters <= backAtStartMeters + math.min(accuracy, _preciseAccuracy) && accuracy <= 100 || onPath) {
+        current = current.copyWith(away: false);
+      }
     }
 
     // Several steps can end at once (e.g. back from the background)
@@ -939,7 +986,8 @@ class GoTracker {
 
     // Standing on the platform, or seated in the vehicle waiting there (a train is 450 m long, the stop's point at its
     // head in a terminus): where, to date the vehicle's leaving once it moves
-    final seat = precise ? ride.alongInPlatformZone(fix, input.accuracy ?? 0) : null;
+    // Started away (G8): near the line is not on the platform (350 m from Bécon's, at home)
+    final seat = precise && !current.away ? ride.alongInPlatformZone(fix, input.accuracy ?? 0) : null;
     if (seat != null) {
       current = current.copyWith(
         preciseAlong: () => seat,
@@ -962,7 +1010,7 @@ class GoTracker {
     // Still at the stop by a precise fix, or by rough ones the vehicle gone can't explain
     if (untilDeparture <= const Duration(seconds: -90) && (fix != null && precise || refused)) {
       final start = ride.start;
-      final stillAtStop = refused ||
+      final stillAtStop = !current.away && refused ||
           (seat != null || start != null && fix != null && metersBetween(fix, start) < 150) && speed < 2;
       if (stillAtStop) {
         // A vehicle only scheduled is often a few minutes late: given up later than one the real time saw leave; one the
@@ -975,15 +1023,16 @@ class GoTracker {
         // Said gone by the real time: no need to wait for a late one only scheduled
         final missed = tooLate && vehicle?.atStop != true &&
             (vehicle?.departed == true || untilDeparture <= (realtime ? const Duration(seconds: -90) : -_scheduledLateness));
-        if (missed && current.issue == null && !current.fired.contains('missed-${current.step}')) {
+        if (missed && current.issue == null) {
           current = current.copyWith(issue: () => GoIssue.missed);
+          // Said the first time only (G4): missed again there, the next one is simply aimed at
           alerts.add(GoAlert(id: 'missed-${current.step}', title: currentL10n.alertMissed(lineLabel),
               body: currentL10n.alertMissedBody));
         }
         return current;
       }
       // Neither at the stop nor on the way: elsewhere, not on the vehicle gone (at home; a later one may still be taken)
-      if (fix != null && _offPath(ride, fix, input.accuracy ?? 0)) {
+      if (current.away || fix != null && _offPath(ride, fix, input.accuracy ?? 0)) {
         return current;
       }
       return _board(current, input.now, departure, byClock: true);
@@ -997,7 +1046,7 @@ class GoTracker {
     final refusedOne = current.refused != null &&
         (!departure.isAfter(current.refused!) ||
             vehicle != null && current.refusedVehicle != null && sameVehicleDeparture(vehicle, current.refusedVehicle!));
-    if (untilDeparture <= const Duration(seconds: -60) && unseen && current.issue == null && !refusedOne) {
+    if (untilDeparture <= const Duration(seconds: -60) && unseen && current.issue == null && !refusedOne && !current.away) {
       return _board(current, input.now, departure, byClock: true);
     }
     return current;

@@ -453,9 +453,16 @@ DateTime readyAtRide(GoState state, int step, DateTime now) {
   final tracker = state.tracker;
   final progress = state.progress;
   var at = now;
+  // Started away from where the journey starts (G8): the walk there first, the straight way a third longer, at the
+  // walking speed set in the app
+  final position = state.position;
+  final toStart = progress.away && position != null ? tracker.toStart(position, progress) : null;
+  if (toStart != null) {
+    at = at.add(Duration(seconds: (toStart * 1.3 / state.request.walkingSpeed.metersPerSecond).round()));
+  }
   if (progress.step == step && progress.phase == GoPhase.waiting) {
     final onPlatform = tracker.onPlatformAt(progress);
-    return onPlatform != null && onPlatform.isAfter(now) ? onPlatform : now;
+    return onPlatform != null && onPlatform.isAfter(at) ? onPlatform : at;
   }
   for (var i = progress.step; i < step && i < tracker.steps.length; i++) {
     final move = tracker.steps[i];

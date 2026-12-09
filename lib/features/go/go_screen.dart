@@ -97,10 +97,12 @@ class _GoScreenState extends ConsumerState<GoScreen> {
     void back() => context.canPop() ? context.pop() : context.go(Routes.home);
 
     if (state == null) {
+      // Ended on its own, no boarding for too long (G4): said here, the page stays
+      final ended = ref.watch(goEndedProvider);
       // The session closed itself after the arrival: back where GO was launched from. Only while this page is still
       // the one shown: a button that stopped GO and opened another page ("Itinéraire retour") has the router busy with
       // it, and leaving now would win over it
-      if (_pages != null) {
+      if (_pages != null && ended == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
             leaveGo(GoRouter.of(context));
@@ -115,7 +117,14 @@ class _GoScreenState extends ConsumerState<GoScreen> {
             alignment: Alignment.centerLeft,
             child: IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: back),
           ),
-          Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.goNoJourney)),
+          if (ended != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
+              child: Text(context.l10n.goGaveUpTitle, style: Theme.of(context).textTheme.titleLarge),
+            ),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text(ended)),
+          ] else
+            Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.goNoJourney)),
         ],
       );
     }
