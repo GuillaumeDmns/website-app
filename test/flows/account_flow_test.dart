@@ -63,7 +63,7 @@ void main() {
     // A guest: what signing in adds, then the settings
     expect(find.text(currentL10n.accountSheetGuest), findsOneWidget);
     expect(find.text(currentL10n.guestModeHint), findsOneWidget);
-    expect(find.text(currentL10n.language), findsOneWidget);
+    expect(find.text(currentL10n.settingsTitle), findsOneWidget);
     expect(find.text(currentL10n.about), findsOneWidget);
     expect(find.text(currentL10n.signOut), findsNothing);
     expect(photo, findsNothing);

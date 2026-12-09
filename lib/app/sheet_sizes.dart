@@ -21,7 +21,7 @@ class SheetProfile {
   static const _default = SheetProfile();
 
   static SheetProfile of(String location) {
-    if (location.startsWith(Routes.search) || location.startsWith(Routes.traffic) || location.startsWith(Routes.about) ||
+    if (location.startsWith(Routes.search) || location.startsWith(Routes.traffic) || location.startsWith(Routes.about) || location.startsWith(Routes.settings) ||
         location.startsWith(Routes.privacy) || location.startsWith(Routes.account)) {
       return const SheetProfile(full: true);
     }

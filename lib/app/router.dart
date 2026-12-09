@@ -11,6 +11,7 @@ import '../features/bikes/bike_station_screen.dart';
 import '../features/map_place/map_place_sheet.dart';
 import '../features/about/about_screen.dart';
 import '../features/about/privacy_screen.dart';
+import '../features/settings/settings_screen.dart';
 import '../features/auth/account_screen.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_screen.dart';
@@ -126,6 +127,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           _route(path: Routes.journeyDetail, builder: (context, state) => JourneyDetailScreen(query: state.uri.query)),
           _route(path: Routes.traffic, builder: (context, state) => const TrafficScreen()),
           _route(path: Routes.about, builder: (context, state) => const AboutScreen()),
+          _route(path: Routes.settings, builder: (context, state) => const SettingsScreen()),
           _route(path: Routes.privacy, builder: (context, state) => const PrivacyScreen()),
           _route(path: Routes.account, builder: (context, state) => const AccountScreen()),
           _route(path: Routes.favorites, builder: (context, state) => const FavoritesScreen()),

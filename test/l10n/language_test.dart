@@ -69,7 +69,9 @@ void main() {
       final store = await pumpApp(tester, standardBackend(), languageKeptBySystem: true);
 
       await tapOn(tester, find.byTooltip(currentL10n.account));
-      await tapOn(tester, find.text(currentL10n.otherLanguage));
+      await tapOn(tester, find.text(currentL10n.settingsTitle));
+      await tapOn(tester, find.text('English'));
+      await tapOn(tester, find.byTooltip(currentL10n.back));
 
       expect(find.text('Nearby'), findsOneWidget);
       expect(given, ['en']);

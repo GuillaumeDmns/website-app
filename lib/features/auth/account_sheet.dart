@@ -10,7 +10,7 @@ import 'account_screen.dart';
 import 'auth_controller.dart';
 
 /// Opened by the avatar of the home page's search: who uses the app first (the account, or what signing in adds),
-/// then the app's few settings (language, about). One place for them, named for what it is, like the account sheet
+/// then the app's settings and about. One place for them, named for what it is, like the account sheet
 /// of Google's apps.
 Future<void> showAccountSheet(BuildContext context) {
   // The pages live in the panel's navigator: taken before the sheet, which is above it
@@ -95,11 +95,12 @@ class _AccountSheet extends ConsumerWidget {
                 ),
               ),
             const Divider(indent: 16, endIndent: 16),
+            // The language as a list there, with the journeys' options, the notifications and the statistics (audit R1)
             ListTile(
-              leading: const Icon(Icons.translate),
-              title: Text(l10n.language),
-              trailing: Text(l10n.otherLanguage, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
-              onTap: closing(() => ref.read(localeProvider.notifier).toggle()),
+              leading: const Icon(Icons.settings_outlined),
+              title: Text(l10n.settingsTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: closing(() => router.push(Routes.settings)),
             ),
             ListTile(
               leading: const Icon(Icons.info_outline),

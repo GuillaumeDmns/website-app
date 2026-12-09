@@ -335,8 +335,13 @@ void main() {
     final backend = standardBackend();
     await pumpApp(tester, backend);
 
+    // The language in the settings, a list of them (audit R1)
     await tapOn(tester, find.byTooltip(currentL10n.account));
-    await tapOn(tester, find.text(currentL10n.otherLanguage));
+    await tapOn(tester, find.text(currentL10n.settingsTitle));
+    expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, 'fr');
+    await tapOn(tester, find.text('English'));
+    expect(find.text('Settings'), findsOneWidget);
+    await tapOn(tester, find.byTooltip(currentL10n.back));
 
     expect(find.text('Nearby'), findsOneWidget);
 
