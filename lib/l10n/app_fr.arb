@@ -1511,5 +1511,6 @@
   "dailyTripFrom": "Depuis {start} · arrivée {time}",
   "@dailyTripFrom": {"placeholders": {"start": {"type": "String"}, "time": {"type": "String"}}},
   "dailyTripChoose": "Choisir ce trajet",
-  "dailyTripChooseHint": "Choisissez le trajet à retrouver sur l'accueil"
+  "dailyTripChooseHint": "Choisissez le trajet à retrouver sur l'accueil",
+  "nearbyAllSaved": "Les arrêts autour de vous sont dans « Mes arrêts »."
 }

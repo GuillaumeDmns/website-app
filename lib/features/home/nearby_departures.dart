@@ -20,6 +20,7 @@ import '../../core/widgets/async_view.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_star.dart';
+import 'home_blocks.dart';
 import '../service_hours/service_hours.dart';
 import '../stops/widgets/stop_departures_card.dart';
 
@@ -255,9 +256,13 @@ String hiddenKindsPhrase(Set<ModeKind> hidden) {
 
 /// Cards of the departures around [position], of the kinds shown ([MapKindChips])
 class NearbyDeparturesList extends ConsumerWidget {
-  const NearbyDeparturesList({super.key, required this.position});
+  const NearbyDeparturesList({super.key, required this.position, this.above = const []});
 
   final NearbyKey position;
+
+  /// The home page's stop blocks: what they show is left out here, a stop whose every line is in them with it
+  /// (audit H4: never the same departures twice, a minute apart)
+  final List<StopBlock> above;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -269,13 +274,29 @@ class NearbyDeparturesList extends ConsumerWidget {
       value: nearby,
       onRetry: () => ref.invalidate(nearbyDeparturesProvider(position)),
       data: (stops) {
+        bool inBlock(String stopId, LineDepartures line) =>
+            above.any((block) => block.stopId == stopId && block.shows(line.line.id, line.destination));
         final shown = [
           for (final departures in stops)
-            if (hidden.isEmpty)
+            if (hidden.isEmpty && above.isEmpty)
               departures
-            else if (departures.lines.where((line) => kindShown(hidden, line.line.mode)).toList() case final lines when lines.isNotEmpty)
+            else if (departures.lines.isEmpty)
+              // No departure in two hours: said here, unless the stop has its block
+              if (!above.any((block) => block.stopId == departures.stop.id)) departures else ...[]
+            else if (departures.lines
+                    .where((line) => kindShown(hidden, line.line.mode) && !inBlock(departures.stop.id, line))
+                    .toList()
+                case final lines when lines.isNotEmpty)
               departures.copyWith(lines: lines),
         ];
+        // Every stop around in the blocks above
+        if (shown.isEmpty && stops.isNotEmpty && above.isNotEmpty &&
+            stops.every((departures) => above.any((block) => block.stopId == departures.stop.id))) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+            child: Text(context.l10n.nearbyAllSaved, style: Theme.of(context).textTheme.bodySmall),
+          );
+        }
         if (shown.isEmpty) {
           return Padding(
             padding: const EdgeInsets.all(24),

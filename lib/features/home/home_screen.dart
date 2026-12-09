@@ -129,6 +129,7 @@ class HomeScreen extends ConsumerWidget {
                     sliver: SliverToBoxAdapter(
                       child: _AroundBlock(
                         position: key,
+                        above: blocks.whereType<StopBlock>().toList(),
                         isUser: isUser,
                         bikeKey: bikeKey,
                         transitListed: transitListed,
@@ -173,9 +174,12 @@ class HomeScreen extends ConsumerWidget {
 
 /// What is around the user (the map's middle without their position): the departures, then the Vélib stations
 class _AroundBlock extends ConsumerWidget {
-  const _AroundBlock({required this.position, required this.isUser, required this.bikeKey, required this.transitListed, required this.bikesListed});
+  const _AroundBlock({required this.position, required this.above, required this.isUser, required this.bikeKey, required this.transitListed, required this.bikesListed});
 
   final NearbyKey position;
+
+  /// The stop blocks on the page: what they show is not repeated here (audit H4)
+  final List<StopBlock> above;
   final bool isUser;
   final BikeKey bikeKey;
   final bool transitListed;
@@ -210,7 +214,7 @@ class _AroundBlock extends ConsumerWidget {
               ),
             ),
         const SizedBox(height: 5),
-        if (transitListed) NearbyDeparturesList(position: position),
+        if (transitListed) NearbyDeparturesList(position: position, above: above),
         if (bikesListed) NearbyBikesSection(bikeKey: bikeKey),
       ],
     );

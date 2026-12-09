@@ -4,17 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
-import '../../core/location/location_providers.dart';
-import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../journey/journey_request.dart';
-import '../service_hours/service_hours.dart';
-import '../stops/stop_screen.dart';
 import '../traffic/traffic_providers.dart';
-import '../stops/widgets/stop_departures_card.dart';
 import 'favorite_star.dart';
 import 'favorites_controller.dart';
 import '../../app/theme.dart';
@@ -191,55 +186,6 @@ class _PlaceShortcut extends ConsumerWidget {
         onTap: () => goToPlace(context, ref, favorite!),
         onLongPress: () => showFavoriteMenu(context, ref, SavedPlaceTarget(favorite!)),
       ),
-    );
-  }
-}
-
-/// Real-time departures of the favorite stops
-class FavoriteStopsSection extends ConsumerWidget {
-  const FavoriteStopsSection({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stops = (ref.watch(favoritesProvider).value ?? const <Favorite>[])
-        .where((favorite) => favorite.kind == FavoriteKind.stop && favorite.stopAreaId != null)
-        .toList();
-    if (stops.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final now = ref.watch(nowProvider).value ?? DateTime.now();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Real time as the departures around: how fresh it is, the oldest of its stops
-        SectionTitle(
-          context.l10n.myStops,
-          trailing: UpdatedAgo<StopDepartures>.all(
-            values: [for (final stop in stops) ref.watch(stopDeparturesProvider(stop.stopAreaId!))],
-          ),
-        ),
-        for (final stop in stops)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: switch (ref.watch(stopDeparturesProvider(stop.stopAreaId!))) {
-              AsyncValue(:final value?) => StopDeparturesCard(
-                departures: value,
-                now: now,
-                maxRows: 4,
-                hours: ref.watch(stopServiceHoursProvider(stop.stopAreaId!)).value,
-              ),
-              AsyncValue(:final error?) => Card(
-                  child: ListTile(
-                    title: Text(stop.label ?? ''),
-                    subtitle: Text(error.toString()),
-                    onTap: () => context.push(Routes.stop(stop.stopAreaId!)),
-                  ),
-                ),
-              _ => Card(child: ListTile(title: Text(stop.label ?? ''), trailing: const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))),
-            },
-          ),
-      ],
     );
   }
 }
