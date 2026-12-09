@@ -17,6 +17,8 @@ import 'package:website_app/l10n/l10n.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
 import 'package:website_app/features/traffic/traffic_screen.dart';
 
+import 'package:website_app/features/stops/widgets/stop_line_chips.dart';
+
 import '../support/fake_live_journey.dart';
 import '../support/memory_store.dart';
 import '../support/samples.dart';
@@ -25,11 +27,8 @@ import '../support/test_app.dart';
 
 /// Browsing the network as a guest: home, search, stop, line, traffic, favorites
 void main() {
-  /// In the page, not on a stop's marker of the map
-  Finder badgeOf(String lineId) => find.descendant(
-        of: find.byType(DraggableScrollableSheet),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == lineId),
-      );
+  /// A line's header over its departures on a stop's page (its chip filters them)
+  Finder headerOf(String lineId) => find.byWidgetPredicate((widget) => widget is StopLineHeader && widget.line.id == lineId);
 
   testWidgets('a departure of a stop followed from a long press, until stopped', (tester) async {
     final live = FakeLiveJourney();
@@ -65,23 +64,21 @@ void main() {
     // Elevator outages are grouped
     expect(find.textContaining('ascenseur en panne'), findsOneWidget);
     expect(backend.requestsTo('/api/v2/stops/IDFM:70001'), hasLength(1));
-    // The bus 38 doesn't stop here now
-    expect(find.text(currentL10n.notServedLines('Bus 38')), findsOneWidget);
+    // The bus 38 doesn't stop here now: its chip crossed, its card
+    expect(find.descendant(of: find.byType(StopLineChips), matching: find.byIcon(Icons.block)), findsOneWidget);
     // The RER as a station's board: its mission, its platform
     expect(find.text('UPAC'), findsOneWidget);
     expect(find.text('Voie A'), findsOneWidget);
 
-    // Today's service of its lines, from the schedule: the last metro soon; a direction unfolds its frequencies
-    expect(find.text(currentL10n.serviceHoursTitle), findsOneWidget);
+    // Today's service of its lines, from the schedule, folded: the last metro soon; a direction unfolds its frequencies
+    await tapOn(tester, find.text(currentL10n.serviceHoursTitle));
     expect(find.text(currentL10n.lastDepartureIn('40\u00a0min')), findsOneWidget);
     expect(find.text(currentL10n.frequencyNow(currentL10n.frequencyEvery('4\u2060–\u20606\u00a0min'))), findsOneWidget);
     await tapOn(tester, find.text(currentL10n.towards('Fontenay-sous-Bois')));
     expect(find.text(currentL10n.periodDaytime), findsOneWidget);
 
-    // Its line, from its badge at the top of the page (a departure's badge opens its vehicle)
-    await tester.fling(find.descendant(of: find.byType(StopScreen), matching: find.byType(Scrollable)).first, const Offset(0, 1500), 3000);
-    await settle(tester);
-    await tapOn(tester, badgeOf('C01371'));
+    // Its line, from its header over its departures (a departure opens its vehicle)
+    await tapOn(tester, headerOf('C01371'));
     expect(find.text('Gare de Lyon'), findsWidgets);
     expect(find.textContaining('trafic interrompu'), findsWidgets);
     expect(find.textContaining(currentL10n.betweenStops('Châtelet', 'Nation')), findsOneWidget);
@@ -103,7 +100,13 @@ void main() {
     await tapOn(tester, find.byTooltip(currentL10n.back));
     await tapOn(tester, find.byTooltip(currentL10n.back));
     expect(find.text(currentL10n.homeNearby), findsOneWidget);
-    expect(badgeOf('C01371'), findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == 'C01371'),
+      ),
+      findsWidgets,
+    );
 
     await closeApp(tester);
   });

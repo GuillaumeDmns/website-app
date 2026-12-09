@@ -220,9 +220,9 @@
   "welcomePlacesTitle": "Maison et travail",
   "welcomePlacesText": "Pour y aller en un geste depuis l'accueil. Vous pourrez les changer plus tard.",
   "wheelchairAccessible": "Accessible en fauteuil roulant",
-  "scheduledTimetable": "Horaires théoriques",
-  "timetableShort": "Horaires",
-  "serviceHoursTitle": "Horaires du jour",
+  "scheduledTimetable": "Fiche horaire",
+  "timetableShort": "Fiche horaire",
+  "serviceHoursTitle": "Service aujourd'hui",
   "serviceFirstLast": "{first} – {last}",
   "@serviceFirstLast": {
     "placeholders": {
@@ -1467,5 +1467,23 @@
   "lineAllDestinations": "Toutes",
   "lineDirectionMore": "Vers {destination} +{count}",
   "@lineDirectionMore": {"placeholders": {"destination": {"type": "String"}, "count": {"type": "int"}}},
-  "lineOtherWayOnly": "Autre sens"
+  "lineOtherWayOnly": "Autre sens",
+  "stopFilterAll": "Tout",
+  "elsewhereOnLines": "Ailleurs sur ces lignes ({count})",
+  "@elsewhereOnLines": {"placeholders": {"count": {"type": "int"}}},
+  "lineOpen": "Voir la ligne {line}",
+  "@lineOpen": {"placeholders": {"line": {"type": "String"}}},
+  "lastDeparture": "Dernier départ",
+  "lastDepartureAt": "Dernier à {time}",
+  "@lastDepartureAt": {"placeholders": {"time": {"type": "String"}}},
+  "serviceEnded": "Service terminé",
+  "serviceEndedResumes": "Service terminé, reprise {time}",
+  "@serviceEndedResumes": {"placeholders": {"time": {"type": "String"}}},
+  "firstDepartureAt": "Premier départ {time}",
+  "@firstDepartureAt": {"placeholders": {"time": {"type": "String"}}},
+  "lastTrain": "Dernier",
+  "moreAlertsHere": "{count, plural, =1{1 autre ici} other{{count} autres ici}}",
+  "@moreAlertsHere": {"placeholders": {"count": {"type": "int"}}},
+  "moreLines": "{count, plural, =1{1 autre ligne} other{{count} autres lignes}}",
+  "@moreLines": {"placeholders": {"count": {"type": "int"}}}
 }

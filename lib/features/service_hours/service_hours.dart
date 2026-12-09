@@ -17,6 +17,11 @@ final stopServiceHoursProvider = FutureProvider.autoDispose.family<StopServiceHo
   (ref, stopAreaId) => ref.mobilityApi.stopServiceHours(stopAreaId),
 );
 
+/// The service day after [StopServiceHours.date] at a stop: when a line resumes once its service is over
+final stopNextServiceHoursProvider = FutureProvider.autoDispose.family<StopServiceHours, ({String stopAreaId, DateTime date})>(
+  (ref, key) => ref.mobilityApi.stopServiceHours(key.stopAreaId, date: key.date),
+);
+
 /// First and last departures of each direction of a line today, and its frequency
 final lineServiceHoursProvider = FutureProvider.autoDispose.family<LineServiceHours, String>(
   (ref, lineId) => ref.mobilityApi.lineServiceHours(lineId),
@@ -66,45 +71,135 @@ String periodLabel(ServicePeriod period) => switch (period) {
   return (text: frequency == null ? '' : currentL10n.frequencyNow(frequencyLabel(frequency)), warning: false);
 }
 
-/// Today's first and last departures of each line of a stop, per direction; a row unfolds its frequencies
-class StopServiceHoursSection extends ConsumerWidget {
-  const StopServiceHoursSection({super.key, required this.stopAreaId});
+/// The direction of a stop's line [hours] a row of its departures goes towards ([destination], one of a direction's
+/// names, `A / B`); its only one when no name says; null otherwise
+ServiceDirection? directionTowards(LineServiceHours hours, String destination) =>
+    hours.directions.where((direction) => direction.name.split(' / ').contains(destination)).firstOrNull ??
+    (hours.directions.length == 1 ? hours.directions.single : null);
+
+/// Whether [departure] is the last of its direction today (its planned time that of [direction]'s last, to the minute)
+bool isLastDeparture(Departure departure, ServiceDirection direction) =>
+    (departure.aimedTime ?? departure.time).difference(direction.last).inSeconds.abs() < 60;
+
+/// The last departure of [direction] today among [departures] (not cancelled), null when it isn't listed: a row of
+/// departures says it first, in the warning color (the audit's S2)
+Departure? lastDepartureOf(List<Departure> departures, ServiceDirection? direction) => direction == null
+    ? null
+    : departures.where((departure) => !departure.cancelled && isLastDeparture(departure, direction)).firstOrNull;
+
+/// The last departure today among [departures] of a row of [hours]' line towards [destination]: by its direction
+/// ([directionTowards]), else by the last of any of them (a direction is named after its main destinations: Bécon's
+/// last train to Versailles Rive Droite is the last of "Saint-Nom-la-Bretèche - Forêt de Marly / Nanterre Université")
+Departure? lastDepartureOfLine(LineServiceHours hours, List<Departure> departures, String destination) {
+  final direction = directionTowards(hours, destination);
+  if (direction != null) {
+    return lastDepartureOf(departures, direction);
+  }
+  return hours.directions.map((direction) => lastDepartureOf(departures, direction)).nonNulls.firstOrNull;
+}
+
+/// What a line without departure in the next two hours says in their place (the audit's S2): its first departure when
+/// its day hasn't started (`Premier départ 00:47`: a night bus, the buses replacing a train tonight), its service over
+/// and when it resumes ([next], the following service day's hours, when known: `Service terminé, reprise 06:09`),
+/// else nothing in the next two hours. Null without its hours.
+String? lineServiceNote(LineServiceHours? hours, DateTime now, {LineServiceHours? next}) {
+  final directions = hours?.directions ?? const <ServiceDirection>[];
+  if (directions.isEmpty) {
+    return null;
+  }
+  if (directions.every((direction) => now.isAfter(direction.last))) {
+    final resumes = [
+      for (final direction in next?.directions ?? const <ServiceDirection>[])
+        if (direction.first.isAfter(now)) direction.first,
+    ]..sort();
+    return resumes.isEmpty ? currentL10n.serviceEnded : currentL10n.serviceEndedResumes(formatClock(resumes.first));
+  }
+  final starts = [for (final direction in directions) direction.first]..sort();
+  if (now.isBefore(starts.first)) {
+    return currentL10n.firstDepartureAt(formatClock(starts.first));
+  }
+  return currentL10n.noDepartureTwoHours;
+}
+
+/// Today's first and last departures of each line of a stop, per direction, folded under its title (a stop's page
+/// shows its departures first); a row unfolds its frequencies
+class StopServiceHoursSection extends ConsumerStatefulWidget {
+  const StopServiceHoursSection({super.key, required this.stopAreaId, this.lineIds});
 
   final String stopAreaId;
 
+  /// The lines kept by the stop's filter; null for all of them
+  final Set<String>? lineIds;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StopServiceHoursSection> createState() => _StopServiceHoursSectionState();
+}
+
+class _StopServiceHoursSectionState extends ConsumerState<StopServiceHoursSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final stopAreaId = widget.stopAreaId;
     final hours = ref.watch(stopServiceHoursProvider(stopAreaId));
     final now = ref.watch(nowProvider).value ?? DateTime.now();
     final theme = Theme.of(context);
+    final keep = widget.lineIds;
+    final rows = [
+      for (final line in hours.value?.lines ?? const <LineServiceHours>[])
+        if (keep == null || keep.contains(line.line.id))
+          for (final direction in line.directions) (line.line, direction),
+    ];
     // A bonus of the stop page: nothing while loading, a short line on failure
     return switch (hours) {
-      AsyncData(:final value) when value.lines.isNotEmpty => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionTitle(context.l10n.serviceHoursTitle),
-          AppCard(
-            padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, (line, direction)) in [
-                  for (final line in value.lines)
-                    for (final direction in line.directions) (line.line, direction),
-                ].indexed) ...[
-                  if (index > 0) const Divider(indent: 36),
-                  ServiceDirectionTile(
-                    line: line,
-                    direction: direction,
-                    now: now,
-                    // The line from this stop, towards this direction's destinations
-                    onLine: () => context.push(Routes.line(line.id, at: stopAreaId, towards: direction.name)),
+      AsyncData() when rows.isNotEmpty => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                onTap: () => setState(() => _open = !_open),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                  child: Row(
+                    children: [
+                      Icon(Icons.schedule, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(context.l10n.serviceHoursTitle, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                      Icon(_open ? Icons.expand_less : Icons.expand_more, color: theme.colorScheme.onSurfaceVariant),
+                    ],
                   ),
-                ],
-              ],
-            ),
+                ),
+              ),
+              if (_open)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 12, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, (line, direction)) in rows.indexed) ...[
+                        if (index > 0) const Divider(indent: 36),
+                        ServiceDirectionTile(
+                          line: line,
+                          direction: direction,
+                          now: now,
+                          // The line from this stop, towards this direction's destinations
+                          onLine: () => context.push(Routes.line(line.id, at: stopAreaId, towards: direction.name)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
       AsyncError() when !hours.hasValue => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),

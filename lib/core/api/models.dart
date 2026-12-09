@@ -321,6 +321,9 @@ abstract class Connection with _$Connection {
     required String id,
     required String name,
     int? minTransferSeconds,
+
+    /// Its lines: what one finds there (none from a backend that doesn't say)
+    @Default([]) List<LineSummary> lines,
   }) = _Connection;
 
   factory Connection.fromJson(Map<String, dynamic> json) => _$ConnectionFromJson(json);
@@ -710,6 +713,11 @@ abstract class Disruption with _$Disruption {
 
     /// Parts of lines impacted, when IDFM says
     @Default([]) List<DisruptionSection> sections,
+
+    /// On a stop area's disruptions: whether it touches that stop (its quays, an elevator, its line's whole length or a
+    /// section holding it), false for one of its lines' elsewhere (folded on its page); null elsewhere, or from a
+    /// backend that doesn't say
+    bool? here,
   }) = _Disruption;
 
   factory Disruption.fromJson(Map<String, dynamic> json) => _$DisruptionFromJson(json);

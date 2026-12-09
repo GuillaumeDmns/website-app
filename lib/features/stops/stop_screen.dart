@@ -11,6 +11,7 @@ import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/platform/share.dart';
+import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
@@ -29,7 +30,9 @@ import '../journey/journey_request.dart';
 import '../service_hours/service_hours.dart';
 import '../traffic/disruption_widgets.dart';
 import '../traffic/traffic_providers.dart';
+import 'widgets/stop_alerts.dart';
 import 'widgets/stop_departures_card.dart';
+import 'widgets/stop_line_chips.dart';
 
 final stopAreaProvider = FutureProvider.autoDispose.family<StopAreaDetail, String>(
   (ref, stopAreaId) => ref.mobilityApi.stopArea(stopAreaId),
@@ -90,17 +93,32 @@ class StopScreen extends ConsumerWidget {
   }
 }
 
-class _StopContent extends ConsumerWidget {
+class _StopContent extends ConsumerStatefulWidget {
   const _StopContent({required this.detail});
 
   final StopAreaDetail detail;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_StopContent> createState() => _StopContentState();
+}
+
+/// The audit's design B: the title and actions, the lines as chips that filter what follows (pinned once scrolled), what
+/// touches the stop now, its departures by line; then, folded, its lines' disruptions elsewhere and to come, today's
+/// service, the walking connections
+class _StopContentState extends ConsumerState<_StopContent> {
+  /// [StopFilter.id] of the chip chosen; null for every line
+  String? _filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = widget.detail;
     final theme = Theme.of(context);
     final departures = ref.watch(stopDeparturesProvider(detail.id));
     final now = ref.watch(nowProvider).value ?? DateTime.now();
     final closedLines = ref.watch(stopClosedLinesProvider(detail.id)).value ?? const <String>{};
+    final filters = StopFilter.of(detail.lines);
+    final filter = filters.where((filter) => filter.id == _filter).firstOrNull;
+    final keep = filter?.ids;
     void goThere() => context.push(
       Routes.journey(
         ref
@@ -114,123 +132,105 @@ class _StopContent extends ConsumerWidget {
       ),
     );
 
+    // What touches the stop now over its departures; its lines' disruptions elsewhere and to come folded under them
+    final lines = {for (final line in detail.lines) line.id: line};
+    final disruptions = [
+      for (final disruption in ref.watch(stopDisruptionsProvider(detail.id)).value ?? const <Disruption>[])
+        if (keep == null || disruption.lineIds.isEmpty || disruption.lineIds.any(keep.contains)) disruption,
+    ];
+    final here = disruptions.where((disruption) => disruption.active && disruption.here != false).toList();
+    final elsewhere = disruptions.where((disruption) => disruption.active && disruption.here == false).toList();
+    final upcoming = disruptions.where((disruption) => !disruption.active).toList();
+    Widget? badges(Disruption disruption) {
+      final shown = disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
+      return shown.isEmpty
+          ? null
+          : Row(mainAxisSize: MainAxisSize.min, children: [for (final line in shown) LineBadge(line, size: 20)]);
+    }
+
     return RefreshIndicator(
       onRefresh: () => ref.refresh(stopDeparturesProvider(detail.id).future),
-      child: ListView(
+      child: CustomScrollView(
         controller: PanelScrollScope.of(context),
-        padding: const EdgeInsets.fromLTRB(4, 0, 16, 32),
-        children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: context.l10n.back,
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => context.pop(),
-              ),
-              Expanded(
-                child: Text(detail.name, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-              FavoriteStopButton(
-                stop: StopAreaSummary(id: detail.id, name: detail.name, lat: detail.lat, lon: detail.lon, lines: detail.lines),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final line in detail.lines.where((line) => !line.replacement))
-                  InkWell(
-                    // The line opened from this stop
-                    onTap: () => context.push(Routes.line(line.id, at: detail.id)),
-                    child: closedLines.contains(line.id)
-                        // Not stopping here now: faded, crossed
-                        ? Tooltip(
-                            message: context.l10n.notServed,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Opacity(opacity: 0.35, child: LineBadge(line, size: 28)),
-                                Positioned(
-                                  right: -4,
-                                  top: -4,
-                                  child: Icon(Icons.block, size: 16, color: theme.colorScheme.error),
-                                ),
-                              ],
-                            ),
-                          )
-                        : LineBadge(line, size: 28),
-                  ),
-                if (detail.wheelchairBoarding == 1)
-                  Tooltip(
-                    message: context.l10n.wheelchairAccessible,
-                    child: IconBubble(Icons.accessible, color: theme.colorScheme.secondary, size: 28),
-                  ),
-              ],
-            ),
-          ),
-          // Buses replacing a train or RER while it doesn't run: they stop here only then, apart from the lines that
-          // always do (their badges, `A` and `L`, read as the trains')
-          if (detail.lines.any((line) => line.replacement))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(context.l10n.stopReplacementLines, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
-                  for (final line in detail.lines.where((line) => line.replacement))
-                    InkWell(
-                      onTap: () => context.push(Routes.line(line.id, at: detail.id)),
-                      child: Tooltip(message: line.label, child: LineBadge(line, size: 22)),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: context.l10n.back,
+                        icon: const Icon(Icons.arrow_back),
+                        onPressed: () => context.pop(),
+                      ),
+                      Expanded(
+                        child: Text(detail.name, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ),
+                      if (detail.wheelchairBoarding == 1)
+                        Tooltip(
+                          message: context.l10n.wheelchairAccessible,
+                          child: IconBubble(Icons.accessible, color: theme.colorScheme.secondary, size: 28),
+                        ),
+                      FavoriteStopButton(
+                        stop: StopAreaSummary(id: detail.id, name: detail.name, lat: detail.lat, lon: detail.lon, lines: detail.lines),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        Expanded(child: RoundAction(icon: Icons.directions, label: context.l10n.goThere, primary: true, onPressed: goThere)),
+                        if (detail.lines.isNotEmpty)
+                          Expanded(
+                            child: RoundAction(
+                              icon: Icons.schedule,
+                              label: context.l10n.timetableShort,
+                              onPressed: () => context.push(Routes.timetable(detail.id, lineId: filter?.line?.id)),
+                            ),
+                          ),
+                        Expanded(
+                          child: RoundAction(
+                            icon: Icons.ios_share,
+                            label: context.l10n.share,
+                            onPressed: () => shareLink(context, title: detail.name, location: Routes.stop(detail.id)),
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),
-          if (closedLines.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
-              child: NoticeLine(
-                icon: Icons.block,
-                text: context.l10n.notServedLines(
-                  detail.lines.where((line) => closedLines.contains(line.id)).map((line) => line.label).join(', '),
+          ),
+          // Its lines as filters, kept in sight while the departures scroll by
+          if (filters.isNotEmpty)
+            PinnedHeaderSliver(
+              child: ColoredBox(
+                color: theme.colorScheme.surface,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: StopLineChips(
+                    filters: filters,
+                    selected: filter?.id,
+                    closed: closedLines,
+                    onSelected: (id) => setState(() => _filter = id),
+                  ),
                 ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 16, 0, 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                Expanded(child: RoundAction(icon: Icons.directions, label: context.l10n.goThere, primary: true, onPressed: goThere)),
-                if (detail.lines.isNotEmpty)
-                  Expanded(
-                    child: RoundAction(
-                      icon: Icons.schedule,
-                      label: context.l10n.timetableShort,
-                      onPressed: () => context.push(Routes.timetable(detail.id)),
-                    ),
-                  ),
-                Expanded(
-                  child: RoundAction(
-                    icon: Icons.ios_share,
-                    label: context.l10n.share,
-                    onPressed: () => shareLink(context, title: detail.name, location: Routes.stop(detail.id)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Column(
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            // Built whole: a few cards, which the tests and the screen reader find without scrolling
+            sliver: SliverToBoxAdapter(
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _StopDisruptions(detail: detail),
+                StopAlerts(disruptions: here, lines: lines),
                 SectionTitle(context.l10n.nextDepartures, trailing: UpdatedAgo(value: departures)),
                 AppCard(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -238,10 +238,25 @@ class _StopContent extends ConsumerWidget {
                     value: departures,
                     loading: const SkeletonCards(count: 3, height: 52),
                     onRetry: () => ref.invalidate(stopDeparturesProvider(detail.id)),
-                    data: (departures) => _DepartureList(departures: departures, now: now, stop: detail),
+                    data: (departures) => _DepartureList(departures: departures, now: now, stop: detail, keep: keep),
                   ),
                 ),
-                StopServiceHoursSection(stopAreaId: detail.id),
+                if (elsewhere.isNotEmpty || upcoming.isNotEmpty) const SizedBox(height: 12),
+                if (elsewhere.isNotEmpty)
+                  FoldedDisruptions(
+                    disruptions: elsewhere,
+                    title: context.l10n.elsewhereOnLines(elsewhere.length),
+                    icon: worksIcon,
+                    leading: badges,
+                  ),
+                if (upcoming.isNotEmpty)
+                  FoldedDisruptions(
+                    disruptions: upcoming,
+                    title: context.l10n.upcomingDisruptions(upcoming.length),
+                    icon: Icons.event_outlined,
+                    leading: badges,
+                  ),
+                StopServiceHoursSection(stopAreaId: detail.id, lineIds: keep),
                 if (detail.connections.isNotEmpty) ...[
                   SectionTitle(context.l10n.walkingConnections),
                   Card(
@@ -253,6 +268,17 @@ class _StopContent extends ConsumerWidget {
                           ListTile(
                             leading: const IconBubble(Icons.directions_walk, size: 32),
                             title: Text(connection.name),
+                            // What one finds there, as in the search
+                            subtitle: connection.lines.isEmpty
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Wrap(
+                                      spacing: 4,
+                                      runSpacing: 4,
+                                      children: [for (final line in connection.lines) LineBadge(line, size: 20)],
+                                    ),
+                                  ),
                             trailing: connection.minTransferSeconds == null
                                 ? const Icon(Icons.chevron_right)
                                 : Text(
@@ -267,6 +293,7 @@ class _StopContent extends ConsumerWidget {
                   ),
                 ],
               ],
+              ),
             ),
           ),
         ],
@@ -275,42 +302,15 @@ class _StopContent extends ConsumerWidget {
   }
 }
 
-/// Disruptions of the stop (elevators…) and of its main lines, with the line badges
-class _StopDisruptions extends ConsumerWidget {
-  const _StopDisruptions({required this.detail});
-
-  final StopAreaDetail detail;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final disruptions = ref.watch(stopDisruptionsProvider(detail.id)).value;
-    if (disruptions == null || disruptions.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final lines = {for (final line in detail.lines) line.id: line};
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: DisruptionList(
-        disruptions: disruptions,
-        leading: (disruption) {
-          final badges = disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
-          if (badges.isEmpty) {
-            return null;
-          }
-          return Row(mainAxisSize: MainAxisSize.min, children: [for (final line in badges) LineBadge(line, size: 24)]);
-        },
-      ),
-    );
-  }
-}
-
 class _DepartureList extends ConsumerWidget {
-  const _DepartureList({required this.departures, required this.now, required this.stop});
+  const _DepartureList({required this.departures, required this.now, required this.stop, this.keep});
 
   final StopDepartures departures;
   final DateTime now;
   final StopAreaDetail stop;
+
+  /// The lines a chip keeps; null for all of them
+  final Set<String>? keep;
 
   /// At most this many lines have their vehicles asked, to say where the next one is (one request a minute each where
   /// the backend has no snapshot of the whole network)
@@ -322,7 +322,9 @@ class _DepartureList extends ConsumerWidget {
     final summary = StopAreaSummary(id: stop.id, name: stop.name, lat: stop.lat, lon: stop.lon, lines: stop.lines);
     VoidCallback? follow(LineDepartures row, String destination, Departure? departure) =>
         followDepartureAction(context, ref, stop: summary, line: row.line, destination: destination, departure: departure);
-    final rows = departures.lines.where((line) => line.departures.isNotEmpty).toList();
+    final rows = departures.lines
+        .where((line) => line.departures.isNotEmpty && (keep == null || keep!.contains(line.line.id)))
+        .toList();
     // The departure followed from here, if any: its bell
     final followed = ref.watch(departureFollowProvider);
     bool follows(LineSummary line, String destination, List<Departure> candidates) =>
@@ -359,6 +361,8 @@ class _DepartureList extends ConsumerWidget {
     Widget departureRow(LineDepartures row, {bool showBadge = true}) => LineDeparturesRow(
           row: row,
           now: now,
+          sayShortTrain: shortTrainsDiffer(rows.where((other) => other.line.id == row.line.id)),
+          last: lastOf(hours, row),
           realtimeAvailable: departures.realtimeAvailable,
           showBadge: showBadge,
           approach: switch (row.departures.firstOrNull) {
@@ -376,6 +380,36 @@ class _DepartureList extends ConsumerWidget {
         );
 
     final groups = _groups(rows);
+    // The lines without departure in the next two hours, what their service says in their place (closed ones aside: their
+    // chip and card say it); the next service day asked once one's is over, for when it resumes
+    final closed = ref.watch(stopClosedLinesProvider(stop.id)).value ?? const <String>{};
+    final listed = {for (final row in rows) row.line.id};
+    final silent = [
+      for (final line in stop.lines)
+        if (!listed.contains(line.id) && !closed.contains(line.id) && (keep == null || keep!.contains(line.id)))
+          if (hours?.lines.where((hours) => hours.line.id == line.id).firstOrNull case final lineHours?) (line, lineHours),
+    ];
+    final over = silent.any((entry) => entry.$2.directions.every((direction) => now.isAfter(direction.last)));
+    final next = over && hours != null
+        ? ref.watch(stopNextServiceHoursProvider((
+            stopAreaId: stop.id,
+            date: DateTime(hours.date.year, hours.date.month, hours.date.day + 1),
+          ))).value
+        : null;
+    int rank(LineSummary line) => ModeKind.transit.indexOf(ModeKind.of(line.mode));
+    // Those starting soon first (a night bus, the replacement buses tonight), in the order they start; the ones over last
+    DateTime soonest(LineServiceHours hours) => hours.directions.every((direction) => now.isAfter(direction.last))
+        ? DateTime(9999)
+        : hours.directions.map((direction) => direction.first).reduce((a, b) => a.isBefore(b) ? a : b);
+    final notes = [
+      for (final (line, lineHours) in silent)
+        if (lineServiceNote(lineHours, now, next: next?.lines.where((hours) => hours.line.id == line.id).firstOrNull)
+            case final note?)
+          (line: line, note: note, soonest: soonest(lineHours)),
+    ]..sort((a, b) {
+        final kind = rank(a.line).compareTo(rank(b.line));
+        return kind != 0 ? kind : a.soonest.compareTo(b.soonest);
+      });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -384,13 +418,19 @@ class _DepartureList extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: NoticeLine(icon: Icons.schedule, text: context.l10n.realtimeUnavailable),
           ),
-        if (rows.isEmpty)
+        if (rows.isEmpty && notes.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(context.l10n.noDepartureTwoHours, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
           ),
         for (final (index, group) in groups.indexed) ...[
           if (index > 0) const Divider(height: 1),
+          // Its badge and frequency once, opening the line; its departures under them
+          StopLineHeader(
+            line: group.first.line,
+            frequency: frequencyOf(group.first.line),
+            onTap: () => context.push(Routes.line(group.first.line.id, at: stop.id)),
+          ),
           if (group.first.line.mode.isRail)
             for (final (index, train) in trainBoard(group, perDestination: stopDeparturesLimit).take(_trainsShown).indexed) ...[
               if (index > 0) const Divider(indent: 48),
@@ -399,38 +439,48 @@ class _DepartureList extends ConsumerWidget {
                 departure: train.departure,
                 destination: train.destination,
                 now: now,
+                showBadge: false,
+                sayShortTrain: shortTrainsDiffer(group),
+                last: switch (hours?.lines.where((line) => line.line.id == group.first.line.id).firstOrNull) {
+                  final line? => lastDepartureOfLine(line, [train.departure], train.destination) != null,
+                  null => false,
+                },
                 // That very train: where it is, the stations it served, its next ones
                 onTap: () => openDepartureVehicle(context, line: group.first.line, stopId: stop.id, departure: train.departure, destination: train.destination),
                 onLongPress: follow(group.first, train.destination, train.departure),
                 followed: follows(group.first.line, train.destination, [train.departure]),
               ),
             ]
-          else if (group.length == 1)
-            departureRow(group.single)
-          else ...[
-            // Its badge and frequency once, its destinations under them
-            _LineHeader(
-              line: group.first.line,
-              frequency: frequencyOf(group.first.line),
-              onTap: () => context.push(Routes.line(group.first.line.id, at: stop.id)),
-            ),
+          else
             for (final (index, row) in group.indexed) ...[
               if (index > 0) const Divider(indent: 48),
               departureRow(row, showBadge: false),
             ],
-          ],
+        ],
+        // A row each after the lines that leave soon, its header saying it; the many of a large station at night folded
+        if (notes.isNotEmpty) ...[
+          if (groups.isNotEmpty) const Divider(height: 1),
+          _SilentLines(lines: [for (final entry in notes) (line: entry.line, note: entry.note)], stopId: stop.id),
         ],
       ],
     );
   }
 
-  /// The rows of each line together, lines in their order
+  /// The rows of each line together, the next departure first; the lines by kind as their chips (metro, RER · Train,
+  /// tram, bus), the next departure first within a kind
   static List<List<LineDepartures>> _groups(List<LineDepartures> rows) {
     final lines = <String, List<LineDepartures>>{};
-    for (final row in rows) {
+    for (final row in nextFirst(rows)) {
       lines.putIfAbsent(row.line.id, () => []).add(row);
     }
-    return lines.values.toList();
+    int rank(LineDepartures row) => ModeKind.transit.indexOf(ModeKind.of(row.line.mode));
+    // By kind, then in the order of their first departure (the order they were met in)
+    final groups = lines.values.toList();
+    final order = {for (final (index, group) in groups.indexed) group: index};
+    return groups..sort((a, b) {
+        final kind = rank(a.first).compareTo(rank(b.first));
+        return kind != 0 ? kind : order[a]!.compareTo(order[b]!);
+      });
   }
 
   /// At most, per train line: the timetable has the others
@@ -460,34 +510,96 @@ String? vehicleApproach(Departure departure, String stopId, List<Vehicle> vehicl
   return null;
 }
 
-/// A line's badge over its departures, with how often it runs now (`toutes les 12–15 min`)
-class _LineHeader extends StatelessWidget {
-  const _LineHeader({required this.line, required this.frequency, required this.onTap});
+/// The lines of a stop without departure in the next two hours, a row each (its header with what its service says,
+/// `Service terminé, reprise 06:09`), at most [_shown] before "N autres lignes" unfolding them in place
+class _SilentLines extends StatefulWidget {
+  const _SilentLines({required this.lines, required this.stopId});
+
+  final List<({LineSummary line, String note})> lines;
+  final String stopId;
+
+  static const _shown = 4;
+
+  @override
+  State<_SilentLines> createState() => _SilentLinesState();
+}
+
+class _SilentLinesState extends State<_SilentLines> {
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = widget.lines;
+    final folded = !_all && lines.length > _SilentLines._shown + 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, entry) in (folded ? lines.take(_SilentLines._shown) : lines).indexed) ...[
+          if (index > 0) const Divider(height: 1, indent: 48),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: StopLineHeader(
+              line: entry.line,
+              frequency: entry.note,
+              onTap: () => context.push(Routes.line(entry.line.id, at: widget.stopId)),
+            ),
+          ),
+        ],
+        if (folded)
+          InkWell(
+            onTap: () => setState(() => _all = true),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(48, 10, 0, 10),
+              child: Text(
+                context.l10n.moreLines(lines.length - _SilentLines._shown),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A line's badge over its departures, with how often it runs now (`toutes les 12–15 min`); a chevron: it opens the line
+class StopLineHeader extends StatelessWidget {
+  const StopLineHeader({super.key, required this.line, required this.frequency, required this.onTap});
 
   final LineSummary line;
+
+  /// How often it runs now (`toutes les 12–15 min`); without departure soon, what its service says
   final String? frequency;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) {
+    final muted = context.colors.muted;
+    return Semantics(
+      button: true,
+      label: context.l10n.lineOpen(line.label),
+      child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Row(
             children: [
-              LineBadge(line, size: 28),
+              LineBadge(line, size: 24),
               const SizedBox(width: 12),
-              if (frequency case final frequency?)
-                Expanded(
-                  child: Text(
-                    frequency,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted),
-                  ),
-                ),
+              Expanded(
+                child: frequency == null
+                    ? const SizedBox.shrink()
+                    : Text(
+                        frequency!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
+                      ),
+              ),
+              Icon(Icons.chevron_right, size: 20, color: muted),
             ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }

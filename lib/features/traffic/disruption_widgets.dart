@@ -179,7 +179,13 @@ class DisruptionList extends StatelessWidget {
       children: [
         for (final disruption in active) DisruptionCard(disruption: disruption, leading: leading?.call(disruption), expanded: expanded),
         if (elevators.isNotEmpty) _ElevatorCard(disruptions: elevators, expanded: expanded),
-        if (upcoming.isNotEmpty) _UpcomingCard(disruptions: upcoming, leading: leading),
+        if (upcoming.isNotEmpty)
+          FoldedDisruptions(
+            disruptions: upcoming,
+            title: context.l10n.upcomingDisruptions(upcoming.length),
+            icon: Icons.event_outlined,
+            leading: leading,
+          ),
       ],
     );
   }
@@ -381,12 +387,17 @@ class _ElevatorCard extends StatelessWidget {
   }
 }
 
-/// The upcoming disruptions as one card, like the elevators out of order: the same shape as the ones going on, faded
-/// (no level's color yet); unfolded, each with when it starts and where, its message
-class _UpcomingCard extends StatelessWidget {
-  const _UpcomingCard({required this.disruptions, this.leading});
+/// Disruptions as one folded card, like the elevators out of order: the upcoming ones (the same shape as the ones going
+/// on, faded: no level's color yet), a stop's lines' elsewhere; unfolded, each with when it starts or ends and where,
+/// its message
+class FoldedDisruptions extends StatelessWidget {
+  const FoldedDisruptions({super.key, required this.disruptions, required this.title, required this.icon, this.leading});
 
   final List<Disruption> disruptions;
+
+  /// `3 perturbations à venir`, `Ailleurs sur ces lignes (3)`
+  final String title;
+  final IconData icon;
 
   /// Shown before each one's title instead of its icon (the line badges of a stop's page)
   final Widget? Function(Disruption disruption)? leading;
@@ -408,9 +419,9 @@ class _UpcomingCard extends StatelessWidget {
           tilePadding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           expandedAlignment: Alignment.topLeft,
-          leading: Icon(Icons.event_outlined, color: muted),
+          leading: Icon(icon, color: muted),
           title: Text(
-            context.l10n.upcomingDisruptions(disruptions.length),
+            title,
             style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
           ),
           children: [

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/core/map/map_overlay.dart';
-import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -24,7 +24,7 @@ void main() {
       tester,
       find.descendant(
         of: find.byType(DraggableScrollableSheet),
-        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+        matching: find.byWidgetPredicate((widget) => widget is StopLineHeader && widget.line.id == metro1.id),
       ),
     );
 

@@ -13,6 +13,9 @@ import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../l10n/l10n.dart';
+import '../../core/widgets/day_chips.dart';
+import '../home/map_stops.dart';
+import '../traffic/traffic_providers.dart';
 import 'stop_screen.dart';
 
 typedef TimetableKey = ({String stopAreaId, String lineId, DateTime date});
@@ -50,19 +53,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     context.replace(Routes.timetable(widget.stopAreaId, lineId: lineId ?? widget.lineId, date: date ?? widget.date));
   }
 
-  Future<void> _pickDate(DateTime current) async {
-    final today = _day(DateTime.now());
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current,
-      firstDate: today.subtract(const Duration(days: 1)),
-      lastDate: today.add(const Duration(days: 60)),
-    );
-    if (picked != null) {
-      _open(date: picked);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -73,51 +63,125 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final line = detail == null
         ? null
         : detail.lines.where((line) => line.id == widget.lineId).firstOrNull ?? detail.lines.firstOrNull;
+    final timetableKey = line == null ? null : (stopAreaId: widget.stopAreaId, lineId: line.id, date: date);
+    final directions = timetableKey == null
+        ? const <TimetableDirection>[]
+        : ref.watch(timetableProvider(timetableKey)).value?.directions ?? const <TimetableDirection>[];
 
     return MapOverlayScope(
       overlay: detail == null
           ? MapOverlay.empty
           : MapOverlay(
-              pins: [
-                MapPin(
-                  point: LatLng(detail.lat, detail.lon),
-                  color: theme.colorScheme.primary,
-                  icon: Icons.directions_transit,
-                  size: 26,
-                  label: detail.name,
-                ),
-              ],
+              // The stop's marker with its lines, as on its page and the map it was opened from
+              pins: stopPins(
+                context,
+                [
+                  ...ref.watch(mapStopsProvider).value ?? const <StopAreaSummary>[],
+                  StopAreaSummary(id: detail.id, name: detail.name, lat: detail.lat, lon: detail.lon, lines: detail.lines),
+                ],
+                severities: ref.watch(lineSeveritiesProvider),
+                opened: detail.id,
+              ),
               fit: [LatLng(detail.lat, detail.lon)],
             ),
       child: CustomScrollView(
         controller: PanelScrollScope.of(context),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 16, 0),
-            sliver: SliverToBoxAdapter(
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: context.l10n.back,
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => context.canPop() ? context.pop() : context.go(Routes.stop(widget.stopAreaId)),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          // The line, the day and the direction shown, kept in sight over the hours
+          PinnedHeaderSliver(
+            child: ColoredBox(
+              color: theme.colorScheme.surface,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          context.l10n.scheduledTimetable,
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+                        IconButton(
+                          tooltip: context.l10n.back,
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: () => context.canPop() ? context.pop() : context.go(Routes.stop(widget.stopAreaId)),
                         ),
-                        Text(
-                          detail?.name ?? '',
-                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                context.l10n.scheduledTimetable,
+                                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              Text(
+                                detail?.name ?? '',
+                                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    if (detail != null && line != null) ...[
+                      SizedBox(
+                        height: 46,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                          children: [
+                            for (final option in detail.lines)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Tooltip(
+                                  message: option.label,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: option.id == line.id ? null : () => _open(lineId: option.id),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: option.id == line.id ? theme.colorScheme.primary : Colors.transparent,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: LineBadge(option, size: 28),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        // The journeys' own day chooser
+                        child: DayChips(day: date, today: today, daysAhead: 60, onChanged: (day) => _open(date: day)),
+                      ),
+                      if (directions.length > 1)
+                        SizedBox(
+                          height: 48,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                            children: [
+                              for (final (index, option) in directions.indexed)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(context.l10n.towards(option.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    selected: index == _direction.clamp(0, directions.length - 1),
+                                    onSelected: (_) => setState(() => _direction = index),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
               ),
             ),
           ),
@@ -133,74 +197,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             SliverToBoxAdapter(
               child: Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.noLineAtStop)),
             )
-          else ...[
-            // Line and day
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final option in detail.lines)
-                      Tooltip(
-                        message: option.label,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: option.id == line.id ? null : () => _open(lineId: option.id),
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: option.id == line.id ? theme.colorScheme.primary : Colors.transparent,
-                                width: 2,
-                              ),
-                            ),
-                            child: LineBadge(option, size: 28),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: Text(context.l10n.todayChip),
-                      selected: date == today,
-                      onSelected: (_) => _open(date: today),
-                    ),
-                    ChoiceChip(
-                      label: Text(context.l10n.tomorrowChip),
-                      selected: date == today.add(const Duration(days: 1)),
-                      onSelected: (_) => _open(date: today.add(const Duration(days: 1))),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.calendar_today, size: 16),
-                      label: Text(
-                        date == today || date == today.add(const Duration(days: 1))
-                            ? context.l10n.otherDate
-                            : formatDay(date, today),
-                      ),
-                      onPressed: () => _pickDate(date),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          else
             _TimetableBody(
               key: ValueKey('${line.id}|$date'),
-              timetableKey: (stopAreaId: widget.stopAreaId, lineId: line.id, date: date),
+              timetableKey: timetableKey!,
               isToday: date == today,
               direction: _direction,
-              onDirection: (index) => setState(() => _direction = index),
               nowRow: _nowRow,
               onLoaded: () {
                 final key = '${line.id}|$date';
@@ -211,12 +213,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   final row = _nowRow.currentContext;
                   if (row != null) {
-                    Scrollable.ensureVisible(row, duration: const Duration(milliseconds: 300), alignment: 0.2);
+                    // Below the header pinned over the list
+                    Scrollable.ensureVisible(row, duration: const Duration(milliseconds: 300), alignment: 0.5);
                   }
                 });
               },
             ),
-          ],
         ],
       ),
     );
@@ -229,7 +231,6 @@ class _TimetableBody extends ConsumerWidget {
     required this.timetableKey,
     required this.isToday,
     required this.direction,
-    required this.onDirection,
     required this.nowRow,
     required this.onLoaded,
   });
@@ -237,7 +238,6 @@ class _TimetableBody extends ConsumerWidget {
   final TimetableKey timetableKey;
   final bool isToday;
   final int direction;
-  final ValueChanged<int> onDirection;
   final GlobalKey nowRow;
   final VoidCallback onLoaded;
 
@@ -293,22 +293,6 @@ class _TimetableBody extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (data.directions.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (index, option) in data.directions.indexed)
-                      ChoiceChip(
-                        label: Text(context.l10n.towards(option.name), maxLines: 2, overflow: TextOverflow.ellipsis),
-                        selected: option == shown,
-                        onSelected: (_) => onDirection(index),
-                      ),
-                  ],
-                ),
-              ),
             Text(
               context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, DateTime(now.year, now.month, now.day))),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
