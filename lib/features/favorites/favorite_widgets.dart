@@ -193,7 +193,10 @@ class _PlaceShortcut extends ConsumerWidget {
 /// Favorite lines, one row each with its traffic: normal in green, disrupted in orange (or red when interrupted)
 /// with the first disruption's title
 class FavoriteLinesSection extends ConsumerWidget {
-  const FavoriteLinesSection({super.key});
+  const FavoriteLinesSection({super.key, this.title = true});
+
+  /// "Mes lignes" over them; none in the traffic block, under its own title
+  final bool title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -212,7 +215,7 @@ class FavoriteLinesSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(context.l10n.myLines),
+        if (title) SectionTitle(context.l10n.myLines),
         AppCard(
           padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
           child: Column(

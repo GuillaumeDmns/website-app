@@ -306,7 +306,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('my lines tell their traffic: normal in green, the disruption otherwise', (tester) async {
+  testWidgets('my lines tell their traffic in the block "Trafic", the network after them (H5)', (tester) async {
     await pumpApp(tester, standardBackend(), store: MemoryStore({
       'favorites': [
         Favorite(id: -5, kind: FavoriteKind.line, line: metro1).toJson(),
@@ -314,11 +314,20 @@ void main() {
       ],
     }));
 
-    await tester.dragUntilVisible(find.text(currentL10n.myLines), find.byType(CustomScrollView), const Offset(0, -200));
+    await tester.dragUntilVisible(find.byType(TrafficBlockView), find.byType(CustomScrollView), const Offset(0, -200));
     await settle(tester);
     // The métro 1 is interrupted in the standard backend's traffic, the RER A runs normally
     expect(find.text(currentL10n.severityBlocking), findsOneWidget);
     expect(find.text(currentL10n.severityNormal), findsOneWidget);
+    // In the block "Trafic", the network's count after them, not under a "Mes lignes" title (audit H5)
+    final block = find.byType(TrafficBlockView);
+    expect(find.descendant(of: block, matching: find.text(currentL10n.blockTraffic)), findsOneWidget);
+    expect(find.text(currentL10n.myLines), findsNothing);
+    expect(find.descendant(of: block, matching: find.byType(TrafficSummaryCard)), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.descendant(of: block, matching: find.byType(TrafficSummaryCard))).dy,
+      greaterThan(tester.getTopLeft(find.text(currentL10n.severityNormal)).dy),
+    );
 
     await closeApp(tester);
   });

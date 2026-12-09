@@ -112,8 +112,8 @@ Future<void> removeHomeBlock(BuildContext context, WidgetRef ref, HomeBlock bloc
   showUndoSnackBar(messenger, currentL10n.blockRemoved(title), () => layout.restore(before));
 }
 
-/// The traffic block: the user's lines first, each with its state, then the network ("N lignes perturbées", the
-/// traffic page): never the network's count under "Mes lignes" (audit H5)
+/// The traffic block, under its own title "Trafic" (audit H5): the user's lines first, each with its state, then the
+/// network ("N lignes perturbées", the traffic page): never the network's count under "Mes lignes", as if it were theirs
 class TrafficBlockView extends StatelessWidget {
   const TrafficBlockView({super.key});
 
@@ -122,7 +122,8 @@ class TrafficBlockView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const FavoriteLinesSection(),
+        SectionTitle(context.l10n.blockTraffic),
+        const FavoriteLinesSection(title: false),
         const SizedBox(height: 8),
         const TrafficSummaryCard(),
       ],
