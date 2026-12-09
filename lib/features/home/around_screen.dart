@@ -8,8 +8,7 @@ import '../../app/shell.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
 import '../../l10n/l10n.dart';
-import '../favorites/favorite_widgets.dart';
-import '../favorites/favorites_controller.dart';
+import '../favorites/favorite_star.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_request.dart';
 import 'map_stops.dart';
@@ -50,17 +49,8 @@ class AroundScreen extends ConsumerWidget {
               Expanded(
                 child: Text(name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
               ),
-              IconButton(
-                tooltip: context.l10n.savePlace,
-                icon: const Icon(Icons.bookmark_add_outlined),
-                onPressed: () => runFavoriteAction(
-                  context,
-                  () => ref.read(favoritesProvider.notifier).savePlace(
-                        FavoriteKind.place,
-                        JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
-                      ),
-                  success: context.l10n.placeSaved,
-                ),
+              FavoriteStar(
+                target: PlaceTarget(JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude)),
               ),
               FilledButton.tonalIcon(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),

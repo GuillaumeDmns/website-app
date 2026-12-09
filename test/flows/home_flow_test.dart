@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/features/bikes/bike_widgets.dart';
+import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/core/widgets/skeleton.dart';
+import 'package:website_app/features/home/home_blocks.dart';
+import 'package:website_app/features/home/home_block_widgets.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/traffic/traffic_screen.dart';
@@ -50,7 +55,7 @@ void main() {
 
     for (final pill in [
       find.ancestor(of: find.text(currentL10n.home), matching: find.byType(TapTarget)),
-      find.ancestor(of: find.text(currentL10n.place), matching: find.byType(TapTarget)),
+      find.ancestor(of: find.text(currentL10n.favoritesShort), matching: find.byType(TapTarget)),
     ]) {
       expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(minTapTarget));
     }
@@ -146,13 +151,16 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('a long press on a stop around saves it', (tester) async {
+  testWidgets('a long press on a stop around opens the menu of every favorite, which saves it', (tester) async {
     final store = await pumpApp(tester, standardBackend());
 
     await tester.longPress(find.descendant(of: find.byType(NearbyDeparturesList), matching: find.text('Châtelet')).first);
     await settle(tester);
+    // A menu, never a toggle without a word
+    expect(store.values['favorites'], isNull);
+    await tapOn(tester, find.text(currentL10n.favoriteAdd));
 
-    expect(find.text(currentL10n.favoriteSaved('Châtelet')), findsOneWidget);
+    expect(find.text(currentL10n.favoriteAddedNamed('Châtelet')), findsOneWidget);
     expect(store.values['favorites'], contains('IDFM:70001'));
 
     await closeApp(tester);
@@ -164,17 +172,59 @@ void main() {
 
     await tester.longPress(card.first);
     await settle(tester);
+    await tapOn(tester, find.text(currentL10n.favoriteAdd));
     expect(store.values['favorites'], contains('IDFM:70001'));
 
-    // Taken out in one gesture (its card now under "Mes arrêts"): put back in one tap
-    await scrollTo(tester, card);
-    await tester.longPress(card.first);
+    // Now in its block, no more around (audit H4); taken out from the same menu, put back in one tap
+    expect(card, findsNothing);
+    final block = find.descendant(of: find.byType(StopBlocksView), matching: find.text('Châtelet'));
+    await scrollTo(tester, block);
+    await tester.longPress(block.first);
     await settle(tester);
-    expect(find.text(currentL10n.favoriteStopRemoved('Châtelet')), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.favoriteRemove));
+    expect(find.text(currentL10n.favoriteRemovedNamed('Châtelet')), findsOneWidget);
     expect(store.values['favorites'], isNot(contains('IDFM:70001')));
     await tapOn(tester, find.text(currentL10n.undo));
     expect(store.values['favorites'], contains('IDFM:70001'));
 
+    await closeApp(tester);
+  });
+
+  testWidgets("a stop in a block is not repeated around; a block of one line leaves the stop's others around (H4)",
+      (tester) async {
+    final starred = Favorite(id: -1, kind: FavoriteKind.stop, label: 'Châtelet', lat: chatelet.lat, lon: chatelet.lon, stopAreaId: chatelet.id, stop: chatelet);
+    Finder around(String text) => find.descendant(of: find.byType(NearbyDeparturesList), matching: find.text(text));
+    Finder aroundBadge(String lineId) => find.descendant(
+        of: find.byType(NearbyDeparturesList), matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == lineId));
+
+    await pumpApp(tester, standardBackend(), store: MemoryStore({'favorites': [starred.toJson()]}));
+    await scrollTo(tester, find.byType(NearbyDeparturesList));
+    expect(around('Châtelet'), findsNothing);
+    // Châtelet the only stop around: said, rather than an empty list
+    expect(find.text(currentL10n.nearbyAllSaved), findsOneWidget);
+    // How fresh "Mes arrêts" is, as every block of real time
+    expect(find.descendant(of: find.byType(StopBlocksView), matching: find.byType(UpdatedAgo<StopDepartures>)), findsOneWidget);
+    await closeApp(tester);
+
+    // Its block keeps the métro 1 alone: the RER and the bus of Châtelet stay around
+    await pumpApp(tester, standardBackend(), store: MemoryStore({
+      'favorites': [starred.toJson()],
+      HomeLayoutController.key: HomeLayout(blocks: [StopBlock(stopId: chatelet.id, lineIds: {metro1.id}), const AroundBlock()]).toJson(),
+    }));
+    await scrollTo(tester, find.byType(NearbyDeparturesList));
+    expect(around('Châtelet'), findsOneWidget);
+    expect(aroundBadge(rerA.id), findsWidgets);
+    expect(find.descendant(of: find.ancestor(of: around('Châtelet'), matching: find.byType(StopDeparturesCard)), matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id)), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('a Vélib station around says how far in minutes on foot, as the stops do (H6)', (tester) async {
+    await pumpApp(tester, standardBackend());
+    final station = find.ancestor(of: find.text('Châtelet - Rivoli'), matching: find.byType(BikeStationTile));
+    await scrollTo(tester, station);
+    expect(find.descendant(of: station, matching: find.byType(WalkingDistance)), findsOneWidget);
+    expect(find.descendant(of: station, matching: find.text(currentL10n.minutesShort(2))), findsOneWidget);
+    expect(find.descendant(of: station, matching: find.text('99 m')), findsNothing);
     await closeApp(tester);
   });
 
@@ -267,7 +317,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('my lines tell their traffic: normal in green, the disruption otherwise', (tester) async {
+  testWidgets('my lines tell their traffic in the block "Trafic", the network after them (H5)', (tester) async {
     await pumpApp(tester, standardBackend(), store: MemoryStore({
       'favorites': [
         Favorite(id: -5, kind: FavoriteKind.line, line: metro1).toJson(),
@@ -275,11 +325,20 @@ void main() {
       ],
     }));
 
-    await tester.dragUntilVisible(find.text(currentL10n.myLines), find.byType(CustomScrollView), const Offset(0, -200));
+    await tester.dragUntilVisible(find.byType(TrafficBlockView), find.byType(CustomScrollView), const Offset(0, -200));
     await settle(tester);
     // The métro 1 is interrupted in the standard backend's traffic, the RER A runs normally
     expect(find.text(currentL10n.severityBlocking), findsOneWidget);
     expect(find.text(currentL10n.severityNormal), findsOneWidget);
+    // In the block "Trafic", the network's count after them, not under a "Mes lignes" title (audit H5)
+    final block = find.byType(TrafficBlockView);
+    expect(find.descendant(of: block, matching: find.text(currentL10n.blockTraffic)), findsOneWidget);
+    expect(find.text(currentL10n.myLines), findsNothing);
+    expect(find.descendant(of: block, matching: find.byType(TrafficSummaryCard)), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.descendant(of: block, matching: find.byType(TrafficSummaryCard))).dy,
+      greaterThan(tester.getTopLeft(find.text(currentL10n.severityNormal)).dy),
+    );
 
     await closeApp(tester);
   });

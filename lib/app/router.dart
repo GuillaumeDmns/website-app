@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/map/map_overlay.dart';
 import '../core/api/models.dart';
+import '../features/favorites/favorites_screen.dart';
+import '../features/home/home_edit_screen.dart';
 import '../features/bikes/bike_station_screen.dart';
 import '../features/map_place/map_place_sheet.dart';
 import '../features/about/about_screen.dart';
@@ -116,13 +118,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _route(
             path: Routes.journeyPath,
-            builder: (context, state) => JourneyScreen(request: JourneyRequest.fromQuery(state.uri.queryParameters).withoutPastTime(DateTime.now())),
+            builder: (context, state) => JourneyScreen(
+              request: JourneyRequest.fromQuery(state.uri.queryParameters).withoutPastTime(DateTime.now()),
+              saveTrip: state.uri.queryParameters['save'] == '1',
+            ),
           ),
           _route(path: Routes.journeyDetail, builder: (context, state) => JourneyDetailScreen(query: state.uri.query)),
           _route(path: Routes.traffic, builder: (context, state) => const TrafficScreen()),
           _route(path: Routes.about, builder: (context, state) => const AboutScreen()),
           _route(path: Routes.privacy, builder: (context, state) => const PrivacyScreen()),
           _route(path: Routes.account, builder: (context, state) => const AccountScreen()),
+          _route(path: Routes.favorites, builder: (context, state) => const FavoritesScreen()),
+          _route(path: Routes.homeEdit, builder: (context, state) => const HomeEditScreen()),
           _route(path: Routes.go, builder: (context, state) => const GoScreen()),
           _route(
             path: Routes.aroundPath,

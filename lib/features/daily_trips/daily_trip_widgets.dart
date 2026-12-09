@@ -18,6 +18,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../bikes/bike_widgets.dart';
+import '../favorites/favorite_star.dart';
 import '../favorites/favorites_controller.dart';
 import '../journey/journey_labels.dart';
 import '../journey/journey_preferences.dart';
@@ -128,41 +129,97 @@ String tripPlaceName(JourneyPoint? point, List<Favorite> favorites) {
 /// Whether [point] is the saved home
 bool _isHome(JourneyPoint? point, List<Favorite> favorites) => tripPlaceName(point, favorites) == currentL10n.home;
 
-/// A trip from home is shown the way back in the afternoon, one to home in the morning
-bool startsReversed(DailyTrip trip, List<Favorite> favorites, DateTime now) {
+/// Closer than this to a trip's start, the user is there: its next departure is within reach
+const tripReach = 300.0;
+
+/// Whether [user] is within [tripReach] of [point]
+bool _near(LatLng? user, JourneyPoint? point) =>
+    user != null && point != null && metersBetween(user, LatLng(point.lat, point.lon)) <= tripReach;
+
+/// Whether [trip] is shown the way back first (audit H1): the way that leaves from where the user is ([user] at its
+/// start: as saved; at its end: the way back); elsewhere or unknown, by the time: a trip from home the way back in the
+/// afternoon, one to home in the morning
+bool startsReversed(DailyTrip trip, List<Favorite> favorites, DateTime now, {LatLng? user}) {
+  if (_near(user, trip.start)) {
+    return false;
+  }
+  if (_near(user, trip.end)) {
+    return true;
+  }
   final afternoon = now.hour >= 14;
   return (afternoon && _isHome(trip.start, favorites)) || (!afternoon && _isHome(trip.end, favorites));
 }
 
-/// The daily trips on the home page; with home and work saved but no trip between them, an invitation to choose one
-class DailyTripsSection extends ConsumerWidget {
-  const DailyTripsSection({super.key, this.except});
+/// Whether the user ([user]) can make [trip]'s next departure: they are at its start. Elsewhere or unknown, its time
+/// is said, never "Dans 3 min" for a departure out of reach (audit H1)
+bool withinReach(DailyTrip trip, LatLng? user) => _near(user, trip.start);
 
-  /// Shown above already, as the commute card
-  final String? except;
+/// The place the user likely heads to now and the daily trip there, both or none: computed with the clock (every
+/// 15 s) and the position, its readers told only when it changes
+final commuteProvider = Provider.autoDispose<({Favorite place, DailyTrip trip})?>((ref) {
+  final place = suggestedPlace(ref, ref.watch(nowProvider).value ?? DateTime.now());
+  final trip = place == null ? null : tripTo(ref.watch(dailyTripsProvider).value ?? const [], place);
+  return place == null || trip == null ? null : (place: place, trip: trip);
+});
+
+/// The place the user likely heads to now: home in the evening, work in the morning (when saved, and away from it)
+Favorite? suggestedPlace(Ref ref, DateTime now) {
+  final hour = now.toLocal().hour;
+  final kind = hour >= 16 || hour < 3
+      ? FavoriteKind.home
+      : hour >= 5 && hour < 11
+          ? FavoriteKind.work
+          : null;
+  final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
+  final place = kind == null ? null : favorites.where((favorite) => favorite.kind == kind).firstOrNull;
+  final user = ref.watch(userLocationProvider).value;
+  if (place == null || place.lat == null || (user != null && metersBetween(user, LatLng(place.lat!, place.lon!)) < 300)) {
+    return null;
+  }
+  return place;
+}
+
+/// The trips' block of the home page: first the trip the user likely makes now ("Rentrer à la maison", the suggestion
+/// and the trip being one card, [commuteProvider]), then the others under "Mes trajets"; with home and work saved but no
+/// trip between them, an invitation to choose that one first
+class DailyTripsSection extends ConsumerWidget {
+  const DailyTripsSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(dailyTripsProvider).value ?? const <DailyTrip>[];
-    final trips = [for (final trip in all) if (trip.id != except) trip];
+    final commute = ref.watch(commuteProvider);
+    final trips = [for (final trip in all) if (trip.id != commute?.trip.id) trip];
     final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
     final home = favorites.where((favorite) => favorite.kind == FavoriteKind.home).firstOrNull;
     final work = favorites.where((favorite) => favorite.kind == FavoriteKind.work).firstOrNull;
     final names = [for (final trip in all) {tripPlaceName(trip.start, favorites), tripPlaceName(trip.end, favorites)}];
     final commuteSaved = names.any((pair) => pair.contains(context.l10n.home) && pair.contains(context.l10n.work));
 
-    final commute = home != null && work != null && !commuteSaved;
+    final invite = home != null && work != null && !commuteSaved;
     final preferences = ref.watch(journeyPreferencesProvider);
-    void search(JourneyRequest request) => context.push(Routes.journey(preferences.apply(request)));
+    // Opened to choose the trip: "Choisir ce trajet" on each option (audit H2)
+    void search(JourneyRequest request) => context.push(Routes.journey(preferences.apply(request), save: true));
     void add() => search(const JourneyRequest(from: JourneyPlace.currentLocation()));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Without any trip yet, the invitation alone: no title over a single line
+        if (commute case (:final place, :final trip))
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 2),
+            child: DailyTripCard(
+              key: ValueKey('commute-${trip.id}-${place.kind}'),
+              trip: trip,
+              heading: place.kind == FavoriteKind.home
+                  ? (icon: Icons.home_rounded, title: context.l10n.homeSuggestHome)
+                  : (icon: Icons.work_rounded, title: context.l10n.homeSuggestWork),
+            ),
+          ),
+        // Without any other trip, the invitation alone: no title over a single line
         if (trips.isNotEmpty)
           SectionTitle(
             context.l10n.dailyTripsTitle,
-            trailing: all.length < DailyTrips.max && !commute
+            trailing: all.length < DailyTrips.max && !invite
                 ? IconButton(
                     tooltip: context.l10n.dailyTripAdd,
                     visualDensity: VisualDensity.compact,
@@ -172,12 +229,12 @@ class DailyTripsSection extends ConsumerWidget {
                 : null,
             padding: const EdgeInsets.fromLTRB(4, 10, 0, 4),
           )
-        else
+        else if (commute == null)
           const SizedBox(height: 12),
         for (final trip in trips)
           Padding(padding: const EdgeInsets.only(bottom: 10), child: DailyTripCard(key: ValueKey(trip.id), trip: trip)),
         // Home and work saved without a trip between them: that one first; else, without any trip, any
-        if (commute)
+        if (invite)
           _AddTripLine(
             text: context.l10n.dailyTripSaveCommute(context.l10n.home, context.l10n.work),
             onTap: () => search(JourneyRequest(from: favoritePlace(home), to: favoritePlace(work))),
@@ -279,8 +336,8 @@ class DailyTripCard extends ConsumerStatefulWidget {
 }
 
 class _DailyTripCardState extends ConsumerState<DailyTripCard> {
-  late bool _reversed =
-      widget.heading == null && startsReversed(widget.trip, ref.read(favoritesProvider).value ?? const [], DateTime.now());
+  /// The way the user turned it to ("Trajet retour"); null: the way that leaves from where they are ([startsReversed])
+  bool? _turned;
 
   late DailyTrip _back = widget.trip.reversed();
 
@@ -292,16 +349,17 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
     }
   }
 
-  Future<void> _remove() async {
-    final messenger = ScaffoldMessenger.of(context);
-    await removeDailyTrip(ref.read(dailyTripsProvider.notifier), widget.trip, messenger);
-  }
+  Future<void> _remove() => removeSavedTrip(context, ref, widget.trip);
 
   @override
   Widget build(BuildContext context) {
-    final trip = _reversed ? _back : widget.trip;
     final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
     final now = ref.watch(nowProvider).value ?? DateTime.now();
+    final user = ref.watch(userLocationProvider).value;
+    // The suggestion's card is the way to its place already
+    final reversed = _turned ?? (widget.heading == null && startsReversed(widget.trip, favorites, now, user: user));
+    final trip = reversed ? _back : widget.trip;
+    final reach = withinReach(trip, user);
     final options = upcomingTrips(trip.journey, lookup: watchRides(ref, now), now: now);
     final next = options.first;
     final last = lastTripAlert(trip.journey, watchSpans(ref), now);
@@ -352,13 +410,13 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                 tooltip: context.l10n.dailyTripReverse,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.swap_horiz, size: 20, color: colors.muted),
-                onPressed: () => setState(() => _reversed = !_reversed),
+                onPressed: () => setState(() => _turned = !reversed),
               ),
               PopupMenuButton<void>(
                 tooltip: context.l10n.dailyTripMenu,
                 icon: Icon(Icons.more_vert, size: 20, color: colors.muted),
                 itemBuilder: (context) => [
-                  PopupMenuItem(onTap: _remove, child: Text(context.l10n.dailyTripRemove)),
+                  PopupMenuItem(onTap: _remove, child: Text(context.l10n.favoriteRemove)),
                 ],
               ),
             ],
@@ -379,7 +437,7 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                             Flexible(child: Text(context.l10n.leaveBefore(formatClock(leaveBy)), style: large?.copyWith(color: colors.warning))),
                           ],
                         )
-                      else
+                      else if (reach)
                         Text(
                           switch (leaveIn.inMinutes) {
                             <= 0 => context.l10n.leaveNowShort,
@@ -387,7 +445,10 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                             _ => leaveInLabel(leaveIn),
                           },
                           style: large?.copyWith(color: colors.live),
-                        ),
+                        )
+                      else
+                        // Not where it starts: its time, never "Dans 3 min" for a departure out of reach
+                        Text(context.l10n.departureAtTime(formatClock(next.departure)), style: large),
                       const SizedBox(height: 2),
                       Text(
                         night
@@ -396,7 +457,9 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                                 if (last!.ride.line case final line? when last.lastDeparture != null)
                                   context.l10n.lastRideOf(modeNoun(line.mode), line.name ?? '', formatClock(last.lastDeparture!)),
                               ].join(' · ')
-                            : '${formatClock(next.departure)} → ${formatClock(next.arrival)}',
+                            : reach
+                            ? '${formatClock(next.departure)} → ${formatClock(next.arrival)}'
+                            : context.l10n.dailyTripFrom(startName, formatClock(next.arrival)),
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -505,35 +568,20 @@ class _StationDepartures extends StatelessWidget {
   }
 }
 
-/// Saves the journey shown as a daily trip, or takes it out of them
-class SaveDailyTripButton extends ConsumerWidget {
+/// The star of the journey shown: saves it as a daily trip, or takes it out of them, as every favorite (Q4)
+class SaveDailyTripButton extends StatelessWidget {
   const SaveDailyTripButton({super.key, required this.journey, required this.request});
 
   final JourneyOption journey;
   final JourneyRequest? request;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(dailyTripsProvider);
-    final trips = ref.read(dailyTripsProvider.notifier);
-    final saved = trips.find(journey);
+  Widget build(BuildContext context) {
     // Without public transport nor Vélib (a walk), nothing to keep: the way is the same at any time
     if (journey.rides.isEmpty && !journey.sections.any(isBikeShare)) {
       return const SizedBox.shrink();
     }
-    return IconButton(
-      tooltip: saved == null ? context.l10n.dailyTripSave : context.l10n.dailyTripRemove,
-      icon: Icon(saved == null ? Icons.bookmark_add_outlined : Icons.bookmark_added),
-      onPressed: () async {
-        final messenger = ScaffoldMessenger.of(context);
-        if (saved == null) {
-          await trips.save(journey, request ?? const JourneyRequest());
-          messenger.showSnackBar(SnackBar(content: Text(currentL10n.dailyTripSaved)));
-        } else {
-          await removeDailyTrip(trips, saved, messenger);
-        }
-      },
-    );
+    return FavoriteStar(target: TripTarget(journey, request));
   }
 }
 
@@ -564,13 +612,6 @@ class LastRideTag extends ConsumerWidget {
       color: context.colors.warning,
     );
   }
-}
-
-/// Removes [trip] and tells so, with "Annuler" putting it back where it was
-Future<void> removeDailyTrip(DailyTrips trips, DailyTrip trip, ScaffoldMessengerState messenger) async {
-  final at = trips.indexOf(trip);
-  await trips.remove(trip);
-  showUndoSnackBar(messenger, currentL10n.dailyTripRemoved, () => trips.restore(trip, at < 0 ? 0 : at));
 }
 
 /// A Vélib trip's start on its card: the station a bike is taken from and the bikes there now (the open data's

@@ -12,9 +12,6 @@ import '../../../l10n/l10n.dart';
 import '../../journey/journey_labels.dart';
 import '../../service_hours/service_hours.dart';
 
-/// Minutes on foot for [meters] (about 80 m a minute)
-int walkingMinutes(int meters) => (meters / 80).ceil().clamp(1, 999);
-
 /// Next departures of a stop area, one row per line and destination (Citymapper's "nearby" card).
 class StopDeparturesCard extends StatelessWidget {
   const StopDeparturesCard({super.key, required this.departures, required this.now, this.maxRows = 6, this.onLongPress, this.hours});
@@ -32,7 +29,6 @@ class StopDeparturesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = context.colors;
     final stop = departures.stop;
     // The next departure first, whatever the line and destination (never in the order of their names)
     final rows = nextFirst(departures.lines.where((line) => line.departures.isNotEmpty));
@@ -48,14 +44,7 @@ class StopDeparturesCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(stop.name, style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              if (stop.distance != null) ...[
-                Icon(Icons.directions_walk, size: 16, color: colors.muted),
-                Text(
-                  context.l10n.minutesShort(walkingMinutes(stop.distance!)),
-                  style: theme.textTheme.bodySmall,
-                  semanticsLabel: formatDistance(stop.distance!),
-                ),
-              ],
+              if (stop.distance case final meters?) WalkingDistance(meters: meters),
             ],
           ),
           if (!departures.realtimeAvailable)

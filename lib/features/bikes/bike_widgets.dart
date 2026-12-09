@@ -125,7 +125,7 @@ class BikeStationTile extends StatelessWidget {
       leading: const CircleAvatar(backgroundColor: velibColor, foregroundColor: Colors.white, child: Icon(Icons.pedal_bike)),
       title: Text(station.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Padding(padding: const EdgeInsets.only(top: 2), child: BikeCounts(station: station)),
-      trailing: station.distance == null ? null : Text(formatDistance(station.distance!)),
+      trailing: station.distance == null ? null : WalkingDistance(meters: station.distance!),
       onTap: onTap ?? () => openBikeStation(context, station),
     );
   }

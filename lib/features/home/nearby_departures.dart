@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -20,8 +19,8 @@ import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
-import '../favorites/favorite_widgets.dart';
-import '../favorites/favorites_controller.dart';
+import '../favorites/favorite_star.dart';
+import 'home_blocks.dart';
 import '../service_hours/service_hours.dart';
 import '../stops/widgets/stop_departures_card.dart';
 
@@ -257,9 +256,13 @@ String hiddenKindsPhrase(Set<ModeKind> hidden) {
 
 /// Cards of the departures around [position], of the kinds shown ([MapKindChips])
 class NearbyDeparturesList extends ConsumerWidget {
-  const NearbyDeparturesList({super.key, required this.position});
+  const NearbyDeparturesList({super.key, required this.position, this.above = const []});
 
   final NearbyKey position;
+
+  /// The home page's stop blocks: what they show is left out here, a stop whose every line is in them with it
+  /// (audit H4: never the same departures twice, a minute apart)
+  final List<StopBlock> above;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -271,13 +274,28 @@ class NearbyDeparturesList extends ConsumerWidget {
       value: nearby,
       onRetry: () => ref.invalidate(nearbyDeparturesProvider(position)),
       data: (stops) {
+        bool inBlock(String stopId, LineDepartures line) =>
+            above.any((block) => block.stopId == stopId && block.shows(line.line.id, line.destination));
         final shown = [
           for (final departures in stops)
-            if (hidden.isEmpty)
+            if (hidden.isEmpty && above.isEmpty)
               departures
-            else if (departures.lines.where((line) => kindShown(hidden, line.line.mode)).toList() case final lines when lines.isNotEmpty)
+            else if (departures.lines.isEmpty)
+              // No departure in two hours: said here, unless the stop has its block
+              if (!above.any((block) => block.stopId == departures.stop.id)) departures else ...[]
+            else if (departures.lines
+                    .where((line) => kindShown(hidden, line.line.mode) && !inBlock(departures.stop.id, line))
+                    .toList()
+                case final lines when lines.isNotEmpty)
               departures.copyWith(lines: lines),
         ];
+        // Nothing left: what is around is in the blocks above (the kinds hidden aside, said over the list)
+        if (shown.isEmpty && stops.any((departures) => above.any((block) => block.stopId == departures.stop.id))) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+            child: Text(context.l10n.nearbyAllSaved, style: Theme.of(context).textTheme.bodySmall),
+          );
+        }
         if (shown.isEmpty) {
           return Padding(
             padding: const EdgeInsets.all(24),
@@ -297,21 +315,8 @@ class NearbyDeparturesList extends ConsumerWidget {
                   departures: departures,
                   now: now,
                   hours: ref.watch(stopServiceHoursProvider(departures.stop.id)).value,
-                  // A long press saves the stop (or takes it out, "Annuler" putting it back) without opening it
-                  onLongPress: () {
-                    final favorites = ref.read(favoritesProvider.notifier);
-                    final saved = favorites.stopFavorite(departures.stop.id);
-                    HapticFeedback.mediumImpact();
-                    if (saved != null) {
-                      removeFavorite(context, favorites, saved, context.l10n.favoriteStopRemoved(departures.stop.name));
-                      return;
-                    }
-                    runFavoriteAction(
-                      context,
-                      () => favorites.toggleStop(departures.stop),
-                      success: context.l10n.favoriteSaved(departures.stop.name),
-                    );
-                  },
+                  // A long press opens the menu of every favorite: save the stop or take it out
+                  onLongPress: () => showFavoriteMenu(context, ref, StopTarget(departures.stop)),
                 ),
               ),
           ],

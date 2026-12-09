@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,7 +13,12 @@ import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
+import '../daily_trips/daily_trips.dart';
+import '../favorites/favorite_star.dart';
+import '../home/home_blocks.dart';
+import 'journey_labels.dart';
 import 'journey_preferences.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
@@ -43,12 +49,16 @@ final _selectedOptionProvider = NotifierProvider.autoDispose.family<_SelectedOpt
 
 /// Journey search: from / to, time, options, and the resulting options.
 class JourneyScreen extends ConsumerWidget {
-  const JourneyScreen({super.key, required this.request});
+  const JourneyScreen({super.key, required this.request, this.saveTrip = false});
 
   final JourneyRequest request;
 
+  /// Opened to choose a daily trip (audit H2): "Choisir ce trajet" on each option, kept as the search changes
+  final bool saveTrip;
+
   /// A time passed by now goes back to "Maintenant" whatever else changes
-  void _update(BuildContext context, JourneyRequest next) => context.replace(Routes.journey(next.withoutPastTime(DateTime.now())));
+  void _update(BuildContext context, JourneyRequest next) =>
+      context.replace(Routes.journey(next.withoutPastTime(DateTime.now()), save: saveTrip));
 
   Future<void> _pickPlace(BuildContext context, {required bool from}) async {
     // Not the context after the await: this page may have been rebuilt while the search was shown
@@ -57,8 +67,28 @@ class JourneyScreen extends ConsumerWidget {
       Routes.pickPlace(from ? currentL10n.journeyFrom : currentL10n.journeyTo),
     );
     if (place != null) {
-      router.replace(Routes.journey((from ? request.copyWith(from: place) : request.copyWith(to: place)).withoutPastTime(DateTime.now())));
+      router.replace(Routes.journey((from ? request.copyWith(from: place) : request.copyWith(to: place)).withoutPastTime(DateTime.now()),
+          save: saveTrip));
     }
+  }
+
+  /// Keeps [journey] as a daily trip and goes back to where the search was opened (the home page), the trip there
+  Future<void> _chooseTrip(BuildContext context, WidgetRef ref, JourneyOption journey) async {
+    HapticFeedback.mediumImpact();
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    await ref.read(dailyTripsProvider.notifier).save(journey, request);
+    await ref.read(homeLayoutProvider.notifier).starred(const TripsBlock().hideKey);
+    final name = favoriteName(ref, TripTarget(journey, request));
+    if (router.canPop()) {
+      router.pop();
+    } else {
+      router.go(Routes.home);
+    }
+    // Said on the page the trip is on, once there (a page's messages go with it)
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    messenger.showSnackBar(SnackBar(content: Text(currentL10n.favoriteAddedNamed(name))));
   }
 
   @override
@@ -155,6 +185,7 @@ class JourneyScreen extends ConsumerWidget {
                         ref.read(selectedJourneyProvider.notifier).select(journey, request);
                         context.push(Routes.journeyDetailOf(request, journey));
                       },
+                      onChoose: saveTrip ? (journey) => _chooseTrip(context, ref, journey) : null,
                       onPage: (cursor) => _update(
                         context,
                         request.copyWith(datetime: () => cursor.datetime, arriveBy: cursor.arriveBy),
@@ -487,9 +518,13 @@ class _Results extends StatelessWidget {
     required this.onOpen,
     required this.onPage,
     required this.onShift,
+    this.onChoose,
   });
 
   final JourneyPlan plan;
+
+  /// Opened to choose a daily trip: keeps an option ("Choisir ce trajet", audit H2); null otherwise
+  final ValueChanged<JourneyOption>? onChoose;
 
   /// The plan's options retimed and in the order they arrive, with their index in the plan
   final List<({int index, JourneyOption planned, JourneyOption shown})> options;
@@ -550,6 +585,12 @@ class _Results extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Opened from "Enregistrer le trajet": what to do here
+        if (onChoose != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 0, 4),
+            child: NoticeLine(icon: Icons.star_border, text: context.l10n.dailyTripChooseHint),
+          ),
         // How they are sorted, which the durations don't say
         if (options.length > 1)
           Padding(
@@ -572,6 +613,19 @@ class _Results extends StatelessWidget {
             onTap: () => onOpen(planned),
             onHover: () => onSelect(index),
           ),
+          // A walk alone is no daily trip: nothing to wait for
+          if (onChoose case final choose? when planned.rides.isNotEmpty || planned.sections.any(isBikeShare))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  icon: Icon(Icons.star_border, size: 18, color: context.colors.warning),
+                  label: Text(context.l10n.dailyTripChoose),
+                  onPressed: () => choose(planned),
+                ),
+              ),
+            ),
         ],
         const SizedBox(height: 12),
         Row(

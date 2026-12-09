@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../utils/time_format.dart';
 import '../../l10n/l10n.dart';
 
 /// Title of a section of a page, with an optional action on the right ("Tout voir")
@@ -225,4 +226,32 @@ void showUndoSnackBar(ScaffoldMessengerState messenger, String text, Future<void
       persist: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation,
       action: SnackBarAction(label: currentL10n.undo, onPressed: undo),
     ));
+}
+
+/// How far something is on foot, as the lists say it (a stop around, a Vélib station; audit H6): the walker and
+/// `6 min`, the meters read out by a screen reader; in km beyond [walkableMeters]
+class WalkingDistance extends StatelessWidget {
+  const WalkingDistance({super.key, required this.meters});
+
+  final int meters;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = context.colors.muted;
+    final style = Theme.of(context).textTheme.bodySmall;
+    if (meters > walkableMeters) {
+      return Text(formatDistance(meters), style: style);
+    }
+    return Semantics(
+      label: '${context.l10n.minutesOnFoot(walkingMinutes(meters))}, ${formatDistance(meters)}',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.directions_walk, size: 16, color: muted),
+          Text(context.l10n.minutesShort(walkingMinutes(meters)), style: style),
+        ],
+      ),
+    );
+  }
 }

@@ -40,6 +40,17 @@ String inSentence(String label) =>
         : label;
 
 /// `250 m`, `1,2 km` (`1.2 km` in English)
+/// Minutes on foot for [meters] (about 80 m a minute)
+int walkingMinutes(int meters) => (meters / 80).ceil().clamp(1, 999);
+
+/// Beyond this, a place is too far to walk: its distance said in km
+const walkableMeters = 2000;
+
+/// How far a place is from the user, said the same everywhere (audit H6): in minutes on foot (`6 min à pied`), the
+/// meters for a screen reader; in km beyond [walkableMeters]
+String walkingDistance(int meters) =>
+    meters <= walkableMeters ? currentL10n.minutesOnFoot(walkingMinutes(meters)) : formatDistance(meters);
+
 String formatDistance(int meters) =>
     meters < 1000 ? '$meters m' : '${NumberFormat('0.0', currentL10n.localeName).format(meters / 1000)} km';
 

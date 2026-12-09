@@ -1,21 +1,16 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
-import '../../core/location/location_providers.dart';
-import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../journey/journey_request.dart';
-import '../service_hours/service_hours.dart';
-import '../stops/stop_screen.dart';
 import '../traffic/traffic_providers.dart';
-import '../stops/widgets/stop_departures_card.dart';
+import 'favorite_star.dart';
 import 'favorites_controller.dart';
 import '../../app/theme.dart';
 import '../traffic/disruption_widgets.dart';
@@ -34,57 +29,6 @@ Future<void> _runFavoriteAction(ScaffoldMessengerState messenger, Future<void> F
   } catch (e, stackTrace) {
     debugPrint('Favorite action failed: $e\n$stackTrace');
     messenger.showSnackBar(SnackBar(content: Text(currentL10n.favoriteNotSaved('$e'))));
-  }
-}
-
-/// Takes [favorite] out and says so with [text], "Annuler" putting it back: removed in one gesture, back in one tap
-Future<void> removeFavorite(BuildContext context, FavoritesController favorites, Favorite favorite, String text) {
-  final messenger = ScaffoldMessenger.of(context);
-  return _runFavoriteAction(messenger, () async {
-    await favorites.remove(favorite);
-    showUndoSnackBar(messenger, text, () => _runFavoriteAction(messenger, () => favorites.restore(favorite)));
-  });
-}
-
-/// Star toggling a stop area in the favorites (a guest's keeps the stop's name and lines on the device)
-class FavoriteStopButton extends ConsumerWidget {
-  const FavoriteStopButton({super.key, required this.stop});
-
-  final StopAreaSummary stop;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(favoritesProvider);
-    final saved = ref.read(favoritesProvider.notifier).stopFavorite(stop.id) != null;
-    return IconButton(
-      tooltip: saved ? context.l10n.favoriteRemove : context.l10n.favoriteAdd,
-      icon: Icon(saved ? Icons.star : Icons.star_border, color: saved ? context.colors.warning : null),
-      onPressed: () {
-        HapticFeedback.lightImpact();
-        runFavoriteAction(context, () => ref.read(favoritesProvider.notifier).toggleStop(stop));
-      },
-    );
-  }
-}
-
-/// Star toggling a line in the favorites
-class FavoriteLineButton extends ConsumerWidget {
-  const FavoriteLineButton({super.key, required this.line});
-
-  final LineSummary line;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(favoritesProvider);
-    final saved = ref.read(favoritesProvider.notifier).lineFavorite(line.id) != null;
-    return IconButton(
-      tooltip: saved ? context.l10n.favoriteRemove : context.l10n.favoriteAdd,
-      icon: Icon(saved ? Icons.star : Icons.star_border, color: saved ? context.colors.warning : null),
-      onPressed: () {
-        HapticFeedback.lightImpact();
-        runFavoriteAction(context, () => ref.read(favoritesProvider.notifier).toggleLine(line));
-      },
-    );
   }
 }
 
@@ -110,8 +54,8 @@ Future<void> chooseFavoritePlace(BuildContext context, WidgetRef ref, FavoriteKi
   await _runFavoriteAction(messenger, () => favorites.savePlace(kind, place), success: currentL10n.favoriteSaved(title));
 }
 
-/// Home, work and saved places as pills, scrolled sideways: tap to go there, long press (or right click) to change
-/// them. When to leave for home or work is told by the commute card above them (see `HomeScreen`).
+/// Home, work and saved places as pills, scrolled sideways, then "Favoris" (every favorite): tap to go there, long
+/// press (or right click) for the menu of every favorite ([showFavoriteMenu]). When to leave for home or work is told by the commute card above them (see `HomeScreen`).
 class FavoriteShortcuts extends ConsumerWidget {
   const FavoriteShortcuts({super.key});
 
@@ -120,7 +64,6 @@ class FavoriteShortcuts extends ConsumerWidget {
     final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
     Favorite? find(FavoriteKind kind) => favorites.where((favorite) => favorite.kind == kind).firstOrNull;
     final places = favorites.where((favorite) => favorite.kind == FavoriteKind.place);
-    final theme = Theme.of(context);
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -135,34 +78,13 @@ class FavoriteShortcuts extends ConsumerWidget {
             _PlaceShortcut(kind: FavoriteKind.place, icon: Icons.star_rounded, title: place.label ?? '', favorite: place),
           ],
           const SizedBox(width: 8),
-          Tooltip(
-            message: context.l10n.favoritePlaceAdd,
-            // Touched on a 48 dp band, the pill keeping its size
-            child: TapTarget(
-              onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
-              child: Material(
-                color: Colors.transparent,
-                shape: StadiumBorder(side: BorderSide(color: context.colors.controlOutline)),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => chooseFavoritePlace(context, ref, FavoriteKind.place),
-                  child: SizedBox(
-                    height: MediaQuery.textScalerOf(context).scale(14) + 26,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add, size: 18, color: context.colors.muted),
-                          const SizedBox(width: 6),
-                          Text(context.l10n.place, style: theme.textTheme.labelLarge?.copyWith(fontSize: 14, fontWeight: FontWeight.w500, color: context.colors.muted)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          // Everything saved, and the way to add a place (Q4: the star saves, "Mes favoris" lists)
+          _ShortcutPill(
+            icon: Icons.star_rounded,
+            title: context.l10n.favoritesShort,
+            color: context.colors.warning,
+            tooltip: context.l10n.favoritesTitle,
+            onTap: () => context.push(Routes.favorites),
           ),
         ],
       ),
@@ -237,47 +159,6 @@ class _PlaceShortcut extends ConsumerWidget {
   final String title;
   final Favorite? favorite;
 
-  Future<void> _edit(BuildContext context, WidgetRef ref) async {
-    HapticFeedback.mediumImpact();
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      // Above the whole app, not inside the panel or the bottom sheet
-      useRootNavigator: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(favorite!.label ?? title, style: Theme.of(context).textTheme.titleSmall),
-              subtitle: Text(title),
-            ),
-            if (kind != FavoriteKind.place)
-              ListTile(
-                leading: const Icon(Icons.edit_location_alt_outlined),
-                title: Text(context.l10n.editAddress),
-                onTap: () => Navigator.pop(context, 'edit'),
-              ),
-            ListTile(
-              leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-              title: Text(context.l10n.delete, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              onTap: () => Navigator.pop(context, 'delete'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!context.mounted) {
-      return;
-    }
-    switch (action) {
-      case 'edit':
-        await chooseFavoritePlace(context, ref, kind);
-      case 'delete':
-        await removeFavorite(context, ref.read(favoritesProvider.notifier), favorite!, currentL10n.favoriteRemoved);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final color = switch (kind) {
@@ -303,57 +184,8 @@ class _PlaceShortcut extends ConsumerWidget {
         color: color,
         tooltip: favorite!.label,
         onTap: () => goToPlace(context, ref, favorite!),
-        onLongPress: () => _edit(context, ref),
+        onLongPress: () => showFavoriteMenu(context, ref, SavedPlaceTarget(favorite!)),
       ),
-    );
-  }
-}
-
-/// Real-time departures of the favorite stops
-class FavoriteStopsSection extends ConsumerWidget {
-  const FavoriteStopsSection({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stops = (ref.watch(favoritesProvider).value ?? const <Favorite>[])
-        .where((favorite) => favorite.kind == FavoriteKind.stop && favorite.stopAreaId != null)
-        .toList();
-    if (stops.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final now = ref.watch(nowProvider).value ?? DateTime.now();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Real time as the departures around: how fresh it is, the oldest of its stops
-        SectionTitle(
-          context.l10n.myStops,
-          trailing: UpdatedAgo<StopDepartures>.all(
-            values: [for (final stop in stops) ref.watch(stopDeparturesProvider(stop.stopAreaId!))],
-          ),
-        ),
-        for (final stop in stops)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: switch (ref.watch(stopDeparturesProvider(stop.stopAreaId!))) {
-              AsyncValue(:final value?) => StopDeparturesCard(
-                departures: value,
-                now: now,
-                maxRows: 4,
-                hours: ref.watch(stopServiceHoursProvider(stop.stopAreaId!)).value,
-              ),
-              AsyncValue(:final error?) => Card(
-                  child: ListTile(
-                    title: Text(stop.label ?? ''),
-                    subtitle: Text(error.toString()),
-                    onTap: () => context.push(Routes.stop(stop.stopAreaId!)),
-                  ),
-                ),
-              _ => Card(child: ListTile(title: Text(stop.label ?? ''), trailing: const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))),
-            },
-          ),
-      ],
     );
   }
 }
@@ -361,7 +193,10 @@ class FavoriteStopsSection extends ConsumerWidget {
 /// Favorite lines, one row each with its traffic: normal in green, disrupted in orange (or red when interrupted)
 /// with the first disruption's title
 class FavoriteLinesSection extends ConsumerWidget {
-  const FavoriteLinesSection({super.key});
+  const FavoriteLinesSection({super.key, this.title = true});
+
+  /// "Mes lignes" over them; none in the traffic block, under its own title
+  final bool title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -380,7 +215,7 @@ class FavoriteLinesSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(context.l10n.myLines),
+        if (title) SectionTitle(context.l10n.myLines),
         AppCard(
           padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
           child: Column(

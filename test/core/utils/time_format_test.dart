@@ -36,6 +36,13 @@ void main() {
       expect(departureLabel(at(const Duration(minutes: 3), status: DepartureStatus.cancelled), now), 'Supprimé');
     });
 
+    test('says how far a place is in minutes on foot, in km beyond 2 km (audit H6)', () {
+      expect(walkingDistance(99), '2 min à pied');
+      expect(walkingDistance(400), '5 min à pied');
+      expect(walkingDistance(2000), '25 min à pied');
+      expect(walkingDistance(2400), '2,4 km');
+    });
+
     test('formats distances, durations and fares', () {
       expect(formatDistance(250), '250 m');
       expect(formatDistance(1234), '1,2 km');
