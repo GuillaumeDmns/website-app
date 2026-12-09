@@ -104,7 +104,9 @@ String _tripName(WidgetRef ref, DailyTrip trip) {
 Future<void> toggleFavorite(BuildContext context, WidgetRef ref, FavoriteTarget target) async {
   HapticFeedback.lightImpact();
   final messenger = ScaffoldMessenger.of(context);
-  final router = GoRouter.of(context);
+  // The root navigator, to name a place from its message once the page that saved it may be gone: a context inside
+  // it (its overlay's), never its own, which has no navigator above it
+  final navigator = Navigator.of(context, rootNavigator: true);
   final name = favoriteName(ref, target);
   final saved = _saved(ref, target);
   final favorites = ref.read(favoritesProvider.notifier);
@@ -150,9 +152,9 @@ Future<void> toggleFavorite(BuildContext context, WidgetRef ref, FavoriteTarget 
               : SnackBarAction(
                   label: currentL10n.favoriteRename,
                   onPressed: () {
-                    final context = router.routerDelegate.navigatorKey.currentContext;
+                    final context = navigator.overlay?.context;
                     if (context != null && context.mounted) {
-                      renamePlace(context, ref, added);
+                      _rename(context, favorites, added);
                     }
                   },
                 ),
@@ -220,9 +222,11 @@ class FavoriteStar extends ConsumerWidget {
 }
 
 /// Names the saved place [favorite] anew (a dialog with its name), in its place among the favorites
-Future<void> renamePlace(BuildContext context, WidgetRef ref, Favorite favorite) async {
+Future<void> renamePlace(BuildContext context, WidgetRef ref, Favorite favorite) =>
+    _rename(context, ref.read(favoritesProvider.notifier), favorite);
+
+Future<void> _rename(BuildContext context, FavoritesController favorites, Favorite favorite) async {
   final messenger = ScaffoldMessenger.of(context);
-  final favorites = ref.read(favoritesProvider.notifier);
   final name = await showDialog<String>(
     context: context,
     useRootNavigator: true,
