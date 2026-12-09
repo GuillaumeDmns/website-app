@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -20,8 +19,7 @@ import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
-import '../favorites/favorite_widgets.dart';
-import '../favorites/favorites_controller.dart';
+import '../favorites/favorite_star.dart';
 import '../service_hours/service_hours.dart';
 import '../stops/widgets/stop_departures_card.dart';
 
@@ -297,21 +295,8 @@ class NearbyDeparturesList extends ConsumerWidget {
                   departures: departures,
                   now: now,
                   hours: ref.watch(stopServiceHoursProvider(departures.stop.id)).value,
-                  // A long press saves the stop (or takes it out, "Annuler" putting it back) without opening it
-                  onLongPress: () {
-                    final favorites = ref.read(favoritesProvider.notifier);
-                    final saved = favorites.stopFavorite(departures.stop.id);
-                    HapticFeedback.mediumImpact();
-                    if (saved != null) {
-                      removeFavorite(context, favorites, saved, context.l10n.favoriteStopRemoved(departures.stop.name));
-                      return;
-                    }
-                    runFavoriteAction(
-                      context,
-                      () => favorites.toggleStop(departures.stop),
-                      success: context.l10n.favoriteSaved(departures.stop.name),
-                    );
-                  },
+                  // A long press opens the menu of every favorite: save the stop or take it out
+                  onLongPress: () => showFavoriteMenu(context, ref, StopTarget(departures.stop)),
                 ),
               ),
           ],

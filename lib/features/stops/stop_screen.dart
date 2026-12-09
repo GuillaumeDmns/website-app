@@ -19,7 +19,7 @@ import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/telemetry/telemetry.dart';
 import '../../l10n/l10n.dart';
-import '../favorites/favorite_widgets.dart';
+import '../favorites/favorite_star.dart';
 import '../follow/departure_follow.dart';
 import '../follow/follow_widgets.dart';
 import '../home/map_stops.dart';
@@ -174,8 +174,10 @@ class _StopContentState extends ConsumerState<_StopContent> {
                           message: context.l10n.wheelchairAccessible,
                           child: IconBubble(Icons.accessible, color: theme.colorScheme.secondary, size: 28),
                         ),
-                      FavoriteStopButton(
-                        stop: StopAreaSummary(id: detail.id, name: detail.name, lat: detail.lat, lon: detail.lon, lines: detail.lines),
+                      FavoriteStar(
+                        target: StopTarget(
+                          StopAreaSummary(id: detail.id, name: detail.name, lat: detail.lat, lon: detail.lon, lines: detail.lines),
+                        ),
                       ),
                     ],
                   ),

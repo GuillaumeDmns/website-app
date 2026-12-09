@@ -8,11 +8,10 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../app/shell.dart';
 import '../../core/map/map_overlay.dart';
-import '../../core/utils/geo.dart';
+import '../../app/theme.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
-import '../favorites/favorite_widgets.dart';
-import '../favorites/favorites_controller.dart';
+import '../favorites/favorite_star.dart';
 import '../journey/journey_labels.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_request.dart';
@@ -148,13 +147,7 @@ class PlaceActions extends ConsumerWidget {
     final l10n = context.l10n;
     final place = this.place;
     String journey(JourneyRequest request) => Routes.journey(ref.read(journeyPreferencesProvider).apply(request));
-    final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
-    final saved = place != null &&
-        favorites.any((favorite) =>
-            favorite.kind != FavoriteKind.stop &&
-            favorite.kind != FavoriteKind.line &&
-            favorite.lat != null &&
-            metersBetween(LatLng(favorite.lat!, favorite.lon!), LatLng(place.lat!, place.lon!)) < 30);
+    final saved = place != null && watchSaved(ref, PlaceTarget(place));
 
     Future<void> leaveFromHere() async {
       // The journey from here, then its arrival chosen at once: the one thing left to say
@@ -188,16 +181,11 @@ class PlaceActions extends ConsumerWidget {
           label: Text(l10n.departuresAround),
           onPressed: place == null ? null : () => context.push(Routes.around(place.lat!, place.lon!, place.name)),
         ),
+        // The star of every favorite (Q4): saves the place, or takes it out
         OutlinedButton.icon(
-          icon: Icon(saved ? Icons.bookmark_added : Icons.bookmark_add_outlined, size: 18),
+          icon: Icon(saved ? Icons.star : Icons.star_border, size: 18, color: saved ? context.colors.warning : null),
           label: Text(saved ? l10n.placeAlreadySaved : l10n.savePlaceShort),
-          onPressed: place == null || saved
-              ? null
-              : () => runFavoriteAction(
-                    context,
-                    () => ref.read(favoritesProvider.notifier).savePlace(FavoriteKind.place, place),
-                    success: l10n.placeSaved,
-                  ),
+          onPressed: place == null ? null : () => toggleFavorite(context, ref, PlaceTarget(place)),
         ),
       ],
     );

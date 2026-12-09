@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/telemetry/telemetry.dart';
+import '../../core/utils/geo.dart';
 import '../auth/auth_controller.dart';
 import '../journey/journey_request.dart';
 
@@ -130,6 +132,33 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
     return _save(Favorite(id: 0, kind: kind, label: place.name, lat: place.lat, lon: place.lon, stopAreaId: place.stopAreaId));
   }
 
+  /// Renames the saved place [favorite] ([label]) or moves it ([place]: its position and stop area, its name kept unless
+  /// it is home or work, named after their address), in its place among the favorites (`PUT`, the same id)
+  Future<void> updatePlace(Favorite favorite, {String? label, JourneyPlace? place}) async {
+    assert(favorite.kind != FavoriteKind.stop && favorite.kind != FavoriteKind.line);
+    final named = favorite.kind == FavoriteKind.place ? favorite.label : place?.name;
+    final changed = favorite.copyWith(
+      label: label?.trim() ?? named ?? favorite.label,
+      lat: place?.lat ?? favorite.lat,
+      lon: place?.lon ?? favorite.lon,
+      stopAreaId: place == null ? favorite.stopAreaId : place.stopAreaId,
+    );
+    final saved = _isLocal(favorite) ? changed : await ref.read(mobilityApiProvider).updateFavorite(favorite.id, _body(changed));
+    final next = [for (final existing in _current) existing.id == favorite.id ? saved : existing];
+    state = AsyncData(next);
+    await _cache(next);
+  }
+
+  /// A saved place (home, work or another place) within [placeRadius] of [lat], [lon]; null without
+  Favorite? placeFavorite(double lat, double lon) => _current
+      .where((favorite) =>
+          favorite.kind != FavoriteKind.stop &&
+          favorite.kind != FavoriteKind.line &&
+          favorite.lat != null &&
+          favorite.lon != null &&
+          metersBetween(LatLng(favorite.lat!, favorite.lon!), LatLng(lat, lon)) < placeRadius)
+      .firstOrNull;
+
   Future<void> toggleStop(StopAreaSummary stop) async {
     final existing = stopFavorite(stop.id);
     if (existing == null) {
@@ -155,6 +184,9 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
   Favorite? lineFavorite(String lineId) =>
       _current.where((favorite) => favorite.kind == FavoriteKind.line && favorite.line?.id == lineId).firstOrNull;
 }
+
+/// Two places closer than this are the same one
+const placeRadius = 30.0;
 
 final favoritesProvider = AsyncNotifierProvider<FavoritesController, List<Favorite>>(FavoritesController.new);
 

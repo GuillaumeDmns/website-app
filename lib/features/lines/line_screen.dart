@@ -21,7 +21,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/location/location_providers.dart';
 import '../../l10n/l10n.dart';
-import '../favorites/favorite_widgets.dart';
+import '../favorites/favorite_star.dart';
 import '../service_hours/service_hours.dart';
 import '../traffic/disruption_widgets.dart';
 import '../traffic/traffic_providers.dart';
@@ -408,7 +408,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             Expanded(
               child: Text(line.label, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
-            FavoriteLineButton(line: line),
+            FavoriteStar(target: LineTarget(line)),
           ],
         ),
         if (line.longName != null && line.longName != line.name && line.longName != line.label)

@@ -18,6 +18,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../bikes/bike_widgets.dart';
+import '../favorites/favorite_star.dart';
 import '../favorites/favorites_controller.dart';
 import '../journey/journey_labels.dart';
 import '../journey/journey_preferences.dart';
@@ -292,10 +293,7 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
     }
   }
 
-  Future<void> _remove() async {
-    final messenger = ScaffoldMessenger.of(context);
-    await removeDailyTrip(ref.read(dailyTripsProvider.notifier), widget.trip, messenger);
-  }
+  Future<void> _remove() => removeSavedTrip(context, ref, widget.trip);
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +356,7 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                 tooltip: context.l10n.dailyTripMenu,
                 icon: Icon(Icons.more_vert, size: 20, color: colors.muted),
                 itemBuilder: (context) => [
-                  PopupMenuItem(onTap: _remove, child: Text(context.l10n.dailyTripRemove)),
+                  PopupMenuItem(onTap: _remove, child: Text(context.l10n.favoriteRemove)),
                 ],
               ),
             ],
@@ -505,35 +503,20 @@ class _StationDepartures extends StatelessWidget {
   }
 }
 
-/// Saves the journey shown as a daily trip, or takes it out of them
-class SaveDailyTripButton extends ConsumerWidget {
+/// The star of the journey shown: saves it as a daily trip, or takes it out of them, as every favorite (Q4)
+class SaveDailyTripButton extends StatelessWidget {
   const SaveDailyTripButton({super.key, required this.journey, required this.request});
 
   final JourneyOption journey;
   final JourneyRequest? request;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(dailyTripsProvider);
-    final trips = ref.read(dailyTripsProvider.notifier);
-    final saved = trips.find(journey);
+  Widget build(BuildContext context) {
     // Without public transport nor Vélib (a walk), nothing to keep: the way is the same at any time
     if (journey.rides.isEmpty && !journey.sections.any(isBikeShare)) {
       return const SizedBox.shrink();
     }
-    return IconButton(
-      tooltip: saved == null ? context.l10n.dailyTripSave : context.l10n.dailyTripRemove,
-      icon: Icon(saved == null ? Icons.bookmark_add_outlined : Icons.bookmark_added),
-      onPressed: () async {
-        final messenger = ScaffoldMessenger.of(context);
-        if (saved == null) {
-          await trips.save(journey, request ?? const JourneyRequest());
-          messenger.showSnackBar(SnackBar(content: Text(currentL10n.dailyTripSaved)));
-        } else {
-          await removeDailyTrip(trips, saved, messenger);
-        }
-      },
-    );
+    return FavoriteStar(target: TripTarget(journey, request));
   }
 }
 
@@ -564,13 +547,6 @@ class LastRideTag extends ConsumerWidget {
       color: context.colors.warning,
     );
   }
-}
-
-/// Removes [trip] and tells so, with "Annuler" putting it back where it was
-Future<void> removeDailyTrip(DailyTrips trips, DailyTrip trip, ScaffoldMessengerState messenger) async {
-  final at = trips.indexOf(trip);
-  await trips.remove(trip);
-  showUndoSnackBar(messenger, currentL10n.dailyTripRemoved, () => trips.restore(trip, at < 0 ? 0 : at));
 }
 
 /// A Vélib trip's start on its card: the station a bike is taken from and the bikes there now (the open data's

@@ -27,6 +27,9 @@ void main() {
     now: saved,
   );
 
+  /// The message saying a favorite was removed, in either language
+  Finder removedMessage() => find.textContaining(RegExp('retiré de vos favoris|removed from your favorites'));
+
   /// The home page with [trip], removed from its menu: the message offering to put it back
   Future<MemoryStore> removeTrip(WidgetTester tester) async {
     final store = await pumpApp(
@@ -37,8 +40,8 @@ void main() {
     );
     await scrollTo(tester, find.byType(DailyTripCard));
     await tapOn(tester, find.byTooltip(currentL10n.dailyTripMenu));
-    await tapOn(tester, find.text(currentL10n.dailyTripRemove));
-    expect(find.text(currentL10n.dailyTripRemoved), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.favoriteRemove));
+    expect(removedMessage(), findsOneWidget);
     expect(find.text(currentL10n.undo), findsOneWidget);
     return store;
   }
@@ -51,7 +54,7 @@ void main() {
     expect(find.text(currentL10n.undo), findsOneWidget);
     // Then gone by itself, and the trip with it
     await settle(tester, const Duration(seconds: 4));
-    expect(find.text(currentL10n.dailyTripRemoved), findsNothing);
+    expect(removedMessage(), findsNothing);
     expect(find.text(currentL10n.undo), findsNothing);
     expect(store.values[DailyTrips.key], '[]');
 
@@ -64,7 +67,7 @@ void main() {
     // Another page: the journey search ("Ajouter un trajet", the list now empty)
     await tapOn(tester, find.text(currentL10n.dailyTripAdd));
     expect(find.byType(JourneyScreen), findsOneWidget);
-    expect(find.text(currentL10n.dailyTripRemoved), findsNothing);
+    expect(removedMessage(), findsNothing);
     expect(find.text(currentL10n.undo), findsNothing);
 
     await closeApp(tester);
@@ -72,13 +75,11 @@ void main() {
 
   testWidgets('the message offering to undo a deletion goes when the language changes', (tester) async {
     await removeTrip(tester);
-    final french = currentL10n.dailyTripRemoved;
 
     final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
     await container.read(localeProvider.notifier).select(const Locale('en'));
     await settle(tester);
-    expect(find.text(french), findsNothing);
-    expect(find.text(currentL10n.dailyTripRemoved), findsNothing);
+    expect(removedMessage(), findsNothing);
     expect(find.text(currentL10n.undo), findsNothing);
 
     await closeApp(tester);

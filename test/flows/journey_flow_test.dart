@@ -600,7 +600,7 @@ void main() {
     expect(tester.widget<JourneyCard>(cards.last).journey.type, 'non_pt_walk');
 
     await tapOn(tester, cards.at(1));
-    await tapOn(tester, find.byTooltip(currentL10n.dailyTripSave));
+    await tapOn(tester, find.byTooltip(currentL10n.favoriteAdd));
     expect(store.values[DailyTrips.key], contains('Station Vélib'));
 
     await closeApp(tester);

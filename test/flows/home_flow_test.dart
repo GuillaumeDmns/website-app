@@ -50,7 +50,7 @@ void main() {
 
     for (final pill in [
       find.ancestor(of: find.text(currentL10n.home), matching: find.byType(TapTarget)),
-      find.ancestor(of: find.text(currentL10n.place), matching: find.byType(TapTarget)),
+      find.ancestor(of: find.text(currentL10n.favoritesShort), matching: find.byType(TapTarget)),
     ]) {
       expect(tester.getSize(pill.first).height, greaterThanOrEqualTo(minTapTarget));
     }
@@ -146,13 +146,16 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('a long press on a stop around saves it', (tester) async {
+  testWidgets('a long press on a stop around opens the menu of every favorite, which saves it', (tester) async {
     final store = await pumpApp(tester, standardBackend());
 
     await tester.longPress(find.descendant(of: find.byType(NearbyDeparturesList), matching: find.text('Châtelet')).first);
     await settle(tester);
+    // A menu, never a toggle without a word
+    expect(store.values['favorites'], isNull);
+    await tapOn(tester, find.text(currentL10n.favoriteAdd));
 
-    expect(find.text(currentL10n.favoriteSaved('Châtelet')), findsOneWidget);
+    expect(find.text(currentL10n.favoriteAddedNamed('Châtelet')), findsOneWidget);
     expect(store.values['favorites'], contains('IDFM:70001'));
 
     await closeApp(tester);
@@ -164,13 +167,15 @@ void main() {
 
     await tester.longPress(card.first);
     await settle(tester);
+    await tapOn(tester, find.text(currentL10n.favoriteAdd));
     expect(store.values['favorites'], contains('IDFM:70001'));
 
-    // Taken out in one gesture (its card now under "Mes arrêts"): put back in one tap
+    // Taken out from the same menu: put back in one tap
     await scrollTo(tester, card);
     await tester.longPress(card.first);
     await settle(tester);
-    expect(find.text(currentL10n.favoriteStopRemoved('Châtelet')), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.favoriteRemove));
+    expect(find.text(currentL10n.favoriteRemovedNamed('Châtelet')), findsOneWidget);
     expect(store.values['favorites'], isNot(contains('IDFM:70001')));
     await tapOn(tester, find.text(currentL10n.undo));
     expect(store.values['favorites'], contains('IDFM:70001'));

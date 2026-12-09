@@ -72,6 +72,56 @@ void main() {
     });
   });
 
+  group('a saved place changed', () {
+    test("a guest's is renamed and moved in its place, a moved place keeping its name", () async {
+      final container = testContainer(backend, store: store);
+      await sessionOf(container);
+      final favorites = container.read(favoritesProvider.notifier);
+      await container.read(favoritesProvider.future);
+      await favorites.savePlace(FavoriteKind.place, const JourneyPlace.point(name: '12 Rue de la Gym', lat: 48.8, lon: 2.3));
+      await favorites.savePlace(FavoriteKind.home, const JourneyPlace.point(name: '1 Rue de Rivoli', lat: 48.85, lon: 2.35));
+      final gym = container.read(favoritesProvider).value!.first;
+
+      await favorites.updatePlace(gym, label: '  Salle de sport ');
+      await favorites.updatePlace(favorites.placeFavorite(48.8, 2.3)!,
+          place: const JourneyPlace.stopArea(name: 'Gare de Lyon', id: 'IDFM:70002', lat: 48.844, lon: 2.374));
+
+      final saved = container.read(favoritesProvider).value!;
+      expect(saved.map((favorite) => '${favorite.id}:${favorite.label}'), ['${gym.id}:Salle de sport', '${saved.last.id}:1 Rue de Rivoli']);
+      expect(saved.first.stopAreaId, 'IDFM:70002');
+      expect(favorites.placeFavorite(48.8, 2.3), isNull);
+      expect(favorites.placeFavorite(48.8441, 2.3741)!.label, 'Salle de sport');
+      expect(((await store.readJson('favorites') as List).first as Map)['label'], 'Salle de sport');
+      expect(backend.requests, isEmpty);
+    });
+
+    test("home moved is named after its new address; an account's goes to the server, keeping its id", () async {
+      backend.get('/api/v2/me/favorites', [
+        {'id': 4, 'kind': 'HOME', 'label': '1 Rue de Rivoli', 'lat': 48.85, 'lon': 2.35},
+        {'id': 5, 'kind': 'PLACE', 'label': 'Gym', 'lat': 48.8, 'lon': 2.3},
+      ]);
+      backend.on('PUT', '/api/v2/me/favorites/*', (request) {
+        final id = int.parse(request.uri.pathSegments.last);
+        final kind = id == 4 ? 'HOME' : 'PLACE';
+        return FakeResponse({'id': id, 'kind': kind, ...request.data as Map<String, dynamic>});
+      });
+      final container = testContainer(backend, store: store, refreshToken: 'stored');
+      await sessionOf(container);
+      final favorites = container.read(favoritesProvider.notifier);
+      final [home, gym] = await container.read(favoritesProvider.future);
+
+      await favorites.updatePlace(home, place: const JourneyPlace.point(name: '3 Rue Cantin', lat: 48.9, lon: 2.28));
+      await favorites.updatePlace(gym, label: 'Escalade');
+
+      final puts = backend.requestsTo('/api/v2/me/favorites/4', method: 'PUT');
+      expect(puts.single.data, {'kind': 'HOME', 'label': '3 Rue Cantin', 'lat': 48.9, 'lon': 2.28});
+      expect(backend.requestsTo('/api/v2/me/favorites/5', method: 'PUT').single.data,
+          {'kind': 'PLACE', 'label': 'Escalade', 'lat': 48.8, 'lon': 2.3});
+      expect(backend.requestsTo('/api/v2/me/favorites', method: 'POST'), isEmpty);
+      expect(container.read(favoritesProvider).value!.map((favorite) => '${favorite.id}:${favorite.label}'), ['4:3 Rue Cantin', '5:Escalade']);
+    });
+  });
+
   group('with an account', () {
     test('shows the device copy at once, then the server favorites', () async {
       await store.writeJson('favorites', [

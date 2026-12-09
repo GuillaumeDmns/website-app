@@ -64,13 +64,13 @@ void main() {
 
     // Opened, it is the detail of its next departure, already saved: taken out of the trips
     await tapOn(tester, find.text(currentL10n.dailyTripName(currentL10n.work, '10 Rue de Rivoli')));
-    await tapOn(tester, find.byTooltip(currentL10n.dailyTripRemove));
-    expect(find.text(currentL10n.dailyTripRemoved), findsOneWidget);
+    await tapOn(tester, find.byTooltip(currentL10n.favoriteRemove));
+    expect(find.text(currentL10n.favoriteRemovedNamed(currentL10n.dailyTripName(currentL10n.work, '10 Rue de Rivoli'))), findsOneWidget);
     expect(store.values[DailyTrips.key], '[]');
     // A slip of the finger: one tap puts it back
     await tapOn(tester, find.text(currentL10n.undo));
     expect(store.values[DailyTrips.key], isNot('[]'));
-    expect(find.byTooltip(currentL10n.dailyTripRemove), findsOneWidget);
+    expect(find.byTooltip(currentL10n.favoriteRemove), findsOneWidget);
 
     await closeApp(tester);
   });
@@ -168,8 +168,8 @@ void main() {
     await tapOn(tester, shortcut);
     expect(backend.requestsTo('/api/v2/journeys').single.queryParameters, containsPair('from', '48.86,2.34'));
     await tapOn(tester, find.byType(JourneyCard));
-    await tapOn(tester, find.byTooltip(currentL10n.dailyTripSave));
-    expect(find.text(currentL10n.dailyTripSaved), findsOneWidget);
+    await tapOn(tester, find.byTooltip(currentL10n.favoriteAdd));
+    expect(find.text(currentL10n.favoriteAddedNamed(currentL10n.dailyTripName(currentL10n.home, currentL10n.work))), findsOneWidget);
     expect(store.values[DailyTrips.key], contains('C01371'));
 
     // Back home: the trip instead of the invitation, without searching again

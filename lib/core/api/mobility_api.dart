@@ -199,6 +199,17 @@ class MobilityApi {
     }
   }
 
+  /// Renames or moves the saved place [id] (home, work, place): [body] its `label`, `lat`, `lon` and `stopAreaId`; it
+  /// keeps its id
+  Future<Favorite> updateFavorite(int id, Map<String, dynamic> body) async {
+    try {
+      final response = await _dio.put<Map<String, dynamic>>('/api/v2/me/favorites/$id', data: body);
+      return Favorite.fromJson(response.data!);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<void> deleteFavorite(int id) async {
     try {
       await _dio.delete<void>('/api/v2/me/favorites/$id');
