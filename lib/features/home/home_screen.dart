@@ -19,9 +19,7 @@ import '../auth/account_photo.dart';
 import '../auth/account_sheet.dart';
 import '../bikes/bike_widgets.dart';
 import '../daily_trips/daily_trip_widgets.dart';
-import '../daily_trips/daily_trips.dart';
 import '../favorites/favorite_widgets.dart';
-import '../favorites/favorites_controller.dart';
 import '../home_widget/home_widget_sync.dart';
 import '../remote_config/remote_config_widgets.dart';
 import '../traffic/traffic_providers.dart';
@@ -117,17 +115,6 @@ class HomeScreen extends ConsumerWidget {
               padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
               sliver: SliverToBoxAdapter(child: RemoteNotice()),
             ),
-            // Only with a daily trip there: a chip searching the way there was what the place's pill does already. Its own
-            // consumer: the clock it follows (every 15 s) rebuilds it alone, not the page and its map pins
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Consumer(builder: (context, ref, _) {
-                  final commute = ref.watch(commuteProvider);
-                  return commute == null ? const SizedBox.shrink() : _Suggestion(place: commute.place, trip: commute.trip);
-                }),
-              ),
-            ),
             // The pills' 48 dp touch band gives 4 dp of the space under them
             const SliverPadding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -149,11 +136,9 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                TripsBlock() => SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: Consumer(builder: (context, ref, _) => DailyTripsSection(except: ref.watch(commuteProvider)?.trip.id)),
-                    ),
+                TripsBlock() => const SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    sliver: SliverToBoxAdapter(child: DailyTripsSection()),
                   ),
                 TrafficBlock() => const SliverPadding(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
@@ -242,51 +227,6 @@ List<LatLng> openingView(LatLng? user, List<StopDepartures> stops) {
     return const [];
   }
   return [user, for (final departures in stops.take(_openingStops)) LatLng(departures.stop.lat, departures.stop.lon)];
-}
-
-/// The place the user likely heads to now and the daily trip there, both or none (see [_Suggestion]): computed with
-/// the clock (every 15 s) and the position, its readers told only when it changes
-final commuteProvider = Provider.autoDispose<({Favorite place, DailyTrip trip})?>((ref) {
-  final place = suggestedPlace(ref, ref.watch(nowProvider).value ?? DateTime.now());
-  final trip = place == null ? null : tripTo(ref.watch(dailyTripsProvider).value ?? const [], place);
-  return place == null || trip == null ? null : (place: place, trip: trip);
-});
-
-/// The place the user likely heads to now: home in the evening, work in the morning (when saved, and away from it)
-Favorite? suggestedPlace(Ref ref, DateTime now) {
-  final hour = now.toLocal().hour;
-  final kind = hour >= 16 || hour < 3
-      ? FavoriteKind.home
-      : hour >= 5 && hour < 11
-          ? FavoriteKind.work
-          : null;
-  final favorites = ref.watch(favoritesProvider).value ?? const <Favorite>[];
-  final place = kind == null ? null : favorites.where((favorite) => favorite.kind == kind).firstOrNull;
-  final user = ref.watch(userLocationProvider).value;
-  if (place == null || place.lat == null || (user != null && metersBetween(user, LatLng(place.lat!, place.lon!)) < 300)) {
-    return null;
-  }
-  return place;
-}
-
-/// What the user likely wants now, in one tap: the daily trip to the suggested place, the suggestion and the trip
-/// being the same thing, with GO and what threatens the trip ([DailyTripCard])
-class _Suggestion extends StatelessWidget {
-  const _Suggestion({required this.place, required this.trip});
-
-  final Favorite place;
-  final DailyTrip trip;
-
-  @override
-  Widget build(BuildContext context) {
-    final home = place.kind == FavoriteKind.home;
-    final icon = home ? Icons.home_rounded : Icons.work_rounded;
-    final title = home ? context.l10n.homeSuggestHome : context.l10n.homeSuggestWork;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DailyTripCard(key: ValueKey('commute-${trip.id}-${place.kind}'), trip: trip, heading: (icon: icon, title: title)),
-    );
-  }
 }
 
 /// "Où allez-vous ?": the big entry of the app, opening the search

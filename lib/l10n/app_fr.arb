@@ -1507,5 +1507,7 @@
   "blockMove": "Déplacer",
   "blockChooseStop": "Quel arrêt ?",
   "blockSearchStop": "Chercher un arrêt",
-  "blockNotAStop": "Choisissez un arrêt, pas une adresse"
+  "blockNotAStop": "Choisissez un arrêt, pas une adresse",
+  "dailyTripFrom": "Depuis {start} · arrivée {time}",
+  "@dailyTripFrom": {"placeholders": {"start": {"type": "String"}, "time": {"type": "String"}}}
 }

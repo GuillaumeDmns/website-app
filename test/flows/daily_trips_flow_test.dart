@@ -39,28 +39,33 @@ void main() {
     // At work already: no suggestion to go there, whatever the time, so the trip stays under "Mes trajets"
     await pumpApp(tester, backend, store: store, position: LatLng(nation.lat, nation.lon));
 
-    // Under the departures around. Named after the saved places, timed from the métro's departures (the next one in
-    // 7 min, 5 min on foot)
+    // At work: the trip shown the way that leaves from here (audit H1), the way back on the same line
     await scrollTo(tester, find.byType(DailyTripCard));
+    expect(find.text(currentL10n.dailyTripName(currentL10n.work, '10 Rue de Rivoli')), findsOneWidget);
+    expect(backend.requestsTo('/api/v2/lines/C01371/rides').last.queryParameters, containsPair('from', 'IDFM:70003'));
+
+    // Turned to the way there: named after the saved places, timed from the métro's departures. Not where it starts:
+    // its time, never "Dans 7 min" for a departure out of reach
+    await tapOn(tester, find.byTooltip(currentL10n.dailyTripReverse));
     expect(find.text(currentL10n.dailyTripsTitle), findsOneWidget);
     expect(find.text(currentL10n.dailyTripName('10 Rue de Rivoli', currentL10n.work)), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Dans \d+ min$')), findsNothing);
     // The times at the station: the métro's next departures from Châtelet, to know when to leave without a sum
     expect(find.bySemanticsLabel(RegExp('${RegExp.escape(currentL10n.dailyTripAtStop('Châtelet', ''))}\\d\\d:\\d\\d')), findsOneWidget);
     // Another trip can be added from the title
     expect(find.byTooltip(currentL10n.dailyTripAdd), findsOneWidget);
     // The last métro within the hour: when to leave at the latest is the main information
     expect(find.textContaining(currentL10n.leaveBefore('').trim()), findsOneWidget);
-    expect(backend.requestsTo('/api/v2/lines/C01371/rides').first.queryParameters, containsPair('to', 'IDFM:70003'));
+    expect(backend.requestsTo('/api/v2/lines/C01371/rides').last.queryParameters, containsPair('to', 'IDFM:70003'));
     expect(backend.requestsTo('/api/v2/journeys'), isEmpty);
     // The last métro in 40 min, 5 min from the start
     final last = backend.requestsTo('/api/v2/lines/C01371/rides/span');
-    expect(last.first.queryParameters, containsPair('from', 'IDFM:70001'));
+    expect(last.map((request) => request.queryParameters['from']), contains('IDFM:70001'));
     expect(find.textContaining(currentL10n.lastRideOf(currentL10n.modeNounMetro, '1', '')), findsOneWidget);
 
-    // The way back, on the same line
+    // The way back again
     await tapOn(tester, find.byTooltip(currentL10n.dailyTripReverse));
     expect(find.text(currentL10n.dailyTripName(currentL10n.work, '10 Rue de Rivoli')), findsOneWidget);
-    expect(backend.requestsTo('/api/v2/lines/C01371/rides').last.queryParameters, containsPair('from', 'IDFM:70003'));
 
     // Opened, it is the detail of its next departure, already saved: taken out of the trips
     await tapOn(tester, find.text(currentL10n.dailyTripName(currentL10n.work, '10 Rue de Rivoli')));
@@ -72,6 +77,37 @@ void main() {
     expect(store.values[DailyTrips.key], isNot('[]'));
     expect(find.byTooltip(currentL10n.favoriteRemove), findsOneWidget);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('at home, the trip saved from home leaves from home with "Dans N min"; elsewhere, only its time (§10)',
+      (tester) async {
+    final home = Favorite(id: -2, kind: FavoriteKind.home, label: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
+    final saved = DateTime.utc(2026, 10, 7, 7);
+    final trip = DailyTrip.of(
+      journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480)]),
+      const JourneyRequest(
+        from: JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34),
+        to: JourneyPlace.point(name: 'Bureau', lat: 48.8484, lon: 2.3959),
+      ),
+      now: saved,
+    );
+    final store = MemoryStore({'favorites': [home.toJson(), work.toJson()], DailyTrips.key: [trip.toJson()]});
+    final leaveIn = find.textContaining(RegExp('^(Dans \\d+ min|${currentL10n.leaveNowShort})\$'));
+    // The métro runs all night here: no last one to leave before
+    FakeBackend backend() => standardBackend()..on('GET', '/api/v2/lines/*/rides/span', (_) => FakeResponse(const RideSpan().toJson()));
+
+    await pumpApp(tester, backend(), store: store, position: const LatLng(48.8601, 2.3402));
+    await scrollTo(tester, find.byType(DailyTripCard));
+    expect(find.text(currentL10n.dailyTripName(currentL10n.home, currentL10n.work)), findsOneWidget);
+    expect(find.descendant(of: find.byType(DailyTripCard), matching: leaveIn), findsOneWidget);
+    await closeApp(tester);
+
+    // Somewhere else (the Étoile): the time of its next departure, nothing to leave for in minutes
+    await pumpApp(tester, backend(), store: store, position: const LatLng(48.8738, 2.2950));
+    await scrollTo(tester, find.byType(DailyTripCard));
+    expect(find.descendant(of: find.byType(DailyTripCard), matching: leaveIn), findsNothing);
+    expect(find.descendant(of: find.byType(DailyTripCard), matching: find.textContaining(currentL10n.departureAtTime(''))), findsOneWidget);
     await closeApp(tester);
   });
 

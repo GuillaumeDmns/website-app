@@ -658,5 +658,6 @@
   "blockMove": "Move",
   "blockChooseStop": "Which stop?",
   "blockSearchStop": "Search for a stop",
-  "blockNotAStop": "Choose a stop, not an address"
+  "blockNotAStop": "Choose a stop, not an address",
+  "dailyTripFrom": "From {start} · arrives {time}"
 }

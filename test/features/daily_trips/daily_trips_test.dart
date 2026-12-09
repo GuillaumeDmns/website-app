@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
@@ -77,6 +78,38 @@ void main() {
     expect(options.single.departure, now);
     expect(options.single.arrival, now.add(const Duration(minutes: 26)));
     expect(options.single.duration, 26 * 60);
+  });
+
+  group('the way shown, from where the user is (audit H1)', () {
+    final home = Favorite(id: -1, kind: FavoriteKind.home, label: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
+    final commute = DailyTrip.of(
+      journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480)]),
+      const JourneyRequest(
+        from: JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34),
+        to: JourneyPlace.point(name: 'Bureau', lat: 48.8484, lon: 2.3959),
+      ),
+      now: saved,
+    );
+    final evening = DateTime(2026, 12, 9, 22, 42);
+    final morning = DateTime(2026, 12, 9, 8, 10);
+
+    test('at home in the evening, the trip just saved from home leaves from home, not from work (Parcours §10)', () {
+      expect(startsReversed(commute, [home], evening, user: const LatLng(48.8601, 2.3402)), isFalse);
+      expect(withinReach(commute, const LatLng(48.8601, 2.3402)), isTrue);
+    });
+
+    test('at work in the morning, the way back; elsewhere, by the time; unknown, by the time', () {
+      expect(startsReversed(commute, [home], morning, user: LatLng(nation.lat, nation.lon)), isTrue);
+      expect(withinReach(commute.reversed(), LatLng(nation.lat, nation.lon)), isTrue);
+      // Neither at home nor at work: a trip from home the way back in the evening, out of reach either way
+      const elsewhere = LatLng(48.8738, 2.2950);
+      expect(startsReversed(commute, [home], evening, user: elsewhere), isTrue);
+      expect(startsReversed(commute, [home], morning, user: elsewhere), isFalse);
+      expect(withinReach(commute, elsewhere), isFalse);
+      expect(withinReach(commute.reversed(), elsewhere), isFalse);
+      expect(startsReversed(commute, [home], evening), isTrue);
+      expect(withinReach(commute, null), isFalse);
+    });
   });
 
   group('the last metro', () {
