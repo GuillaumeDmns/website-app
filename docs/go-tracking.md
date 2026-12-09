@@ -465,7 +465,7 @@ Relocation also runs after a **restart** (the session restored, its last fix not
 ## 8. Debugging a real journey
 
 Development and **beta** builds (beta = production backend, installable next to the store app: the one to take on a
-real trip) keep a trace of the last 3 GO sessions (`GoTrace`): the journey, every fix as the device gave it, the
+real trip) keep a trace of the last 5 GO sessions (`GoTrace`): the journey, every fix as the device gave it, the
 departures received per ride, location on/off, progress changes, vehicles followed, departures chosen (`choose`,
 `byUser` for a tap in a card), and what the user says: `flag` ("GO se trompe", the flag button beside the GPS figures,
 the moment marked with an optional note) and `taken` (once arrived, the arrival card asks for each ride boarded which
@@ -474,10 +474,15 @@ departure was really taken, among those seen at its stop within 8 min of the use
 never during the journey. Stored on the device only (`LocalStore` key `go_traces`), written when the app leaves the
 screen, at the end of the session, every 600 events and at once for what the user says.
 
-Export: GO's page, the share button beside the GPS figures ("Exporter la trace").
+Export: GO's page, the share button beside the GPS figures, or the settings page ("Développement", without starting a
+session to get at a past one): both open the list of the sessions kept, the latest first, each told by its stations
+and lines, its day and times, and what the user said in it (mistakes marked, the train given; `GoTraceSummary`,
+`showGoTraceExport` in `go_trace_export.dart`). A tap exports that session alone (`go-trace-2026-12-08_0904.json`, a
+list of one session); "Tout exporter" all of them (`go-traces.json`).
 
 **The traces folder.** Exports go into `traces/` at the root of the app, kept out of git by `.git/info/exclude` (the
-developer's own trips: never published, not even the folder's name). `test/features/go/go_traces_test.dart` plays
+developer's own trips: never published, not even the folder's name), one file per real journey named after when it
+started (`2026-12-08_0904.json`); sessions started only to try something or to export an earlier one are left out. `test/features/go/go_traces_test.dart` plays
 every session found there again (each once, its longest copy across exports; skipped without the folder, as in the
 CI), the user's taps included, and checks it: played to its end, the departure aimed at never swapping back and forth
 before boarding on its own, the end reached when the trace reached it, and on board each ride the departure the user
