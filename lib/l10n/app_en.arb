@@ -662,5 +662,6 @@
   "dailyTripFrom": "From {start} · arrives {time}",
   "dailyTripChoose": "Choose this trip",
   "dailyTripChooseHint": "Choose the trip to find on the home page",
-  "nearbyAllSaved": "The stops around you are in “My stops”."
+  "nearbyAllSaved": "The stops around you are in “My stops”.",
+  "minutesOnFoot": "{minutes} min walk"
 }

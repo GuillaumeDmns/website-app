@@ -140,8 +140,9 @@ void main() {
     await settle(tester);
     // From where the user is, about 10 m: an address only how far
     expect(find.byIcon(Icons.local_pharmacy_outlined), findsOneWidget);
-    expect(find.text('Boulevard de Sébastopol · 140 m'), findsOneWidget);
-    expect(find.text('410 m'), findsOneWidget);
+    // In minutes on foot, as every distance of the app (audit H6)
+    expect(find.text('Boulevard de Sébastopol · ${currentL10n.minutesOnFoot(2)}'), findsOneWidget);
+    expect(find.text(currentL10n.minutesOnFoot(6)), findsOneWidget);
 
     // Its page, the one of every place: its name and street, then the way there
     await tapOn(tester, find.text('Pharmacie des Halles (Paris 1er)'));
@@ -175,7 +176,7 @@ void main() {
     await settle(tester);
     final chatelet = find.widgetWithText(ListTile, 'Châtelet (Paris)');
     expect(find.descendant(of: chatelet, matching: find.byIcon(Icons.train)), findsOneWidget);
-    expect(find.descendant(of: chatelet, matching: find.textContaining(RegExp(r'^\d+ m$'))), findsOneWidget);
+    expect(find.descendant(of: chatelet, matching: find.textContaining(RegExp(r'^\d+ min à pied$'))), findsOneWidget);
 
     // A starred stop opens its page
     await tester.enterText(find.byType(TextField), '');

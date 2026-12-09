@@ -1512,5 +1512,7 @@
   "@dailyTripFrom": {"placeholders": {"start": {"type": "String"}, "time": {"type": "String"}}},
   "dailyTripChoose": "Choisir ce trajet",
   "dailyTripChooseHint": "Choisissez le trajet à retrouver sur l'accueil",
-  "nearbyAllSaved": "Les arrêts autour de vous sont dans « Mes arrêts »."
+  "nearbyAllSaved": "Les arrêts autour de vous sont dans « Mes arrêts ».",
+  "minutesOnFoot": "{minutes} min à pied",
+  "@minutesOnFoot": {"placeholders": {"minutes": {"type": "int"}}}
 }

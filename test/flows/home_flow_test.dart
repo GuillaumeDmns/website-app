@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/features/bikes/bike_widgets.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/core/widgets/skeleton.dart';
 import 'package:website_app/features/home/home_blocks.dart';
@@ -214,6 +215,16 @@ void main() {
     expect(around('Châtelet'), findsOneWidget);
     expect(aroundBadge(rerA.id), findsWidgets);
     expect(find.descendant(of: find.ancestor(of: around('Châtelet'), matching: find.byType(StopDeparturesCard)), matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id)), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('a Vélib station around says how far in minutes on foot, as the stops do (H6)', (tester) async {
+    await pumpApp(tester, standardBackend());
+    final station = find.ancestor(of: find.text('Châtelet - Rivoli'), matching: find.byType(BikeStationTile));
+    await scrollTo(tester, station);
+    expect(find.descendant(of: station, matching: find.byType(WalkingDistance)), findsOneWidget);
+    expect(find.descendant(of: station, matching: find.text(currentL10n.minutesShort(2))), findsOneWidget);
+    expect(find.descendant(of: station, matching: find.text('99 m')), findsNothing);
     await closeApp(tester);
   });
 

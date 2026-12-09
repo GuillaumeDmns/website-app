@@ -435,7 +435,7 @@ class _PlaceTile extends ConsumerWidget {
           final user? => (metersBetween(user, LatLng(place.lat, place.lon)) / 10).round() * 10,
           null => null,
         }));
-    final details = [?place.address, if (meters != null) formatDistance(meters)].join(' · ');
+    final details = [?place.address, if (meters != null) walkingDistance(meters)].join(' · ');
 
     return ListTile(
       leading: IconBubble(icon ?? typeIcon, color: icon == null && place.type == PlaceType.stopArea ? scheme.primary : null),
@@ -450,7 +450,7 @@ class _PlaceTile extends ConsumerWidget {
                 children: [
                   for (final line in place.lines.take(12)) LineBadge(line, size: 18),
                   if (meters != null)
-                    Padding(padding: const EdgeInsets.only(left: 4), child: Text(formatDistance(meters))),
+                    Padding(padding: const EdgeInsets.only(left: 4), child: Text(walkingDistance(meters))),
                 ],
               ),
             )
