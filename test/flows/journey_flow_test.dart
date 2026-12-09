@@ -276,10 +276,12 @@ void main() {
     });
     await pumpApp(tester, backend);
 
-    // The traffic on its line, then the departures around and their kinds
-    expect(find.byType(TrafficSummaryCard), findsOneWidget);
+    // A new user's home page: the departures around and their kinds, then the traffic on its line
     await scrollTo(tester, find.byType(StopDeparturesCard));
     expect(find.byType(NearbyDeparturesList), findsOneWidget);
+    await scrollTo(tester, find.byType(TrafficSummaryCard));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await settle(tester);
 
     await tapOn(tester, find.text('Châtelet'));
     await tapOn(tester, find.text(currentL10n.goThere));

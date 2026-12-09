@@ -51,6 +51,7 @@ class AuthController extends Notifier<AuthStatus> {
     await store.remove('go_session');
     await store.remove('journey_preferences');
     await store.remove('daily_trips');
+    await store.remove('home_blocks');
     await ref.read(offlineCacheProvider).clearAll();
     await ref.read(accountPhotoProvider.notifier).set(null);
     await clearHomeWidget();

@@ -139,10 +139,16 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('without any trip, the home page offers to add one: the journey search', (tester) async {
+  testWidgets("without any trip, the trips' block added offers to add one: the journey search", (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);
 
+    // A new user's home page has no trips' block: it is added from "Modifier l'accueil"
+    expect(find.text(currentL10n.dailyTripAdd), findsNothing);
+    await scrollTo(tester, find.text(currentL10n.homeEdit));
+    await tapOn(tester, find.text(currentL10n.homeEdit));
+    await tapOn(tester, find.text(currentL10n.dailyTripsTitle));
+    await tapOn(tester, find.byTooltip(currentL10n.back));
     expect(find.text(currentL10n.dailyTripsTitle), findsNothing);
     await tapOn(tester, find.text(currentL10n.dailyTripAdd));
     // From here, the destination left to choose

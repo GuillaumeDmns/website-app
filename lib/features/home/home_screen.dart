@@ -24,8 +24,9 @@ import '../favorites/favorite_widgets.dart';
 import '../favorites/favorites_controller.dart';
 import '../home_widget/home_widget_sync.dart';
 import '../remote_config/remote_config_widgets.dart';
-import '../traffic/traffic_screen.dart';
 import '../traffic/traffic_providers.dart';
+import 'home_block_widgets.dart';
+import 'home_blocks.dart';
 import 'line_paths.dart';
 import 'map_stops.dart';
 import 'nearby_departures.dart';
@@ -59,7 +60,7 @@ class HomeScreen extends ConsumerWidget {
     // The list may show what the map hides ("Tout afficher" under it)
     final listed = ref.watch(nearbyHiddenKindsProvider);
     final transitListed = ModeKind.values.any((kind) => kind != ModeKind.bikes && !listed.contains(kind));
-    final theme = Theme.of(context);
+    final blocks = ref.watch(homeBlocksProvider);
 
     return MapOverlayScope(
       // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
@@ -132,75 +133,101 @@ class HomeScreen extends ConsumerWidget {
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               sliver: SliverToBoxAdapter(child: FavoriteShortcuts()),
             ),
-            // What the user saved first: their trips, stops and lines; then the traffic, and what is around last (its
-            // stops are on the map already)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Consumer(builder: (context, ref, _) => DailyTripsSection(except: ref.watch(commuteProvider)?.trip.id)),
-              ),
-            ),
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
-              sliver: SliverToBoxAdapter(child: FavoriteStopsSection()),
-            ),
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
-              sliver: SliverToBoxAdapter(child: FavoriteLinesSection()),
-            ),
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-              sliver: SliverToBoxAdapter(child: TrafficSummaryCard()),
-            ),
-            const SliverToBoxAdapter(child: TrafficWidgetSync()),
-            // Zoomed out too far: nothing around (the sheet went down)
-            if (!tooFar) ...[
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionTitle(
-                        context.l10n.homeNearby,
-                        trailing: UpdatedAgo(value: ref.watch(nearbyDeparturesProvider(key))),
+            // The blocks the user chose and ordered (decided on 5/12): their trips, stops, the traffic, what is around
+            for (final group in groupBlocks(blocks))
+              switch (group.first) {
+                AroundBlock() when tooFar => const SliverToBoxAdapter(child: SizedBox.shrink()),
+                AroundBlock() => SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: _AroundBlock(
+                        position: key,
+                        isUser: isUser,
+                        bikeKey: bikeKey,
+                        transitListed: transitListed,
+                        bikesListed: !listed.contains(ModeKind.bikes),
                       ),
-                      // The kinds hidden over the map, which the list leaves out too
-                      const HiddenKindsLine(),
-                      if (!isUser)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                          child: Text(context.l10n.homeNoPosition, style: theme.textTheme.bodySmall),
-                        ),
-                      // Settings can only be opened on phones
-                      if (!isUser && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
-                        if (ref.watch(locationIssueProvider) case final issue?)
-                          TextButton.icon(
-                            icon: const Icon(Icons.my_location, size: 18),
-                            label: Text(issue == LocationIssue.serviceDisabled ? context.l10n.locationTurnOn : context.l10n.locationAllow),
-                            onPressed: () => fixLocationIssue(ref, issue),
-                          ),
-                    ],
+                    ),
+                  ),
+                TripsBlock() => SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Consumer(builder: (context, ref, _) => DailyTripsSection(except: ref.watch(commuteProvider)?.trip.id)),
+                    ),
+                  ),
+                TrafficBlock() => const SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    sliver: SliverToBoxAdapter(child: TrafficBlockView()),
+                  ),
+                StopBlock() => SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    sliver: SliverToBoxAdapter(child: StopBlocksView(blocks: [for (final block in group) block as StopBlock])),
+                  ),
+              },
+            const SliverToBoxAdapter(child: TrafficWidgetSync()),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Center(
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+                    label: Text(context.l10n.homeEdit),
+                    onPressed: () => context.push(Routes.homeEdit),
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
-                sliver: SliverToBoxAdapter(
-                  child: transitListed ? NearbyDeparturesList(position: key) : const SizedBox.shrink(),
-                ),
-              ),
-              if (!listed.contains(ModeKind.bikes))
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                  sliver: SliverToBoxAdapter(child: NearbyBikesSection(bikeKey: bikeKey)),
-                ),
-            ],
+            ),
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
             SliverToBoxAdapter(child: HomeWidgetSync(closest: stops.firstOrNull)),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What is around the user (the map's middle without their position): the departures, then the Vélib stations
+class _AroundBlock extends ConsumerWidget {
+  const _AroundBlock({required this.position, required this.isUser, required this.bikeKey, required this.transitListed, required this.bikesListed});
+
+  final NearbyKey position;
+  final bool isUser;
+  final BikeKey bikeKey;
+  final bool transitListed;
+  final bool bikesListed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          context.l10n.homeNearby,
+          trailing: UpdatedAgo(value: ref.watch(nearbyDeparturesProvider(position))),
+        ),
+        // The kinds hidden over the map, which the list leaves out too
+        const HiddenKindsLine(),
+        if (!isUser)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: Text(context.l10n.homeNoPosition, style: theme.textTheme.bodySmall),
+          ),
+        // Settings can only be opened on phones
+        if (!isUser && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
+          if (ref.watch(locationIssueProvider) case final issue?)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.my_location, size: 18),
+                label: Text(issue == LocationIssue.serviceDisabled ? context.l10n.locationTurnOn : context.l10n.locationAllow),
+                onPressed: () => fixLocationIssue(ref, issue),
+              ),
+            ),
+        const SizedBox(height: 5),
+        if (transitListed) NearbyDeparturesList(position: position),
+        if (bikesListed) NearbyBikesSection(bikeKey: bikeKey),
+      ],
     );
   }
 }

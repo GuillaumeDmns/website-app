@@ -10,6 +10,7 @@ import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../daily_trips/daily_trips.dart';
+import '../home/home_blocks.dart';
 import '../journey/journey_request.dart';
 import 'favorites_controller.dart';
 
@@ -108,6 +109,8 @@ Future<void> toggleFavorite(BuildContext context, WidgetRef ref, FavoriteTarget 
   final saved = _saved(ref, target);
   final favorites = ref.read(favoritesProvider.notifier);
   final trips = ref.read(dailyTripsProvider.notifier);
+  // A star given: what it feeds on the home page comes back if the user had taken it out
+  final layout = ref.read(homeLayoutProvider.notifier);
   try {
     switch ((target, saved)) {
       case (TripTarget(), final DailyTrip trip):
@@ -116,6 +119,7 @@ Future<void> toggleFavorite(BuildContext context, WidgetRef ref, FavoriteTarget 
         showUndoSnackBar(messenger, currentL10n.favoriteRemovedNamed(name), () => trips.restore(trip, at < 0 ? 0 : at));
       case (TripTarget(:final journey, :final request), _):
         await trips.save(journey, request ?? const JourneyRequest());
+        await layout.starred(const TripsBlock().hideKey);
         _showSaved(messenger, name);
       case (_, final Favorite favorite):
         await favorites.remove(favorite);
@@ -126,9 +130,11 @@ Future<void> toggleFavorite(BuildContext context, WidgetRef ref, FavoriteTarget 
         );
       case (StopTarget(:final stop), _):
         await favorites.toggleStop(stop);
+        await layout.starred(StopBlock(stopId: stop.id).hideKey);
         _showSaved(messenger, name);
       case (LineTarget(:final line), _):
         await favorites.toggleLine(line);
+        await layout.starred(const TrafficBlock().hideKey);
         _showSaved(messenger, name);
       case (SavedPlaceTarget(:final favorite), _):
         await favorites.restore(favorite);

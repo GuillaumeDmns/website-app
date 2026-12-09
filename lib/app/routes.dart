@@ -18,6 +18,7 @@ abstract final class Routes {
   static const privacy = '/privacy';
   static const account = '/account';
   static const favorites = '/favorites';
+  static const homeEdit = '/home-blocks';
 
   /// Sign-in page, back to [from] (a location of the app) once signed in
   static String signIn(String from) => Uri(path: login, queryParameters: {'from': from}).toString();
