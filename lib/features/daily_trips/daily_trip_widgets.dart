@@ -198,7 +198,8 @@ class DailyTripsSection extends ConsumerWidget {
 
     final invite = home != null && work != null && !commuteSaved;
     final preferences = ref.watch(journeyPreferencesProvider);
-    void search(JourneyRequest request) => context.push(Routes.journey(preferences.apply(request)));
+    // Opened to choose the trip: "Choisir ce trajet" on each option (audit H2)
+    void search(JourneyRequest request) => context.push(Routes.journey(preferences.apply(request), save: true));
     void add() => search(const JourneyRequest(from: JourneyPlace.currentLocation()));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

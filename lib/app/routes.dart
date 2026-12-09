@@ -23,7 +23,10 @@ abstract final class Routes {
   /// Sign-in page, back to [from] (a location of the app) once signed in
   static String signIn(String from) => Uri(path: login, queryParameters: {'from': from}).toString();
 
-  static String journey(JourneyRequest request) => Uri(path: journeyPath, queryParameters: request.toQuery()).toString();
+  /// The journey search of [request]; [save]: opened to choose a daily trip ("Enregistrer le trajet", "Ajouter un
+  /// trajet"), each option offering "Choisir ce trajet"
+  static String journey(JourneyRequest request, {bool save = false}) =>
+      Uri(path: journeyPath, queryParameters: {...request.toQuery(), if (save) 'save': '1'}).toString();
 
   /// Detail of [option], found again from the search when the page is reloaded or opened from a link: the search,
   /// the departure time and the lines taken

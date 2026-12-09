@@ -5,6 +5,8 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
+import 'package:go_router/go_router.dart';
+import 'package:website_app/app/routes.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/journey/journey_request.dart';
@@ -221,6 +223,43 @@ void main() {
     expect(shortcut, findsNothing);
     expect(find.byType(DailyTripCard), findsOneWidget);
     expect(backend.requestsTo('/api/v2/journeys'), hasLength(1));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('"Enregistrer le trajet": each option offers "Choisir ce trajet", which keeps it and goes back home (H2)',
+      (tester) async {
+    final backend = standardBackend();
+    final home = Favorite(id: -2, kind: FavoriteKind.home, label: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
+    final store = MemoryStore({'favorites': [home.toJson(), work.toJson()]});
+    await pumpApp(tester, backend, store: store);
+
+    final shortcut = find.text(currentL10n.dailyTripSaveCommute(currentL10n.home, currentL10n.work));
+    await scrollTo(tester, shortcut);
+    await tapOn(tester, shortcut);
+    // What to do here, said; one button per option
+    expect(find.text(currentL10n.dailyTripChooseHint), findsOneWidget);
+    expect(find.text(currentL10n.dailyTripChoose), findsNWidgets(tester.widgetList(find.byType(JourneyCard)).length));
+    // The search changed (the time), still to choose a trip
+    await tapOn(tester, find.byTooltip(currentL10n.swap));
+    expect(find.text(currentL10n.dailyTripChooseHint), findsOneWidget);
+    await tapOn(tester, find.byTooltip(currentL10n.swap));
+
+    await tapOn(tester, find.text(currentL10n.dailyTripChoose));
+    expect(store.values[DailyTrips.key], contains('C01371'));
+    expect(find.text(currentL10n.favoriteAddedNamed(currentL10n.dailyTripName(currentL10n.home, currentL10n.work))), findsOneWidget);
+    // Back home, the trip there
+    await scrollTo(tester, find.byType(DailyTripCard));
+    expect(shortcut, findsNothing);
+
+    // An ordinary search offers nothing of the kind
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push(Routes.journey(JourneyRequest(
+          from: const JourneyPlace.currentLocation(),
+          to: JourneyPlace.stopArea(name: 'Nation', id: nation.id, lat: nation.lat, lon: nation.lon),
+        )));
+    await settle(tester);
+    expect(find.byType(JourneyCard), findsWidgets);
+    expect(find.text(currentL10n.dailyTripChoose), findsNothing);
 
     await closeApp(tester);
   });

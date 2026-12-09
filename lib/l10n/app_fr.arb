@@ -1509,5 +1509,7 @@
   "blockSearchStop": "Chercher un arrêt",
   "blockNotAStop": "Choisissez un arrêt, pas une adresse",
   "dailyTripFrom": "Depuis {start} · arrivée {time}",
-  "@dailyTripFrom": {"placeholders": {"start": {"type": "String"}, "time": {"type": "String"}}}
+  "@dailyTripFrom": {"placeholders": {"start": {"type": "String"}, "time": {"type": "String"}}},
+  "dailyTripChoose": "Choisir ce trajet",
+  "dailyTripChooseHint": "Choisissez le trajet à retrouver sur l'accueil"
 }
