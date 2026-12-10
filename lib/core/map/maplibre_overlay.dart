@@ -455,7 +455,8 @@ List<StyleLayer> overlayStyleLayers() {
         maxZoom: zoom.max,
       );
   return [
-    // The network's lines, each in its color, thinner further out ([networkLineWidth])
+    // The network's lines, each in its color, thinner further out ([networkLineWidth]), those sharing a stretch side by
+    // side ([networkLineOffset])
     StyleLayer.fromJson({
       'id': MapLibreOverlay.networkLayer,
       'type': 'line',
@@ -464,6 +465,7 @@ List<StyleLayer> overlayStyleLayers() {
       'paint': {
         'line-color': ['get', 'color'],
         'line-width': networkLineWidth,
+        'line-offset': networkLineOffset,
         'line-opacity': networkLineOpacity,
       },
     }),
@@ -529,27 +531,45 @@ const networkLineWidth = [
   16, ['*', 4.5, ['get', 'weight']],
 ];
 
+/// How far a network line is drawn from where it runs as the map zooms: its offset ([NetworkLine.offsets]) times its
+/// width ([networkLineWidth], the same zooms), so that the lines sharing a stretch touch side by side
+const networkLineOffset = [
+  'interpolate', ['linear'], ['zoom'],
+  9, ['*', ['get', 'offset'], 1, ['get', 'weight']],
+  13, ['*', ['get', 'offset'], 2.5, ['get', 'weight']],
+  16, ['*', ['get', 'offset'], 4.5, ['get', 'weight']],
+];
+
 /// The network under the page's own paths and pins: a little faded, the map's streets and names through it
 const networkLineOpacity = 0.75;
 
-/// The network's [lines] as GeoJSON: one MultiLineString each, its color and weight
+/// The network's [lines] as GeoJSON: one MultiLineString a line and offset, its color, weight and offset
 String networkGeoJson(List<NetworkLine> lines) => jsonEncode({
       'type': 'FeatureCollection',
       'features': [
         for (final line in lines)
-          if (line.lines.isNotEmpty)
+          for (final MapEntry(key: offset, value: parts) in _partsByOffset(line).entries)
             {
               'type': 'Feature',
               'geometry': {
                 'type': 'MultiLineString',
                 'coordinates': [
-                  for (final part in line.lines) [for (final point in part) _coordinates(point)],
+                  for (final part in parts) [for (final point in part) _coordinates(point)],
                 ],
               },
-              'properties': {'id': line.id, 'color': styleColor(line.color), 'weight': line.weight},
+              'properties': {'id': line.id, 'color': styleColor(line.color), 'weight': line.weight, 'offset': offset},
             },
       ],
     });
+
+/// [line]'s parts by their offset, in their order
+Map<double, List<List<LatLng>>> _partsByOffset(NetworkLine line) {
+  final parts = <double, List<List<LatLng>>>{};
+  for (final (index, part) in line.lines.indexed) {
+    (parts[line.offsetOf(index)] ??= []).add(part);
+  }
+  return parts;
+}
 
 /// A color as the map's style reads it, transparency included
 String styleColor(Color color) =>
