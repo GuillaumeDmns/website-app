@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
@@ -96,17 +97,25 @@ void main() {
     );
     final store = MemoryStore({'favorites': [home.toJson(), work.toJson()], DailyTrips.key: [trip.toJson()]});
     final leaveIn = find.textContaining(RegExp('^(Dans \\d+ min|${currentL10n.leaveNowShort})\$'));
-    // The métro runs all night here: no last one to leave before
-    FakeBackend backend() => standardBackend()..on('GET', '/api/v2/lines/*/rides/span', (_) => FakeResponse(const RideSpan().toJson()));
+    // At 1 p.m. whatever the time the test runs at: no trip suggested then (the way to work in the morning, home in the
+    // evening, would be that card, under its heading rather than its name), the métro leaving 7, 12 and 17 min later
+    // and running all night (no last one to leave before)
+    final midday = DateTime.now().copyWith(hour: 13, minute: 0);
+    final clock = [nowProvider.overrideWith((ref) => Stream.value(midday))];
+    FakeBackend backend() => standardBackend()
+      ..on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+            for (final minutes in [7, 12, 17]) ride(midday.add(Duration(minutes: minutes)).toUtc()).toJson(),
+          ]))
+      ..on('GET', '/api/v2/lines/*/rides/span', (_) => FakeResponse(const RideSpan().toJson()));
 
-    await pumpApp(tester, backend(), store: store, position: const LatLng(48.8601, 2.3402));
+    await pumpApp(tester, backend(), store: store, position: const LatLng(48.8601, 2.3402), overrides: clock);
     await scrollTo(tester, find.byType(DailyTripCard));
     expect(find.text(currentL10n.dailyTripName(currentL10n.home, currentL10n.work)), findsOneWidget);
     expect(find.descendant(of: find.byType(DailyTripCard), matching: leaveIn), findsOneWidget);
     await closeApp(tester);
 
     // Somewhere else (the Étoile): the time of its next departure, nothing to leave for in minutes
-    await pumpApp(tester, backend(), store: store, position: const LatLng(48.8738, 2.2950));
+    await pumpApp(tester, backend(), store: store, position: const LatLng(48.8738, 2.2950), overrides: clock);
     await scrollTo(tester, find.byType(DailyTripCard));
     expect(find.descendant(of: find.byType(DailyTripCard), matching: leaveIn), findsNothing);
     expect(find.descendant(of: find.byType(DailyTripCard), matching: find.textContaining(currentL10n.departureAtTime(''))), findsOneWidget);
