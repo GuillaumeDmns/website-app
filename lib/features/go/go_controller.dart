@@ -31,7 +31,7 @@ import 'go_smoother.dart';
 import 'go_state.dart';
 import 'go_trace.dart';
 import 'go_tracker.dart';
-import 'go_vehicle_match.dart';
+import 'go_departure_identity.dart';
 
 const _storageKey = 'go_session';
 
@@ -52,9 +52,11 @@ double? sureSpeed(Position fix) => fix.speed < 0 ? null : math.max(0, fix.speed 
 
 /// When the position of [fix] was first given, [previous] being the fix before it, whose position was first given at
 /// [since]: the same position given again with a new time (the system's last one, underground) is no fresher, and no
-/// sign that the user is still there. With [rough] (waiting, on board), neither is a rough position within the
-/// accuracies of the one before (a cell tower, the GPS stuck at a station while the metro takes the user five stations
-/// away): only a rough one that moved says something.
+/// sign that the user is still there; nor is a rough one within the accuracies of the one before, less and less sure of
+/// it (the system holding its last position while the GPS is lost: 30 November, 230 m out of Saint-Lazare at 160 to
+/// 280 m for a minute and a half, the train in the Batignolles tunnel). With [rough] (waiting, on board), neither is any
+/// rough position within the accuracies of the one before (a cell tower, the GPS stuck at a station while the metro
+/// takes the user five stations away): only a rough one that moved says something.
 DateTime positionSince(Position fix, Position? previous, DateTime? since, {bool rough = false}) {
   if (previous == null || since == null) {
     return fix.timestamp;
@@ -62,10 +64,11 @@ DateTime positionSince(Position fix, Position? previous, DateTime? since, {bool 
   if (previous.latitude == fix.latitude && previous.longitude == fix.longitude) {
     return since;
   }
-  final stuck = rough && fix.accuracy > _preciseAccuracy && previous.accuracy > _preciseAccuracy &&
+  final within = fix.accuracy > _preciseAccuracy && previous.accuracy > _preciseAccuracy &&
       metersBetween(LatLng(fix.latitude, fix.longitude), LatLng(previous.latitude, previous.longitude)) <=
           math.max(fix.accuracy, previous.accuracy);
-  return stuck ? since : fix.timestamp;
+  final held = within && fix.accuracy > previous.accuracy;
+  return within && (rough || held) ? since : fix.timestamp;
 }
 
 /// A fix this precise is the GPS's (see [GoTracker])
@@ -84,8 +87,8 @@ bool goAlertFelt(GoState state, GoAlert alert) {
 /// GO session: feeds the [GoTracker] with high-accuracy positions (the app's [PositionFeed], asked as often as the
 /// moment needs, [goLocationNeed]), a 5 s clock and the real-time departures of the next ride (`rideOptionsProvider`,
 /// every 30 s, shared with the cards showing them), gives the alerts, and keeps the session on the device so that it
-/// survives a restart. On board, the journey follows the vehicle guessed among the departures seen at the stop
-/// ([VehicleMatch]), from waiting for it on.
+/// survives a restart. On board, the journey follows the departure the user most likely left on, of those seen at the
+/// stop ([RideBelief], the tracker's).
 class GoController extends Notifier<GoState?> {
   DateTime _now() => ref.read(goClockProvider)();
 
@@ -166,14 +169,6 @@ class GoController extends Notifier<GoState?> {
   /// How long a departure just left is not aimed at again
   static const _backAfter = Duration(seconds: 30);
 
-  /// On the platform, a departure aimed at that left is kept this long, the time to see the user on board; after, still
-  /// waiting, they let it go and the next one is aimed at
-  static const _letGo = Duration(seconds: 90);
-
-  /// A vehicle the user was taken back off (still at the stop by the fixes, `GoProgress.refused`) is kept aimed at this
-  /// long past its last time unless said departed: they may be seated in it, late at the platform
-  static const _refusedHold = Duration(minutes: 5);
-
   /// The departure the user chose in a card for a ride, kept while it can be caught ([choose], [_retarget])
   ({int step, Departure departure})? _chosenByUser;
 
@@ -193,21 +188,21 @@ class GoController extends Notifier<GoState?> {
   }
 
   /// Departures received for each ride of the journey followed by [_seenFor] (by step), the departed ones kept: those
-  /// the user may have boarded
+  /// the user may have boarded; and when last received
   final _seen = <int, List<Ride>>{};
+  final _seenAt = <int, DateTime>{};
+
+  /// The last list of departures received for each ride: what the real time says now
+  final _listed = <int, List<Ride>>{};
   GoTracker? _seenFor;
 
   /// The ride each list of [_seen] is for (its line, its stops): kept when the journey moves to another departure
   /// ([choose]) while the ride stays the same
   final _seenRide = <int, ({String lineId, String from, String to})>{};
 
-  /// From waiting for a ride to its alighting stop, which of them the user is on, and the journey being moved to it
-  VehicleMatch? _match;
-  DateTime? _matchedFixAt;
+  /// On board a ride, the departure the journey follows for it ([_followBelief]); the journey being moved to another one
+  ({int step, Departure departure})? _onBoard;
   bool _following = false;
-
-  /// Since when the GPS sees the user still at the platform (or in the vehicle standing there)
-  DateTime? _stillSince;
 
   /// When the departures measured leaving the boarding stop were last asked ([_askMeasured])
   DateTime? _measuredAskedAt;
@@ -362,12 +357,6 @@ class GoController extends Notifier<GoState?> {
       tone: byUser ? null : latest.tone,
       switched: byUser ? null : latest.switched,
     );
-    // Waiting for it: the vehicle taken is worked out with that one as the one aimed at
-    if (_match case final match? when match.step == step) {
-      match
-        ..ride = tracker.steps[step]
-        ..follow(ride);
-    }
     _save();
     // The departures followed go on with the screen off
     ref.read(followedOffScreenProvider.notifier).set(true);
@@ -409,82 +398,46 @@ class GoController extends Notifier<GoState?> {
     return retimed;
   }
 
-  /// The vehicle the user is on, among the departures seen at the stop ([VehicleMatch]), from waiting for it to the
-  /// alighting stop: the journey follows it, without a word to the user
-  void _matchVehicle(GoState state) {
+  /// On board, the journey follows the departure the user most likely left on, of those seen at the stop (the tracker's
+  /// [RideBelief]), without a word to the user: another one once it is surely likelier than the one followed. The
+  /// departures measured leaving are asked as long as they are weighed.
+  void _followBelief(GoState state) {
     final progress = state.progress;
-    final ride = state.tracker.stepOf(progress);
-    // Got off a ride by the clock only: the match of that ride is kept, the GPS may put the user back on board
-    // (`GoTracker._backOnBoard`: a direct train running late, the clock had them get off 3 min early on 30 November);
-    // started again from nothing, it would only weigh the departures by the time they were taken back on
-    if (progress.phase == GoPhase.moving && progress.byClock && _match?.step == progress.step - 1) {
-      _stillSince = null;
+    final belief = progress.belief;
+    final step = progress.step;
+    if (belief == null || belief.step != step || (progress.phase != GoPhase.waiting && progress.phase != GoPhase.onBoard)) {
       return;
-    }
-    if (ride == null || !ride.isRide || (progress.phase != GoPhase.waiting && progress.phase != GoPhase.onBoard)) {
-      _match = null;
-      _stillSince = null;
-      return;
-    }
-    final now = _now();
-    var match = _match;
-    // Taken back off a vehicle the clock had put the user on (principle 8): what it worked out from that leaving is void
-    if (match == null || match.step != progress.step || progress.phase == GoPhase.waiting && match.hasDeparted) {
-      match = _match = VehicleMatch(progress.step, ride, followed: state.currentVehicle);
-      _stillSince = null;
-      final seen = _seenFor == state.tracker ? _seen[progress.step] : null;
-      if (seen != null) {
-        match.seen(seen, now);
-      }
-      final measured = _measured;
-      if (measured != null && measured.tracker == state.tracker && measured.step == progress.step) {
-        match.measured(measured.departed);
-      }
-    }
-    final fix = _lastFix;
-    final since = _fixSince;
-    final fresh = fix != null && since != null && now.difference(since) <= const Duration(seconds: 30);
-    if (progress.phase == GoPhase.waiting) {
-      // Still at the platform, or seated in the vehicle standing there, by the GPS: not on any departure gone since
-      final speed = fix == null ? null : sureSpeed(fix);
-      final still = fresh && fix.accuracy <= _preciseAccuracy && (speed == null || speed < 1) &&
-          ride.alongInPlatformZone(LatLng(fix.latitude, fix.longitude), fix.accuracy) != null;
-      if (!still) {
-        _stillSince = null;
-      } else if (now.difference(_stillSince ??= now) >= const Duration(seconds: 30)) {
-        match.stillAtPlatform(now);
-      }
-      return;
-    }
-    _stillSince = null;
-    if (!match.hasDeparted) {
-      // Seen away from the stop by a fix (down the line, beyond where its vehicle stands), not assumed by the clock: no
-      // departure leaving after that is the one taken
-      final projection = fresh ? ride.line.project(LatLng(fix.latitude, fix.longitude)) : null;
-      final away = projection != null && projection.along > ride.platformZone.to &&
-              projection.distance <= math.max(100.0, fix!.accuracy)
-          ? since
-          : null;
-      final departed = progress.departedAt ?? ride.section.departure.add(progress.shift);
-      match.departed(departed, measured: !progress.byClock && progress.departedAt != null, seenAway: away);
-      _boardings[progress.step] = (departed: departed, rides: match.seenRides);
-    }
-    // A new position only: the same one given again tells nothing of a station (stopped there or not)
-    if (fix != null && fix.timestamp != _matchedFixAt && fix.timestamp == since) {
-      _matchedFixAt = fix.timestamp;
-      match.observe(fix.timestamp, LatLng(fix.latitude, fix.longitude), speed: sureSpeed(fix), accuracy: fix.accuracy);
     }
     // When the departures really left, asked as long as they are weighed (not only when departures come)
     final board = _boardKey;
-    if (board != null && board.step == match.step && board.tracker == state.tracker) {
+    if (board != null && board.step == step && board.tracker == state.tracker) {
       _askMeasured(board);
     }
-    final better = match.better;
-    if (better != null && !_following) {
-      _following = true;
-      unawaited(_followRide(progress.step, better).whenComplete(() => _following = false));
+    if (progress.phase != GoPhase.onBoard) {
+      return;
     }
+    _boardings[step] ??= (departed: progress.departedAt ?? _now(), rides: [...?_seen[step]]);
+    final likeliest = belief.likeliest;
+    if (likeliest == null || likeliest.planned || likeliest.share < _followShare || _following) {
+      return;
+    }
+    final followed = _onBoard?.step == step ? _onBoard!.departure : null;
+    // The same one: followed again on the time it was measured leaving, when that moved it (a late train's stale time)
+    final section = state.tracker.steps[step].section;
+    final same = followed != null && sameVehicleDeparture(likeliest.ride.departure, followed);
+    if (same && likeliest.ride.departure.time.difference(section.departure).abs() < const Duration(seconds: 30) ||
+        followed != null && !same && likeliest.probability < _followRatio * belief.onBoardOf(followed)) {
+      return;
+    }
+    _following = true;
+    unawaited(_followRide(step, likeliest.ride).whenComplete(() => _following = false));
   }
+
+  /// Another departure is followed on board once it is this much of what the user may have left on…
+  static const _followShare = 0.6;
+
+  /// …and this much likelier than the one followed
+  static const _followRatio = 3.0;
 
   /// On board the ride [step], the vehicle is guessed to be [ride], not the one followed (a direct train, not the
   /// stopping one): the journey follows it from there on, its stops, its arrival and the connections after it, the
@@ -502,17 +455,14 @@ class GoController extends Notifier<GoState?> {
     if (latest == null || latest.tracker != current.tracker || latest.progress.step != step || latest.progress.phase != GoPhase.onBoard) {
       return;
     }
-    final departed = latest.progress.departedAt ?? latest.tracker.steps[step].section.departure.add(latest.progress.shift);
     final tracker = GoTracker(journey);
     state = latest.copyWith(
       tracker: tracker,
-      progress: tracker.onAnotherVehicle(latest.progress, departed),
+      progress: tracker.onAnotherVehicle(latest.progress),
       vehicle: () => ride.departure,
       vehicleStep: () => step,
     );
-    _match
-      ?..ride = tracker.steps[step]
-      ..follow(ride);
+    _onBoard = (step: step, departure: ride.departure);
     _trace?.follow(step, ride, _now());
     // The departures seen are the same ones, for the same ride of the journey moved to that vehicle
     if (_seenFor == latest.tracker) {
@@ -958,12 +908,13 @@ class GoController extends Notifier<GoState?> {
     _departuresOf = null;
     _rides = null;
     _seen.clear();
+    _seenAt.clear();
+    _listed.clear();
     _seenRide.clear();
     _seenFor = null;
-    _match = null;
+    _onBoard = null;
     _chosenByUser = null;
     _leftTarget = null;
-    _stillSince = null;
     _boarded?.close();
     _boarded = null;
     _boardKey = null;
@@ -994,10 +945,16 @@ class GoController extends Notifier<GoState?> {
       fixAt: fix == null ? null : _fixSince,
       vehicle: current.vehicle,
       vehicleStep: current.vehicleStep,
-      // Those that may have taken the user (principle 6): seen at the stop, departed ones kept
-      departures: switch (current.vehicleStep) {
-        final step? when _seenFor == current.tracker && _seen.containsKey(step) => [for (final ride in _seen[step]!) ride.departure],
-        _ => null,
+      // Those that may have taken the user (principle 6): seen at the stop of each ride, departed ones kept
+      departures: _seenFor == current.tracker
+          ? {
+              for (final MapEntry(:key, :value) in _seen.entries)
+                key: (rides: value, latest: _listed[key] ?? value, at: _seenAt[key] ?? _now()),
+            }
+          : const {},
+      measured: switch (_measured) {
+        final measured? when measured.tracker == current.tracker => {measured.step: measured.departed},
+        _ => const {},
       },
       realtimeDepartures: current.realtimeDepartures,
       relocate: _relocateNext && fix != null,
@@ -1012,13 +969,20 @@ class GoController extends Notifier<GoState?> {
       before = current.tracker.started(before, position, fix.accuracy);
     }
     var (progress, alerts) = current.tracker.update(before, input);
-    // Taken back off a vehicle the clock had the user on: which one, the one the journey followed on board (the tracker
-    // is given the departures of the next ride then)
-    if (progress.refused != null && progress.refusedVehicle == null && progress.phase == GoPhase.waiting &&
-        current.progress.phase == GoPhase.onBoard && progress.step == current.progress.step) {
-      final on = (_match?.step == progress.step ? _match?.followedDeparture : null) ?? current.currentVehicle;
+    final boarded = progress.phase == GoPhase.onBoard &&
+        (current.progress.phase != GoPhase.onBoard || current.progress.step != progress.step);
+    // On board: the departure the journey follows, the one it aimed at
+    if (boarded) {
+      final aimed = current.vehicleStep == progress.step ? current.vehicle : null;
+      _onBoard = aimed == null ? null : (step: progress.step, departure: aimed);
+    }
+    // Taken back off a vehicle (the fixes say the user never left on it): which one, the one the journey followed on
+    // board (the tracker is given the departures of the next ride then)
+    if (progress.phase == GoPhase.waiting && current.progress.phase == GoPhase.onBoard && progress.step == current.progress.step &&
+        progress.refusedVehicle == null) {
+      final on = (_onBoard?.step == progress.step ? _onBoard?.departure : null) ?? current.currentVehicle;
       if (on != null) {
-        progress = progress.copyWith(refusedVehicle: on);
+        progress = progress.copyWith(refusedVehicle: () => on);
       }
     }
 
@@ -1059,7 +1023,7 @@ class GoController extends Notifier<GoState?> {
     _askPositions();
     _publishLive(next);
     _feelTurn(next);
-    _matchVehicle(next);
+    _followBelief(next);
 
     if (changed) {
       _save();
@@ -1188,7 +1152,7 @@ class GoController extends Notifier<GoState?> {
         of.step < progress.step) {
       return;
     }
-    // At the stop until on board (principle 7): the one there is tried; once on board, [VehicleMatch] works out which
+    // At the stop until on board (principle 7): the one there is tried; once on board, the ride's belief works out which
     if (of.step == progress.step && progress.phase != GoPhase.waiting) {
       return;
     }
@@ -1197,43 +1161,30 @@ class GoController extends Notifier<GoState?> {
     final current = aimed == null
         ? plannedRide(rides, state.tracker.plannedDeparture(ride, progress), arrival: ride.section.arrival)
         : rides.where((ride) => sameVehicleDeparture(ride.departure, aimed)).firstOrNull;
-    // On the platform, the one aimed at gone from the departures left, maybe with the user on it: kept while they may be
-    // seen on board ([_letGo]), or it is missed ([_replaceMissed])
     final now = _now();
     final waitingHere = of.step == progress.step;
     // When the one aimed at leaves: its real time, else its planned time (gone from the departures once left)
     final leaves = state.tracker.expectedDeparture(ride, progress, aimed);
-    if (waitingHere && leaves.isBefore(now) && now.difference(leaves) < _letGo) {
-      return;
-    }
-    // Taken back off it, the user may be seated in it at the platform (Saint-Lazare, Nov 30: the 18:20 dropped from the
-    // list at 18:24, listed again at 18:25 and leaving at 18:26 with them): never let go of on the departures' silence
-    // alone, nor another train on another platform aimed at meanwhile; only once said departed, or long past its time
-    final refused = progress.refusedVehicle;
-    if (waitingHere && aimed != null && refused != null && sameVehicleDeparture(aimed, refused) && aimed.departed != true &&
-        now.difference(leaves) < _refusedHold) {
-      return;
-    }
     // The user's own choice: never swapped for one arriving earlier, only once it can't be caught
     final chosen = _chosenByUser;
     final held = chosen != null && chosen.step == of.step && current != null && sameVehicleDeparture(current.departure, chosen.departure);
     final platformAt = readyAtRide(state, of.step, now);
-    // A departure aimed at that left without the user: let go when they were on the platform before it (no longer the
-    // one), else missed, which the tracker says and [_replaceMissed] replaces
+    // The one aimed at left: missed when the user got onto the platform after it (the tracker says it, [_replaceMissed]
+    // replaces it); let go when they were there before it and the ride's belief says they didn't leave on it (about the
+    // stop by the fixes since), the next one simply aimed at. Unsure, nothing changes: they may be on it, late at the
+    // platform or gone (principle 8: the real time may say a train gone a minute before it leaves, or drop it a while)
     final gone = waitingHere && leaves.isBefore(now);
     final onPlatform = state.tracker.onPlatformAt(progress);
     if (gone && (onPlatform == null || onPlatform.isAfter(leaves))) {
       return;
     }
-    // Let go only once the user is seen still there since it left: a precise fix on the platform after it, or rough
-    // ones it can't explain (`GoProgress.stillSince`); else unsure, nothing changes (principle 8: the real time may say
-    // a train gone a minute before it leaves, or drop it from the list for a while)
-    final seenSince = progress.preciseAt != null && progress.preciseAt!.isAfter(leaves.add(_letGo)) ||
-        progress.stillSince != null && now.difference(progress.stillSince!) >= const Duration(seconds: 30);
-    if (gone && !seenSince) {
+    final belief = progress.belief;
+    if (gone && (belief == null || belief.step != of.step || belief.goneWithout(now) == null)) {
       return;
     }
-    final target = targetRide(rides, platformAt, now,
+    // Never one the belief says left without the user (a train said at the stop a minute and more after it left)
+    final candidates = belief == null || belief.step != of.step ? rides : [for (final ride in rides) if (!belief.notTaken(ride.departure, now)) ride];
+    final target = targetRide(candidates, platformAt, now,
         current: gone ? null : current, held: held && !gone, onPlatform: !platformAt.isAfter(now));
     if (target == null || current != null && sameDeparture(target, current) && !gone) {
       return;
@@ -1434,20 +1385,18 @@ class GoController extends Notifier<GoState?> {
         seen.add(ride);
       }
     }
-    final match = _match;
-    if (match != null && match.step == of.step) {
-      final progress = latest.progress;
-      final ride = of.tracker.steps[of.step];
-      // Down the line already: a vehicle still at the stop is not the user's
-      final gone = progress.step == of.step && progress.phase == GoPhase.onBoard && progress.along > ride.platformZone.to;
-      match.seen(rides, _now(), userGone: gone);
+    _seenAt[of.step] = _now();
+    _listed[of.step] = rides;
+    // The ride waited for or ridden: when its departures really left, asked with them
+    final progress = latest.progress;
+    if (of.step == progress.step && (progress.phase == GoPhase.waiting || progress.phase == GoPhase.onBoard)) {
       _askMeasured(of);
     }
   }
 
   /// When the departures really left the boarding stop (IDFM's new real time, a minute or two after they did, from
   /// the backend's network snapshot: `/lines/{id}/departed`), asked with the departures while they are weighed,
-  /// every 30 s at most: [VehicleMatch.measured] weighs them again by these times
+  /// every 30 s at most: the ride's belief weighs them again by these times ([GoInput.measured])
   void _askMeasured(({RideKey key, GoTracker tracker, int step}) of) {
     final now = _now();
     final asked = _measuredAskedAt;
@@ -1456,13 +1405,11 @@ class GoController extends Notifier<GoState?> {
     }
     _measuredAskedAt = now;
     ref.read(mobilityApiProvider).lineDeparted(of.key.lineId, from: of.key.from).then((departed) {
-      final match = _match;
-      if (!ref.mounted || match == null || match.step != of.step || state?.tracker != of.tracker) {
+      if (!ref.mounted || state?.tracker != of.tracker) {
         return;
       }
       _trace?.departed(of.step, departed, _now());
       _measured = (tracker: of.tracker, step: of.step, departed: departed);
-      match.measured(departed);
     }, onError: (Object error) => debugPrint('GO measured departures unavailable: $error'));
   }
 

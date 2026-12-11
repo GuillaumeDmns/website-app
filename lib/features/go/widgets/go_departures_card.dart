@@ -27,7 +27,7 @@ import '../go_glance.dart';
 import '../go_guidance.dart';
 import '../go_state.dart';
 import '../go_tracker.dart';
-import '../go_vehicle_match.dart' show sameDeparture;
+import '../go_departure_identity.dart' show sameDeparture;
 import 'go_card_parts.dart';
 import 'go_walk_card.dart' show goWalkTurns;
 

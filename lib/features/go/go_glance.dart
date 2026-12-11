@@ -13,7 +13,7 @@ import 'go_guidance.dart';
 import 'go_instruction.dart';
 import 'go_state.dart';
 import 'go_tracker.dart';
-import 'go_vehicle_match.dart' show sameVehicleDeparture;
+import 'go_departure_identity.dart' show sameVehicleDeparture;
 
 /// How a moment of GO feels: all well, needs attention (late, missed, off the way), act now (get off, leaving)
 enum GoTone { ok, warn, urgent }

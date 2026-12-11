@@ -85,13 +85,14 @@ void main() {
     );
   }
 
-  test('taken back off a late train by the fixes: said, and that train kept aimed at while the list drops it a minute',
+  test('taken back off a late train by the fixes: said; let go once its time is long past, the next one aimed at',
       () async {
     final a = train('A', at(6), at(6), platform: '2');
     final b = train('B', at(12), at(12), platform: '4');
     final go = await harness([a, b]);
     GoState state() => go.container.read(goControllerProvider)!;
-    // On the platform, then only rough positions under the roof (Saint-Lazare, Nov 30)
+    // On the platform, then only rough positions under the roof (Saint-Lazare, Nov 30): as far as they tell, the user
+    // may be in the train leaving
     go.fix(4, 0, accuracy: 8);
     await pumpEventQueue();
     for (var second = 0; second <= 75; second += 15) {
@@ -104,26 +105,22 @@ void main() {
     expect(state().progress.phase, GoPhase.onBoard);
     expect(state().progress.byClock, isTrue);
 
-    // Still about the stop, 30 s apart: back to waiting, and said
+    // Still about the stop, where the train surely is no longer: back to waiting, and said
     go.fix(8, 0, accuracy: 80, along: 15);
-    await pumpEventQueue();
-    go.fix(8, 30, accuracy: 80, along: 5);
     await pumpEventQueue();
     expect(state().progress.phase, GoPhase.waiting);
     expect(goGlance(state(), go.now()).action, currentL10n.goStillAt('Châtelet'));
     expect(goGlance(state(), go.now()).tone, GoTone.warn);
 
-    // The list drops the late train a minute, then lists it again: never another train on another platform meanwhile
-    go.list([b]);
-    for (var second = 0; second <= 90; second += 15) {
-      go.fix(9, second, accuracy: 80, along: 10);
-      await pumpEventQueue();
-      expect(state().vehicle?.trainNumber, 'A', reason: 'at 9:$second');
-    }
-    go.list([train('A', at(6), at(11), platform: '2'), b]);
-    go.fix(11, 0, accuracy: 80, along: 10);
+    // The train two minutes and a half gone by its time, nothing saying it is still there: let go (the user was on the
+    // platform before it left: not missed), the next one aimed at
+    go.fix(8, 30, accuracy: 80, along: 5);
     await pumpEventQueue();
-    expect(state().vehicle?.trainNumber, 'A');
+    await pumpEventQueue();
+    expect(state().progress.phase, GoPhase.waiting);
+    expect(state().progress.issue, isNull);
+    expect(state().vehicle?.trainNumber, 'B');
+    expect(goGlance(state(), go.now()).action, currentL10n.goTake('Transilien L'));
     go.controller.stop();
   });
 

@@ -9,7 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../core/map/map_overlay.dart';
 import 'go_state.dart';
 import 'go_tracker.dart';
-import 'go_vehicle_match.dart';
+import 'go_departure_identity.dart';
 
 /// A turn ahead on a walk, for turn-by-turn guidance: Navitia's instruction placed along the walking path
 @immutable
