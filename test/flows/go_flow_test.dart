@@ -12,6 +12,7 @@ import 'package:website_app/core/utils/geo.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_controller.dart';
+import 'package:website_app/features/go/go_instruction.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_tracker.dart';
@@ -736,6 +737,43 @@ void main() {
     expect(back['to'], start.param);
 
     await closeApp(tester);
+  });
+
+  testWidgets('one train, one departure time: its departures card, its ride card and the instruction say the same', (tester) async {
+    // The RER A of 12 December at Nation: planned 21:58:14, expected 21:59:44, 21:58 on a card and 21:59 on the next one
+    final aimed = inMinutes(4);
+    Future<void> check(Duration late, {required bool moved}) async {
+      final time = aimed.add(late);
+      final ride = transit(time, 480, line: rerA, via: [gareDeLyon]).copyWith(delay: late.inSeconds);
+      final vehicle = departure(time, aimed: aimed);
+      final state = GoState(
+        tracker: GoTracker(journey([ride])),
+        request: const JourneyRequest(),
+        progress: GoProgress(step: 0, phase: GoPhase.waiting, lastFixAt: DateTime.now()),
+        startedAt: now,
+        plannedArrival: ride.arrival,
+        vehicle: vehicle,
+        vehicleStep: 0,
+      );
+      final backend = standardBackend()
+        ..on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([
+              Ride(departure: vehicle, destination: 'Nation', arrivalAt: ride.arrival, stops: ride.stops).toJson(),
+            ]));
+      await openGo(tester, state, backend: backend);
+      final said = formatClock(moved ? time : aimed);
+      expect(find.descendant(of: find.byType(GoDeparturesCard), matching: find.textContaining(said)), findsWidgets);
+      expect(goInstruction(state, DateTime.now()).detail, contains(said));
+
+      await swipe(tester);
+      Finder onRide(String text) => find.descendant(of: find.byType(GoRideCard), matching: find.text(text));
+      expect(onRide(said), findsOneWidget);
+      // Late for good: the planned time struck through beside it, as on the departures card; else the other one nowhere
+      expect(onRide(formatClock(moved ? aimed : time)), moved ? findsOneWidget : findsNothing);
+      await closeApp(tester);
+    }
+
+    await check(const Duration(seconds: 90), moved: false);
+    await check(const Duration(minutes: 5), moved: true);
   });
 
   testWidgets('missed at the stop: the next departure is kept on its own and said in the departures card', (tester) async {

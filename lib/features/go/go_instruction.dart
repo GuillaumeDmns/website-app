@@ -94,8 +94,8 @@ GoInstruction goInstruction(GoState state, DateTime now) {
         subtitle: currentL10n.direction(section.headsign ?? ''),
         detail: [
           departure.isBefore(now.subtract(const Duration(seconds: 30)))
-              ? currentL10n.goLeftAt(formatClock(departure))
-              : currentL10n.goDeparture(_minutes(departure.difference(now)), formatClock(departure)),
+              ? currentL10n.goLeftAt(formatClock(shownDeparture(departure, vehicle)))
+              : currentL10n.goDeparture(_minutes(departure.difference(now)), formatClock(shownDeparture(departure, vehicle))),
           if (vehicle == null) currentL10n.goScheduled,
           ?platform,
           // Stopping along part of the platform only
@@ -134,7 +134,7 @@ GoInstruction goInstruction(GoState state, DateTime now) {
         final departure = tracker.expectedDeparture(nextStep, progress, vehicle);
         final platform = platformLabel(nextStep.section.line, vehicle?.platform);
         detail = [
-          '${nextStep.section.line?.label ?? ''} ${_minutes(departure.difference(now))} (${formatClock(departure)})',
+          '${nextStep.section.line?.label ?? ''} ${_minutes(departure.difference(now))} (${formatClock(shownDeparture(departure, vehicle))})',
           ?platform,
         ].join(' · ');
       }

@@ -146,7 +146,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           heroUnit: _unitOf(figure),
           heroLabel: currentL10n.goFigureLeaves,
           place: [
-            currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
+            currentL10n.goNextOneAt(line?.label ?? '', formatClock(shownDeparture(departure, vehicle))),
             if (later > 0) currentL10n.goArrivalLater(later),
           ].join(' · '),
           tone: GoTone.warn,
@@ -167,7 +167,7 @@ GoGlance _moment(GoState state, DateTime now, {required bool turns}) {
           heroLabel: currentL10n.goFigureLeaves,
           place: same
               ? currentL10n.goNotLeftYet(line?.label ?? '', formatClock(vehicle.aimedTime ?? vehicle.time))
-              : currentL10n.goNextOneAt(line?.label ?? '', formatClock(departure)),
+              : currentL10n.goNextOneAt(line?.label ?? '', formatClock(shownDeparture(departure, vehicle))),
           tone: GoTone.warn,
         );
       }
@@ -392,7 +392,7 @@ GoGlance _away(GoState state, DateTime now) {
     heroLabel: currentL10n.goFigureAway,
     place: [
       stopName(first),
-      if (ride != null && departure != null) currentL10n.goLineAt(ride.section.line?.label ?? '', formatClock(departure)),
+      if (ride != null && departure != null) currentL10n.goLineAt(ride.section.line?.label ?? '', formatClock(shownDeparture(departure, vehicle))),
     ].join(' · '),
     tone: GoTone.warn,
   );

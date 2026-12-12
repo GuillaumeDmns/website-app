@@ -127,7 +127,8 @@ class _StopsRail extends StatelessWidget {
     }
     final progress = state.progress;
     final last = stops.length - 1;
-    final ride = goRideData(state.tracker, step, progress, now, onBoard: onBoard);
+    final ride = goRideData(state.tracker, step, progress, now,
+        onBoard: onBoard, vehicle: state.vehicleStep == state.tracker.steps.indexOf(step) ? state.vehicle : null);
     final left = onBoard ? math.min(progress.stopIndex, last - 1) : 0;
     final theme = Theme.of(context);
     return Semantics(
@@ -156,11 +157,17 @@ class _StopsRail extends StatelessWidget {
 
 /// The ride [step] as GO's rail shows it ([VehicleRide]): its stops by name with the times GO keeps for them (the
 /// vehicle followed's, the alighting stop's its arrival), those before where the user is served; on board the user at
-/// the stop left plus the share of the way to the next one ([GoTracker.betweenStops]), else not placed
-RideData goRideData(GoTracker tracker, GoStep step, GoProgress progress, DateTime now, {required bool onBoard}) {
+/// the stop left plus the share of the way to the next one ([GoTracker.betweenStops]), else not placed. Its departure
+/// is the one its departures card says: the planned time less than 2 min off it, else struck through beside the new one
+/// ([vehicle]: its real time while waited for)
+RideData goRideData(GoTracker tracker, GoStep step, GoProgress progress, DateTime now, {required bool onBoard, Departure? vehicle}) {
   final stops = step.section.stops;
   final last = stops.length - 1;
   final left = math.min(progress.stopIndex, math.max(0, last - 1));
+  final delay = step.section.delay;
+  final planned = vehicle?.aimedTime ?? (delay == null ? null : step.section.departure.subtract(Duration(seconds: delay)));
+  // Said delayed by the real time, less than 2 min: its new time alone, as the rule counts it late
+  final delayedALittle = vehicle != null && vehicle.delayed && planned != null && movedMinutes(step.section.departure, planned) == 0;
   final double? at = onBoard ? left + (tracker.betweenStops(progress, now) ?? 0.0) : null;
   return RideData(
     stops: [
@@ -170,6 +177,7 @@ RideData goRideData(GoTracker tracker, GoStep step, GoProgress progress, DateTim
           name: stopName(stops[k].name),
           // Where to get off: the ride's arrival (a stop's time is its departure)
           time: k == last ? step.section.arrival : step.stopTime(k),
+          planned: k == 0 && !delayedALittle ? planned : null,
           served: at != null && k < at,
           // The times GO shows are the API's of the vehicle followed: not estimates in italics
           measured: true,
