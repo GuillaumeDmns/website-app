@@ -391,7 +391,8 @@ void _earlierVehicleTests() {
 
       final state = container.read(goControllerProvider)!;
       expect(state.progress.phase, GoPhase.onBoard);
-      expect(state.progress.departedAt!.difference(at(300)).inSeconds.abs(), lessThanOrEqualTo(10));
+      // About then (where the user stands in the metro isn't known)
+      expect(state.progress.departedAt!.difference(at(300)).inSeconds.abs(), lessThanOrEqualTo(20));
       // The ride's times are that metro's: arriving at +13 min, not +17
       expect(state.journey.rides.single.departure, at(300));
       expect(state.tracker.steps[1].section.arrival, at(780));

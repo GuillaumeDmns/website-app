@@ -18,7 +18,7 @@ import '../go_controller.dart';
 import '../go_state.dart';
 import '../go_trace.dart';
 import '../go_tracker.dart';
-import '../go_vehicle_match.dart';
+import '../go_departure_identity.dart';
 import '../../journey/journey_labels.dart';
 import 'go_top_bar.dart';
 import 'go_card_parts.dart';

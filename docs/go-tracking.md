@@ -1,43 +1,52 @@
 # How GO follows a journey
 
 GO follows a journey option step by step (walks, waits, rides) from three sources: the device's **position fixes**,
-the **clock** (the journey's times, shifted by the delays measured), and the **real-time departures** of the rides.
-This document explains how they are combined, case by case, with every threshold the code uses. Keep it in sync with
-the code: each section names the functions it describes.
+the **clock** (the journey's times), and the **real-time departures** of the rides. This document explains how they
+are combined, case by case, with every threshold the code uses. Keep it in sync with the code: each section names the
+functions it describes.
+
+On foot, the tracker follows the path with a few rules (§2). For a ride (waiting for it, on board, just off it), GO
+holds a **belief** (`RideBelief`, §3): a probability over every departure the user may leave on, and where its vehicle
+is, brought up to date by the clock, the real time and each fix; what GO shows and does follows from its sums. No rule
+looks at a single fix: a new trace that does something unforeseen is weighed like any other, never caught by a rule
+written for another one (the rules this replaced were each fitted to a trace and kept breaking on the next).
 
 Guiding principles:
 
-1. **A precise GPS fix outranks everything.** Above ground, the GPS knows where the user is; the clock only guesses.
+1. **A precise GPS fix outranks everything.** Above ground, the GPS knows where the user is; the clock only guesses. A
+   precise fix weighs much, a rough one little (principle 8).
 2. **Being somewhere is not moving.** Someone standing still on a platform (or seated in a train waiting there) is
-   waiting, whatever their distance to the stop's point. Only movement along the line says a vehicle left.
-3. **The clock fills the gaps, and only them.** Underground, indoors or with the location off, the clock leads, but it
-   starts from the last thing the GPS measured, never goes further than a vehicle can, and can be corrected afterwards.
-4. **What was guessed can be undone; what was seen cannot.** A step reached by the clock can be moved back by a precise
-   fix; a step seen by the GPS or said by the user is never moved back by the clock.
+   where someone waiting is, whatever their distance to the stop's point: a vehicle left only once the fixes move
+   along the line with it.
+3. **The clock fills the gaps, and only them.** Between fixes (underground, indoors, the location off), each departure
+   leaves as what is known of its time says, and each vehicle runs on its times, give or take how much it drifts from
+   them: the belief carries on from the last thing measured, and the next fix sets it right.
+4. **What was guessed can be undone.** On board by the clock, the fixes still at the stop take the user back off (said);
+   got off by the clock, the fixes still on the line put them back on board. A step the GPS saw done is never moved back
+   by the clock.
 5. **Never ask, never show a doubt.** The vehicle the user is on is worked out silently; the journey just follows it.
-6. **Nothing the departures can't explain.** The user is on board a ride only once one of its departures left since
-   they were last seen off it (on the platform, or on the way to it); waits only for a departure that hasn't left; and
-   a departure gone while they are seen at the stop is missed. Every sign of boarding (moving along the line, seen far
-   down it, the clock) is checked against the departures, and dated by the one that fits. Real-time facts last as long
-   as the API still gives them: a departure gone from the list has left.
+6. **Every sign is explained by a departure, or by none.** The hypotheses are the departures seen at the stop (their
+   real time, departed ones kept), the journey's own departure when it isn't listed, a vehicle of the line no departure
+   received, and none of them yet. A sign of boarding is weighed against each one that could have left then: one that
+   none explains well moves little.
 7. **Never promise a train the user would just miss.** From where the user is, at the walking speed set in the app,
    GO works out when they get onto the platform (the walk to the station's entrance, then Navitia's access to the
    platform). A departure can be caught when it leaves at least 45 s after that; of those, GO aims at the one
    arriving first (the next connection as early as can be), until the user is on board. Better the next train than
    one missed by a few seconds; once on the platform, the one there is tried.
-8. **A fix says what its accuracy can't explain.** Not precise or rough, but how far from it the user can be: a position
-   within 80 m running 200 m before a station then 170 m beyond it at 18 m/s saw a train not stopping there; one 94 m
-   from the platform give or take 64, minutes after the train aimed at left, saw the user still there. A rough fix
-   explaining both ways says nothing, and nothing changes: GO goes on with what was planned (the train aimed at, the
-   clock) until a fix settles it. A position given again (stuck at a station the metro left) is no new fix.
+8. **A fix weighs what its accuracy tells, and never more than a bounded amount.** How far from it the user may be is
+   its accuracy; and any fix may be wrong by far more (the network's positions underground, a jump of the GPS): a rough
+   fix far from every place says little of which hypothesis is right, a precise one 400 m off the line says the user is
+   not on the train. A position given again (stuck at a station the metro left) is no new fix.
 
 Code map:
 
 | File | Role |
 |---|---|
-| `lib/features/go/go_tracker.dart` | `GoTracker`: pure state machine, `update(progress, input)` → new progress and alerts |
-| `lib/features/go/go_vehicle_match.dart` | `VehicleMatch`: which departure the user is on, by scores |
-| `lib/features/go/go_controller.dart` | `GoController`: feeds fixes, clock and departures, follows the vehicle matched, location on/off |
+| `lib/features/go/go_tracker.dart` | `GoTracker`: pure state machine, `update(progress, input)` → new progress and alerts; moves, and the decisions on a ride from its belief |
+| `lib/features/go/go_ride_belief.dart` | `RideBelief`: the Bayes filter of a ride (which departure, where its vehicle is) |
+| `lib/features/go/go_departure_identity.dart` | `sameDeparture`, `sameVehicleDeparture`: a departure known by what it is |
+| `lib/features/go/go_controller.dart` | `GoController`: feeds fixes, clock and departures, follows the likeliest vehicle, location on/off |
 | `lib/features/go/go_trace.dart` | `GoTrace`: session traces (dev and beta builds) |
 | `lib/core/location/position_feed.dart` | `PositionFeed`: the device's fixes and location service status |
 | `test/support/go_replay.dart` | `replayGoTrace`: plays an exported trace again in a test |
@@ -55,25 +64,23 @@ Code map:
 |---|---|
 | `step`, `phase` | current step; `moving` (a move), `waiting` (at a ride's stop), `onBoard`, `arrived` |
 | `along` | meters done along the step's path (what the map fades) |
-| `stopIndex` | on board: last stop the vehicle has left (0 = boarding stop) |
-| `stopFloor` | on board: last stop the **GPS** saw left; the clock never goes below it |
-| `shift` | how late the user is on the schedule from the current ride on (delay measured); GO's own: it moves the clock, the dot and the alerts, never a time shown (the ride card, the header's arrival, the notification and the connections show the API's times of the vehicle followed; its time past and the user not there yet, "À l'approche") |
-| `preciseAlong`, `preciseAt` | last precise fix on the ride (waiting: where the user stands/sits on the platform) |
-| `departedAt` | when the vehicle taken left the boarding stop |
-| `byClock` | the current step/phase was reached by the clock or an assumption, not seen |
-| `hintStop`, `pendingHintStop` | underground: last station taken from a rough position, and one waiting for confirmation |
+| `stopIndex` | on board: last stop the vehicle has left (0 = boarding stop), never back |
+| `shift` | on board: how late the vehicle is where it is, on the ride's times (`now − GoStep.scheduledAt(along)`, the belief's `along`); GO's own: it moves the clock, the dot and the alerts, never a time shown (the ride card, the header's arrival, the notification and the connections show the API's times of the vehicle followed; its time past and the user not there yet, "À l'approche") |
+| `preciseAlong`, `preciseAt` | on board: the last precise fix on the ride's line (the card's dot, for 12 s) |
+| `departedAt` | when the vehicle taken left the boarding stop, as the belief said at boarding |
+| `byClock` | the current step/phase was reached without a precise fix in the minute before (the clock, rough fixes, an assumption) |
+| `belief` | the ride's `RideBelief` (not kept across a restart: started again from the departures and the next fixes) |
 | `issue` | `offRoute`, `missed`, `cancelled` |
 | `joined` | on a move: the user was seen on its path (within 80 m) |
 
-### Fixes: four kinds (and principle 8)
+### Fixes
 
 Every fix from the device goes through `GoController._onFix`, then `GoTracker.update`.
 
 | Kind | Rule | What it may say |
 |---|---|---|
-| **Precise (P)** | accuracy ≤ 30 m and fresh (position first given ≤ 30 s ago) | anything: where the user is, still or moving |
-| **Rough (R)** | 30 m < accuracy ≤ 100 m, fresh | a move's progress; on board, only to hold back the clock's "get off" |
-| **Hint** | not precise, accuracy ≤ 300 m, fresh, within accuracy + 150 m of a station of the ride | underground: "about at that station now" |
+| **Precise (P)** | accuracy ≤ 30 m and fresh (position first given ≤ 30 s ago) | anything: a move's progress, and weighs much on a ride |
+| **Rough (R)** | accuracy > 30 m, fresh | on a move, its progress (≤ 100 m); on a ride, weighed as its accuracy says (up to 400 m), little |
 | **Stale** | position given again (see below), or older than 30 s | nothing |
 
 "First given" is `positionSince`: the system often hands the **same position again with a new timestamp** (the last
@@ -89,7 +96,7 @@ board, none once arrived.
 ### Speed
 
 `sureSpeed(fix)` = reported speed minus its accuracy (a phone lying indoors reports 2.5 ± 2.1 m/s: that is 0.4 m/s
-sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
+sure). **Moving** in a vehicle = sure speed ≥ 4 m/s.
 
 ---
 
@@ -124,8 +131,9 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
   being all of it). The journey's **last** move ends only right by
   the destination (`_atDestination`): a fix ≤ 25 m accurate within 25 m of it or of the walk's end; or within 60 m once
   the arrival time is 2 min past (big places, indoors).
-- **Already riding the next vehicle**: if the next step is a ride and the fix is seen riding it (`_riding`, see §3; "far"
-  only when off the walk, > 60 m from it), the move is done.
+- **Already riding the next vehicle**: the next ride's belief is brought up to date while walking to it (§3); when it
+  says the user surely left on one of its departures by the fixes (`_surelyLeft`: 60 % or more, the last fix alone
+  making leaving 20 times likelier than not), the move is done (into the station another way, underground).
 - **Hurry**: the next ride leaves before the user can walk the rest at 1.2 m/s plus a minute → alert `hurry-<step>`.
   GO's header says it ("Pressez le pas", "Vous allez le rater") at least 20 s and 20 s past the last moment it applied,
   the weightier of the two (`GoState.tone`, `nextToneMemo`, `goToneHold`): no flicker with the next turn, which is said
@@ -156,64 +164,88 @@ sure). **Moving** in a vehicle = sure speed ≥ 4 m/s (`_movingSpeed`).
 
 A fix is **in the zone** when its projection on the line is between `from` and `to` and within 100 m + accuracy of it.
 
+### The belief (`RideBelief`)
+
+Kept for the ride waited for or ridden, for the next ride while walking to it, and for the ride just got off while the
+walk after it isn't joined (5 min at most: the user may still be on board). It weighs **hypotheses**:
+
+- one per departure seen at the stop (`GoInput.departures`: `GoController._seen`, departed ones kept with their last
+  times, 30 min before to 40 min after now, 16 at most, the least likely forgotten but the one aimed at);
+- the journey's own departure while the departures are unknown, or when they never listed it (gone before they came:
+  the user said they were at the stop after it left);
+- a vehicle of the line **no departure received** (`unlisted`: the departures unknown, one left before those listed,
+  one the real time never gave), leaving at any time, one every 10 min, from 5 min before the belief started (GO
+  started on the platform); never followed, never said gone;
+- none of them yet.
+
+Each departure's hypothesis says where the user is: **not left yet** (where someone waiting for it is: nothing tells
+them apart), **left** (in its vehicle, by schedule time since it left, in cells of 5 s: where it is along the line by
+its times, `_Profile`, 40 s at each stop for a train, 20 for the metro, 15 for a bus), or **at the alighting stop**.
+
+**Before anything is seen** (the prior): the departure aimed at is 4 times likelier than another one leaving with it;
+one leaving 5 min after it e times less likely than that, one leaving before it at least half as likely (the user may
+be quicker than GO reckoned: the VOLA of 23:56 on 10 December, left two minutes late with the user on board, the plan
+aiming at the 00:11); none of them 0.3, a vehicle not listed 0.1.
+
+**The clock** (`forward`): each departure leaves as what is known of its time says (`_Leaving`):
+
+| Known | When it leaves |
+|---|---|
+| real time | about its time (within 25 s, 85 %), else late (15 %, 2 min late on average: a late train whose time isn't updated, the Saint-Lazare 18:20 of 30 November left at 18:26) |
+| scheduled only | about its time (within 40 s, 70 %), else late (30 %, 2.5 min on average) |
+| measured leaving (`/lines/{id}/departed`) | 15 s after the time measured, within 25 s (the 23:56 of 10 December measured at 23:57:32, the GPS moving at 23:58:10) |
+
+and each vehicle runs on its times, drifting from them (a variance of 3.5 s² per second: ±40 s after 8 min alone).
+
+**The real time** says when a departure had not left yet, and that weighs what the fixes said of it again
+(`notLeftBefore`: what left earlier wasn't it):
+
+- status `arrived`, or `atStop` (less 2 min: the API says it a minute and more after the train left), or still listed
+  leaving now or later (less 60 s: a late train's time put back minute after minute, the 18:20 of 30 November said
+  18:21, 18:22, 18:23); never one listed as it was, its time passed (the real time keeps some at the stop minutes after
+  they left: the POVA of 13:30 on 29 November, the PEBU of 9:11 on 8 December);
+- status `departed`: gone by then;
+- gone from the list (not an empty one), its time come: likely left, weighed once, never a certainty (one in ten is
+  still to leave: the 18:20 of 30 November dropped at 18:24, listed again at 18:25);
+- measured leaving: its vehicle about that long on its way, and the hypothesis likelier the better the fixes had it so.
+
+**Each fix** (`_Seen`) weighs every hypothesis by how likely it puts the user where the fix is, as far as its accuracy
+tells, at its speed:
+
+| Where the user is | How likely there |
+|---|---|
+| not left yet | 70 % about the stop (from 150 m before its point to a vehicle's length after it; on the platform as close to the tracks as in the vehicle, else in the station, 60 m), or on the walk to it (30 %, 70 % while walking to it), the rest anywhere within 400 m on foot (gone out, walking away after missing it) |
+| in a vehicle | anywhere along its length and 150 m about its point (where a stop's point is along its platform isn't known), 25 m off the line's shape |
+| at the alighting stop | about it (a vehicle's length each way) or on the walk after it |
+
+- its accuracy added to these (20 m along, 25 m on the track, 60 m in a station, 35 m on a walk);
+- **its speed** (fast ≥ 4 m/s): fast is likely in a running vehicle (80 % precise, 55 % rough), less pulling in or
+  out of a stop (40 %, 35 %), little standing (4 %, 15 %), very little on foot (1 %, 12 %: a rough fix's speed is
+  partly its jumps);
+- **a wrong one** (principle 8): 3 % of the precise ones and 25 % of the rough ones are anywhere a few hundred meters
+  off (400 m, the accuracy added), their speed saying nothing; and however far, a fix is at least 1e-8 likely (per m²)
+  anywhere, a rough one 1e-7: a rough fix far from every place (a network position stuck stations behind the metro)
+  says little of which is right;
+- fixes closer than 5 s say partly the same thing (each weighs its share); rougher than 400 m, nothing.
+
 ### Boarding (`GoTracker._wait`)
 
-GO works out two things apart, on its own (never asked to the user): **did the user leave?** (the signs below) and
-**on which departure?** (principle 6).
+- **On board** once the user likely left on one of the departures (`RideBelief.left` ≥ 60 %), by the fixes or, while
+  they say nothing (underground), by the clock; started away from the journey, only by the fixes (`_surelyLeft`). Left
+  when the belief says (`leftAt`), `byClock` without a precise fix in the minute.
+- **Missed or let go**: the departure aimed at surely left by its time as known (90 %), the user surely not on it
+  (10 % at most) and still not left (70 %), a fix seen since it left (`goneWithout`):
+  - **missed** when the user got onto the platform after it left (`GoTracker.onPlatformAt`: the walk ended at
+    `GoProgress.stepSince`, plus Navitia's access; a session started at the stop, when a precise fix first saw them in
+    the platform zone; unknown counts as late): `missed-<step>`, the next departure kept (`_replaceMissed`,
+    `replacementRide`), shown as retained in the departures card, which offers another one or a recalculation;
+  - **let go** when they were on the platform before it left: no alert, the next one simply aimed at
+    (`GoController._retarget`). Unsure, nothing changes: they may be on it, late at the platform or gone.
 
-**The window.** `GoProgress.offAt` = when a precise fix last saw the user off a vehicle: on the way to the stop (the
-walk, the transfer) or waiting at it (kept from one step to the next). A departure seen at the stop
-(`GoInput.departures`: `GoController._seen`, departed ones kept with their last times, also when the journey moves to
-another departure of the same ride, `_seenRide`: 6 December at La Défense, the metro 1 of 16:22 dropped from the list
-half a minute before its time, the next one aimed at, was forgotten, and the user on board it never seen so) can be the
-one taken only if it
-left after `offAt − 60 s` (the real time is a little off; 3 min for a departure only scheduled, often late) and by now
-(a minute's leeway: the user moving along the line as its time comes). `atStop` says nothing here (the API says it for
-a minute and more after the train left). IDFM's new real time (December 2026) says it more plainly: a departure's
-`status` `arrived` (at the stop) and `departed` (gone, still sent a minute by the backend); a departure left no earlier
-than it was last said `arrived` and no later than it was first said `departed` (`_Candidate.leftAround`), and one said
-`departed` while the user was still on the platform is not theirs. The backend also gives when each one really left
-(`/lines/{id}/departed`, `ActualDepartureTime` of the calls already made, from its network snapshot, a minute or two
-after it left): asked with the departures and on GO's beat, every 30 s at most, while they are weighed
-(`GoController._askMeasured`), found by train number, else scheduled time (`VehicleMatch.measured`). The last ones measured are kept and given at once to a match started again for the ride (the user taken back off a vehicle), not 30 s later. Got off a ride by the clock only, its match is kept while the GPS may put the user back on board (`_backOnBoard`), never started again from nothing. A measured time is
-when it left, full stop: once the user left, the departures are weighed again by it, one now known to have left with the
-user becomes a candidate, where each should be on the way is shifted by it (`_expectedAlong`), and one measured leaving
-over a minute before a fix still sees the user on the platform is not theirs. Traced as `departed` events, replayed. One measured
-leaving after a fix already saw the user away from the stop is not theirs either (no leeway: a measure). A departure
-followed because of its measured time is followed on it, its stops shifted as much (`_Candidate.asLeft`): on a late
-train's stale time the user would seem behind it and be taken back off it. Seen on board by a rough fix only, the user
-left when that fix says (`_leftAt`, never before last seen off it), not at the time of the departure then taken to be
-the one (its time may be a late train's stale one): `departedAt` stays independent of that pick, `shift` follows it. Without the departures known, nothing rules a
-boarding out.
+  A departure gone without the user (`notTaken`) is never aimed at again.
 
-| Sign the user left | When it counts |
-|---|---|
-| Moving ≥ 4 m/s along the line (within 60 m, > 80 m along), by a fix whose position is sure (precise) | a departure in the window |
-| Seen down the line, beyond `max(400 m, zone end + 200 m)` and > 150 m from the stop's point, within 100 m of the line (back from a tunnel, held at a signal) | a departure in the window |
-| No fix, or only rough ones, since a precise one (underground) | the departure aimed at left 60 s ago |
-| A precise fix elsewhere, neither at the stop nor on the way, after the departure aimed at | none: not on it (a later one may still be taken) |
-
-With a sign and a departure in the window: **on board** (`GoTracker._departureTaken`), on the one aimed at when it is
-in the window, else the one leaving closest to when the user was seen to leave (`_leftAt`: `now − (along − seat) /
-speed` near the stop, else the ride's times); `VehicleMatch` then works out which one it was (§4). Left at that
-departure's time, unless the user was seen leaving within 500 m of the stop more than a minute off it (a train late
-beyond what its real time said: the measure is the better one), and never before `offAt` (seen on board only far down
-the line, the schedule's time made the late direct of 9:16 at Bécon the stopping train of 9:14, gone while the user
-still stood there). A sign without any departure in the window is noise: the user still waits (the network's positions
-jump at 7 m/s on a metro platform: a rough fix's speed is never a sign). The same holds for a walk ending on board the
-next ride (`_move`).
-
-**Missed or let go.** The departure aimed at left (gone from the departures, said `departed`, or 90 s past with no
-`atStop`; 3 min if only scheduled) while a precise fix sees the user still (< 2 m/s) in the zone or within 150 m of the stop:
-- **missed** when the user got onto the platform after it left (`GoTracker.onPlatformAt`: the walk ended at
-  `GoProgress.stepSince`, plus Navitia's access; unknown, as after a restart, counts as late): `missed-<step>`, the next
-  departure kept (`_replaceMissed`, `replacementRide`), shown as retained in the departures card, which offers another
-  one or a recalculation;
-- **let go** when they were on the platform before it left (another train arriving first may have been aimed at, the
-  user staying in the one they sat in): no alert; 90 s after it left (`GoController._letGo`, the time to see them on
-  board), once seen still there since (a precise fix on the platform after it, or rough ones it can't explain:
-  `GoProgress.stillSince`; unsure, nothing changes: the real time may drop a train from its list for a minute), the
-  next one is simply aimed at.
+Also while waiting: `delay-<step>` when the vehicle is ≥ 3 min late, `soon-<step>` within 2 min, `cancel-<step>`,
+platform announcements and changes for trains (`platform-<step>-<platform>`).
 
 **Missed again and again (G4 of the UX audit; Q5: GO decides, never asks).** The first vehicle missed at a stop is said
 (`missed-<step>`, "L manqué · Prochain départ : L de 19:05 · arrivée 12 min plus tard"); missed again there, the next
@@ -234,34 +266,10 @@ keeps it). Then:
 **Started away from the journey (G8).** The first usable fix of a session just started (not taken up again, not
 recalculated from where the user is), more than 300 m from where the journey starts, its accuracy taken off
 (`GoTracker.started`, `GoProgress.away`): GO's header says "Vous n'êtes pas au départ", how far, where, and the
-departure aimed at there. Meanwhile nothing is missed, nobody is put on a vehicle by the clock, the platform zone
-doesn't count (350 m from Bécon's stop, at home by the tracks, was "on the platform": GO went from the 19:11 to the
-18:56 leaving in a minute), a fix nowhere on the journey is no "off the way", and the departure aimed at counts the walk
-there (`readyAtRide`: the straight way a third longer, at the walking speed set in the app). No longer away once a fix
-is within 150 m of where the step in progress starts (its accuracy added, 30 m at most), or on the first move's path.
-
-**Not there yet by the clock**: a fresh fix, however rough, on the ride's line give or take its accuracy (off it by less than its accuracy + 200 m) and more than its accuracy + 500 m before where the user gets off keeps the clock from having them get off (`_roughlyBehind`; 30 November: 273 m off the line at 200 m accuracy, 2.2 km before Bécon).
-
-**Rough fixes at the stop** (principle 8; `GoTracker._stillThere`): a fresh fix, however rough, the vehicle aimed at
-can't be at give or take its accuracy (by its real time a minute early and a slow start, 0.3 m/s², `_leastRun`, never
-further than its schedule nor than out of the stop, `max(400 m, platform zone + 200 m)`: beyond it a train held at
-signals may be anywhere, and someone there isn't waiting at the stop; or the fix off the line) says the user is still
-there (`GoProgress.stillSince`). Boarded by the clock, two such fixes 30 s
-apart take them back off it (`_ride`: principle 4, a guess undone), and the clock never puts them on that vehicle again
-(`GoProgress.refused`, `refusedVehicle`, whatever its real time says since): only a sign of leaving does (Saint-Lazare,
-Nov 30: the 18:20 said gone at 18:20, then 18:23, leaving at 18:26 with the user). Never silently: the step back is
-said (alert `notboarded-<step>-<time>`, GO's header "Toujours à Gare Saint-Lazare" over "Le Transilien L de 18:20 n'est
-pas encore parti", or the next departure aimed at, held 20 s: `GoWarning.notBoarded`). The vehicle followed on board
-(`VehicleMatch.followedDeparture`, the tracker being given the next ride's departures then) is `refusedVehicle`: the
-user may well be seated in it at the platform, so it stays the one aimed at while it hasn't been said `departed`, up to
-5 min past its last time (`GoController._refusedHold`), whatever the list's silence (the 18:20 dropped at 18:24, listed
-again at 18:25): no other train on another platform ("Allez voie 4") meanwhile. Waiting, two such fixes count as a
-precise one still at the stop: missed or let go.
-
-`shift` = departure taken − planned (clamped to −30 min … +60 min).
-
-Also while waiting: `delay-<step>` when the vehicle is ≥ 3 min late, `soon-<step>` within 2 min, `cancel-<step>`,
-platform announcements and changes for trains (`platform-<step>-<platform>`).
+departure aimed at there. Meanwhile nothing is missed, nobody is put on a vehicle by the clock, a fix nowhere on the
+journey is no "off the way", and the departure aimed at counts the walk there (`readyAtRide`: the straight way a third
+longer, at the walking speed set in the app). No longer away once a fix is within 150 m of where the step in progress
+starts (its accuracy added, 30 m at most), or on the first move's path.
 
 **The departure aimed at** (`GoController._retarget`, `targetRide`, `readyAtRide`) is reworked until the user is on
 board, after every progress and every departures refresh, for every ride ahead (principle 7):
@@ -294,11 +302,9 @@ board, after every progress and every departures refresh, for every ride ahead (
   and a second), then the 18:59 again. The departures card doesn't fade it meanwhile (`catchableFrom`).
 - **No back and forth**: a departure just left is not aimed at again for 30 s (`_backAfter`: at the limit, the GPS
   wandering would swap them every few seconds).
-- **On the platform, the one aimed at that just left** may carry the user: it stays aimed at for 90 s (`_letGo`), until
-  they are seen on board or it is missed or let go (above).
+- **The one aimed at left**: kept until the belief says it left without the user (above), or the user is on board.
 - **The user's own choice** in a card (`choose(byUser: true)`) is kept until it leaves, whatever arrives first and
-  however tight ("Pressez le pas" says when it is); chosen while waiting, it is the one `VehicleMatch` aims at
-  (`follow`).
+  however tight ("Pressez le pas" says when it is).
 
 It is chosen like a tap in the departures card (`choose`), and said when it is another train while the one aimed at
 before is still to come (Q5 of the UX audit: what GO does, never a question nor a choice): GO's header (and the
@@ -313,112 +319,60 @@ times are shown for transport, GO's `shift` never rewrites them.
 
 ### Why this matters (the incident of November 2026)
 
-Seated early in a late train at a terminus, 420 m down the platform: the old rule ("400 m along → on board whatever
-the speed") boarded at once, dated the departure "now", guessed the train leaving on time then, and got the user off at
-that train's arrival. Now: still in the zone → waiting; the train moves → on board at its real departure.
+Seated early in a late train at a terminus, 420 m down the platform: a rule ("400 m along → on board whatever the
+speed") boarded at once, dated the departure "now", guessed the train leaving on time then, and got the user off at
+that train's arrival. Now: in the zone, where someone waiting is → not left; the train moves with the user → on board,
+left when it did.
 
 ---
 
-## 4. Which vehicle (`VehicleMatch`)
+## 4. Which vehicle
 
-Created as soon as the user waits for a ride, fed with every departure seen at the stop (`GoController._seen`, the
-departed ones kept with their last real time). After boarding, the ride's departures are followed **5 more minutes**
-(`_watchBoarded`, same provider key: no extra request), so a late train's real time and `atStop` keep coming.
+The belief's likeliest departure among those listed (`RideBelief.likeliest`; never the vehicle not listed, nor the
+journey's own departure unknown to the real time) is followed once on board (`GoController._followBelief`), without
+ever asking the user: when it holds 60 % or more of what left, and at least 3 times what the one followed holds; and
+again on its measured time once that moved it (a late train's stale time, the NOPE of 18:22 on 7 December followed
+from 18:22:46). A departure is known by what it is (`sameVehicleDeparture`): its train number, else its mission, else
+its scheduled time; never by its stops (the line L's 21:41 and 21:50 serve the same stations).
 
-Never asks the user: the most likely departure is shown as if sure. No departure is privileged beyond the one the
-journey aims at, which starts with **+1** (two trains 30 s apart with the same stops are told apart by nothing else).
-A departure is known by what it is (`sameVehicleDeparture`): its train number, else its mission, else its scheduled
-time, else a real time within 60 s; never by its stops.
+Following it retimes the journey on it (`_followRide`, `retimeJourney`: its stops, its arrival, the connections after
+it) and keeps the progress (`onAnotherVehicle`: the stops left counted on its own); one measured leaving is followed on
+that time, its stops and its arrival shifted as much (`asLeft`). After boarding, the ride's departures are followed
+5 more minutes (`_watchBoarded`, same provider key: no extra request), so a late train's real time keeps coming, and
+the departures measured leaving are asked while the belief weighs them (`GoController._askMeasured`, every 30 s at
+most; traced as `departed` events, replayed).
 
-Each departure is a candidate with a score starting at 0. Each thing seen lowers scores **once per event**, not per fix
-(fixes a second apart say the same thing). **Strong** signs don't depend on how the vehicle runs; **weak** ones do (a
-slowdown, a stop at a signal, a rough GPS):
-
-| Evidence | Kind | When | Penalty |
-|---|---|---|---|
-| **Gone without the user** | strong | P, still, in the zone for ≥ 30 s at t: a departure that left before t − 60 s (and the real time didn't say it was still at the stop afterwards) | −8 |
-| **Not yet left** | strong | a candidate leaving > 60 s after a fix saw the user away from the stop | −8 |
-| **Time left, measured** | strong | the user seen leaving (not `byClock`): a candidate leaving > 90 s from that time | −8 |
-| **Time left** | weak | at boarding (`departed`), the others, by their gap to the time left | −min(4, (gap / 30 s)² / 2) |
-| **Not measured** | strong | a departure measured leaving (`VehicleMatch.measured`) 30 s or more after another one's time, that other one not measured: it had not left (the measures come from one snapshot of the network). Taken back once it is measured after all (a late train whose time was not updated) | −8 |
-| **Where it should be** | weak | on board, a P fix, at most once a minute: expected position by its real departure and stop times vs the GPS | −min(4, (Δ / (500 m + 10 % of the way))² / 2); a sign only when the user is **ahead** of it (a slowing train is behind its times, never ahead); behind it, at most 4 points in all (`_maxBehindPenalty`: a train held up falls behind minute after minute). Expected from its stops' times, which already have its delay: shifted by how much later than their first one it left (`leftAround`), not than its scheduled time (a late train was expected twice its delay behind) |
-| **Station stopped at** | weak | a station where the candidates' stops differ: still (< 1 m/s and < 1.5 m/s along) 15 s within 200 m of it | −3 for those not stopping there (a signal, maybe) |
-| **Station run through** | strong | crossed never under 5 m/s, fixes ≤ 15 s apart | −8 for those stopping there |
-| **Still at the stop** | strong | the real time says a candidate is at the stop while the user is already beyond the zone, 2 min or more after they left, or leaving over 30 s after them by its real time (`_leftBehind`: the API says the vehicle the user is on still at the stop a minute and more after it left; T6 at Mail de la Plaine, 4 December 2026, the tram of 18:26 ruled out as it left with the user) | −8 |
-
-A weak sign counts from 1 point. Candidates at boarding: departures whose stops are known (≥ 2), else their arrival (a
-metro's real time gives no stops: 6 December at Les Sablons, the 19:20 taken was never one, the journey kept on the
-19:23 aimed at; without stops, no station tells it apart), not cancelled,
-leaving between the last time the user was seen on the platform and the first time seen away, ±3 min (only around
-the time assumed without the GPS). The departure aimed at (found by what it is, else the one leaving closest to the
-ride's time, within 60 s) is followed at first; following none, one scoring ≥ −2. **Another one is followed** when it
-scores **2 points** better and has fewer strong signs, or at least two weak signs fewer, than the one followed: a rough
-GPS gives few signs and leaves the one aimed at, a slowing train never makes it another one. **Locked**: once one leads
-every other by 8 points, each of them with a strong sign against it, it is the one until the alighting stop.
-Switching retimes the journey on it (`_followRide`, `retimeJourney`: its stops, its arrival, the connections after
-it) and keeps the progress (`onAnotherVehicle`); one measured leaving is followed on that time, its stops and its
-arrival shifted as much (`_Candidate.asLeft`).
-
-Every fix counts, weighed by its accuracy (principle 8): a station is surely approached by a fix whose position plus
-its accuracy is before its zone, surely passed by one whose position less its accuracy is beyond it, about it
-otherwise; the device's speed says whether the vehicle runs (rough fixes' too: the fused position's). Only fixes within
-100 m place the user along the way (the next ones searched from there). Where a candidate should be is weighed against a
-fix's position give or take its accuracy too.
+What tells departures apart is all in the belief: when the user left against when each one could (the time model, the
+real time, the measure), and where each one's vehicle is by its times against the fixes since (a direct train running
+through a station the stopping one stands at, a train held up behind its times as the fixes say). Two departures
+leaving together with the same stops are told apart by nothing but the plan (the one aimed at) or the measure.
 
 ---
 
 ## 5. On board (`GoTracker._ride`)
 
-### With the GPS (above ground)
+- **Where**: the belief's median `along` (every departure left, weighted); the stops left from it (30 m beyond a
+  stop), never back; `shift` = how late the vehicle is there on the ride's times. A **precise fix within 100 m of the
+  line** also places the user's dot (`preciseAlong`, for 12 s) and moves `along` (what the map fades).
+- **Get ready** (`prepare-<step>`): once the stop before the alighting one is left and the arrival is within 4 min by
+  the belief (`untilArrival`; without the stops: 2 min).
+- **Get off** (`alight-<step>`, urgent, rings off screen): once the user likely is at the alighting stop or pulling in
+  (within 40 m of it, `RideBelief.alighted` ≥ 50 %); `byClock` without a precise fix in the minute.
+- **Taken back off** (principle 4): the belief says the user likely never left (`left` ≤ 30 %: still about the stop by
+  the fixes since): back to waiting, never silently (alert `notboarded-<step>-<time>`, GO's header "Toujours à Gare
+  Saint-Lazare" held 20 s, `GoWarning.notBoarded`).
+- **Back on board** (`_move`): got off, the walk after it not joined yet and within 5 min, the belief says the user
+  surely still rides (90 %): back on board, its "get off" to come again (a train slower than its times: the clock had
+  them off; the GPS sees them on the line well before the stop).
+- **Off the way**: a P fix more than 300 m + accuracy from the line for 1 min → `offRoute` (wrong train or direction,
+  off too early): the ride card shows "Recalculer" / "Ignorer", recalculated only on the user's tap.
 
-A **P fix within 100 m of the line**:
-
-- `along` = its projection (searched from `preciseAlong − 100 m`), `preciseAlong`/`preciseAt` updated.
-- **Stops**: the last stop left = the last one ≥ 30 m behind it; `stopFloor` raised to it. While a P fix came within
-  the last **60 s**, only the GPS moves `stopIndex` (it may even move it back from where the clock had put it).
-- **Get off**: within 40 m before the alighting stop, or within 60 m of the section's end.
-- **Delay measured** (`_recalibrated`), from the second P fix on board on: moving → `shift` toward
-  `time − scheduled time at that point`; standing → at least that (minus 20 s of dwell at a station), since it hasn't
-  left. At most 30 s change per fix: a few fixes converge, one odd fix can't jump.
-
-A **P fix more than 300 m + accuracy from the line for 1 min** → `offRoute` (wrong train or direction, off too early):
-the ride card shows "Recalculer" / "Ignorer", recalculated only on the user's tap.
-
-### Without it (underground, rough fixes, location off)
-
-When no P fix came for 60 s:
-
-- **Clock**: stop k is left at its time + `shift` + 20 s dwell; the arrival at its time + `shift`.
-- **Reach**: never further than `preciseAlong + top speed × time since preciseAt` (40 m/s trains, 22 m/s metro,
-  15 m/s others), so a train seen in a station at 8:02 can't be "5 stations further" at 8:03.
-- **Floor**: never before `stopFloor` (a stop the GPS saw left).
-- **Rough fix behind**: a fresh R fix on the line more than accuracy + 500 m before the alighting stop holds back the
-  clock's "get off".
-- **Hints** (`_hint`): a hint at station k at time t:
-  - ignored if k is the boarding stop or not after the last hint taken (`hintStop`): each station once, never backward
-    (a position the system keeps giving while the metro goes on);
-  - ignored if k is more than 1 station ahead of where the clock is;
-  - more than 2 stations **behind** the clock: kept pending; taken only if a second hint at a station further on
-    confirms it (the vehicle really is that late), otherwise it was the GPS stuck behind;
-  - taken: if t is within [clock's arrival at k − 60 s, + 20 s dwell + 60 s] nothing changes; otherwise `shift` is set
-    so that the vehicle stands at k at t, halfway through its stop.
-
-Example, metro 2 min late: a hint near S2 at 8:06:10 (planned 8:04) → `shift` ≈ +2 min → "get off" at 8:14, not 8:12.
-
-### Alerts
-
-- `prepare-<step>`: once the stop before the alighting one is left and the arrival is within 4 min (without the stops:
-  2 min before it).
-- `alight-<step>`: arrived (urgent, rings off screen).
-
-### Back on board (`_backOnBoard`)
-
-If the user was got off **by the clock** (`byClock`) and the next move's path isn't joined yet, a P fix within 50 m of
-the ride's line puts them back on board when it is more than 500 m before the alighting stop, or moving ≥ 4 m/s more
-than 40 m before it. `stopIndex` from the GPS, the `alight` alert re-armed. Back on board, each fresh fix, however
-rough, still on the line well before the alighting stop (`_roughlyBehind`) holds the clock's "get off" back 60 s
-(`GoProgress.behindAt`, `behindHold`): a train slower than its API times (the Saint-Lazare 18:20 of Nov 30, arriving at
-Bécon 4 min after its time) is no longer got off and on again with every rough fix.
+Without the GPS (underground, the location off), the clock runs every departure left on its times from where the
+belief last had it: a metro seen 90 s late above ground goes on 90 s late in the tunnel; a rough position now and then
+sets it right as far as its accuracy tells (positions near the stations, the metro standing there), one stuck stations
+behind changes little (principle 8). Held up for minutes, the fixes along the way keep it there (the 7 December train
+held at Asnières); a long hold with no fix at all is not followed: the clock has the user off at the arrival its times
+give, and the next fixes on the line put them back on board.
 
 ---
 
@@ -446,8 +400,7 @@ The device's stream is opened again (`PositionFeed.reopen`: Android's stream end
 | The fix is on the current step's path (≤ 100 m + accuracy) | nothing moves |
 | On a later step's path (several steps ahead allowed) | that step; the one closest to where the clock is (`_clockStep`) when several qualify |
 | On the step before, the current one reached `byClock` | back to it (the only way back) |
-| Ride: still and within the zone + 200 m | waiting for it |
-| Ride: moving or further | on board, stops from its position |
+| Ride | waiting for it: its belief says on board or not from the fixes and the departures |
 | Move | on it, at its position |
 | Nowhere: further than 300 m + accuracy from every step | `offRoute` (recalculated only on the user's tap) |
 
@@ -460,37 +413,36 @@ Relocation also runs after a **restart** (the session restored, its last fix not
 
 | Case | What GO does |
 |---|---|
-| Seated in a late train at a terminus, 400 m down the platform | waiting; on board when it moves; that train followed (others gone without the user are ruled out) |
-| Another train of the line leaves on time meanwhile | ruled out (gone while the user was still at the platform) |
-| Train held at a signal just after leaving | on board once beyond the zone + 200 m, or moving |
-| Direct and stopping trains leaving 30 s apart | the time can't tell; the first station where they differ does (stopped / ran through) |
-| Two trains with the same stops, minutes apart | time left, then position vs real time once a minute; the train followed is the one of its number (SNCF), else of its stops within 2 min of its time: another one is never that one early (the line L's 21:41 taken while the 21:50 was followed) |
-| Rough positions as the train leaves, on board seen only far down the line | the departure taken is not before the last precise fix on the platform: the late direct followed, not the stopping train gone before it (Bécon, 9:16 for 9:11) |
-| Planned vehicle late, real time says "à quai" | never missed |
-| Rough positions jumping on a metro platform ("7 m/s"), the next metro minutes away | still waiting: a rough fix's speed is no sign, and no departure left since the GPS saw the user in the corridor (Saint-Lazare, metro 12, 13:52 for 13:56) |
-| Walking to the stop, an earlier train arrives first but leaves as the user gets in | not aimed at: it can't be caught 45 s early (Bécon, 13:30 for 13:37) |
+| Seated in a late train at a terminus, 400 m down the platform | not left (where someone waiting is); on board when it moves, left when it did; that train followed |
+| Another train of the line leaves on time meanwhile | not theirs: its vehicle gone while the fixes stay at the platform |
+| On the platform as a train leaves | unsure for the half minute a fix there can't tell the user from someone in it; on board once the fixes move with it, still waiting once they stay |
+| Train held at a signal just after leaving | on board: the fixes on the line beyond the platform, its vehicle there by its times give or take its drift |
+| Direct and stopping trains leaving 30 s apart | the time can't tell; the first station where they differ does (stopped / ran through), as the fixes say |
+| Two trains with the same stops, minutes apart | when the user left; then where each one's vehicle should be against the fixes |
+| The departures unknown, or the train taken never listed | on board all the same (a vehicle not listed), left when the fixes say; the journey kept on the one planned |
+| A late train whose time was never updated, the next one due as the user leaves | the next one likeliest until the late one is measured leaving with the user (the SEBU of 18:20, Nov 30) |
+| Planned vehicle late, real time says "à quai" | not left: never missed |
+| Rough positions jumping on a metro platform ("7 m/s") | a rough fix's speed and position weigh little: still waiting unless a departure leaving then explains them |
+| Walking to the stop, an earlier train arrives first but leaves as the user gets in | not aimed at: it can't be caught 45 s early (Bécon, 13:30 for 13:37); taken all the same, followed |
 | Walking a street parallel to the path, or standing at a light | off the path, the user's own way there counts, not the path from where they left it; the one aimed at kept while 15 s early: no back and forth (Bécon, Dec 6–8) |
 | Into a big station by another entrance than the path's (Saint-Lazare's hall) | the walk ends there, nearer the stop than the path's end, the access left by how close (Nov 30) |
-| A ghost train "delayed" to the coming minute again and again (the NOPE of 18:09, Dec 7) | not the one: the next one was measured leaving, it never was |
-| A metro dropped from the list before its time, the next one aimed at (La Défense, Dec 6) | still one the user may be seen leaving on; followed by its time and arrival, without stops |
+| A ghost train "delayed" to the coming minute again and again (the NOPE of 18:09, Dec 7) | possible until the one taken is measured leaving with the user; then that one followed, on its measured time |
+| A train dropped from the list a minute before it leaves | likely gone, never surely: the user leaving with it is on it |
 | Standing at the door before walking, or at the office | no change: the speed set in the app, not one measured standing still (Bécon, 8:45 → 8:59 → 8:49 → 8:45 on Nov 30) |
-| On the platform, a direct arriving first leaves before the train aimed at | the direct aimed at (Bécon, 8:41 left at 8:45:45 instead of the stopping 8:45, Nov 30) |
-| The train aimed at leaves, the user got there too late | missed once gone from the departures (no longer "à quai"), the next one kept, said |
-| The train aimed at leaves, the user on the platform before it | let go: the next one aimed at without a word after 90 s |
-| Only rough fixes on board, the direct running through three stations at 18 m/s | the direct followed: the crossings are sure as far as the fixes' accuracy tells (Bécon → Saint-Lazare, Nov 30) |
-| The clock got the user off, the train crawling 600 m out of the terminus | never off the way: the fixes are on its line give or take their accuracy (Saint-Lazare, Nov 30) |
-| Boarded by the clock, rough fixes still under the station's roof minutes later | taken back off it, said ("Toujours à …"), never on it again by the clock but still aimed at while not said gone; on board once seen leaving (Saint-Lazare, the 18:20 leaving at 18:26, Nov 30) |
-| Vehicle only scheduled, not seen | given up 3 min after its time (90 s with real time) |
+| The train aimed at leaves, the user got there too late | missed, the next one kept, said |
+| The train aimed at leaves, the user on the platform before it | let go: the next one aimed at without a word |
+| Boarded by the clock, rough fixes still under the station's roof | taken back off it, said ("Toujours à …"); let go once it surely left without them |
+| The clock got the user off, the train crawling out of the terminus | back on board: the fixes on its line before the alighting stop |
+| Vehicle only scheduled, not seen | given up once surely gone by its time (about 3 min; 1 min with real time) |
 | Missed, missed again at the same stop | said once, the next one aimed at; 30 min without boarding: GO ends and says so |
 | After a departure left, walking away from the stop (precise fixes, 300 m, 1 min) | the journey made again from there, said |
 | GO started 12 km from the start (La Celle-Saint-Cloud, Nov 28) | "Vous n'êtes pas au départ"; nothing missed; ends 30 min after the first departure |
-| Metro, GPS stuck at the entrance | stale → clock from the departure, `shift` from the last measure |
-| Metro, positions near some stations | hints set the clock; one behind ignored unless confirmed |
-| RER: outdoors, tunnel, outdoors | delay measured outdoors, clock in the tunnel from it, GPS leads again at the exit |
-| Clock says "get off" but the train is late and the GPS sees it on the line | back on board |
+| Metro, GPS stuck at the entrance | stale → the clock from the departure |
+| Metro, rough positions near some stations | the clock set on them as far as their accuracy tells; one stuck behind changes little |
+| RER: outdoors, tunnel, outdoors | late as seen outdoors, on from there in the tunnel, the GPS leads again at the exit |
 | Wrong train / wrong direction | off the line for 1 min → off the way, "Recalculer" offered |
 | Location off for several steps | clock; when back, placed where the fix is, possibly steps ahead |
-| App killed and restarted mid-journey | session restored, next fix relocated |
+| App killed and restarted mid-journey | session restored, its belief started again, next fix relocated |
 
 ---
 
@@ -517,8 +469,10 @@ developer's own trips: never published, not even the folder's name), one file pe
 started (`2026-12-08_0904.json`); sessions started only to try something or to export an earlier one are left out. `test/features/go/go_traces_test.dart` plays
 every session found there again (each once, its longest copy across exports; skipped without the folder, as in the
 CI), the user's taps included, and checks it: played to its end, the departure aimed at never swapping back and forth
-before boarding on its own, the end reached when the trace reached it, and on board each ride the departure the user
-took (`taken` events, else `traces/expected.json`, written by hand: per session a `note`, `taken` per ride step by
+before boarding on its own, never waiting for a departure gone minutes ago without a word, the end reached when the
+trace reached it, on board within 4 min of the departure taken leaving and off no earlier than 2 min before it was due
+at the alighting stop (10 December: off at 9:07:39 on a rough fix for a train arriving at 9:09:56), and on board each
+ride the departure the user took (`taken` events, else `traces/expected.json`, written by hand: per session a `note`, `taken` per ride step by
 train number or local time, and `taps` for traces older than the `choose` events). Run it before committing a change
 to GO:
 
@@ -526,8 +480,10 @@ to GO:
 flutter test test/features/go/go_traces_test.dart
 ```
 
-It prints per session when the user was on board each ride and which departure GO followed. A single session in a
-test of its own:
+It prints per session when the user was on board each ride, which departure GO followed, and when it had them get off.
+A trace whose departure taken can't be told from what it holds (the real time saying a train left minutes before it
+did, from before the departures measured leaving) says so in `traces/expected.json` (`awaits`: checked again once the
+data says it). A single session in a test of its own:
 
 ```dart
 final session = (jsonDecode(File('traces/my_trip.json').readAsStringSync()) as List).last as Map<String, Object?>;

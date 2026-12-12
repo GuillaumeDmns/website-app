@@ -83,7 +83,7 @@ void main() {
 
   test('taken back off a vehicle the clock had the user on: said for a while, with what GO aims at', () {
     final refused = departure(at(6));
-    final waiting = tracker.jumpTo(tracker.initial(), 1).copyWith(refused: at(6), refusedVehicle: refused);
+    final waiting = tracker.jumpTo(tracker.initial(), 1).copyWith(refusedVehicle: () => refused);
     final said = state(waiting).copyWith(
         tone: () => GoToneMemo(warning: GoWarning.notBoarded, step: 1, phase: GoPhase.waiting, since: at(7), seen: at(7)));
     final glance = goGlance(said, at(7));

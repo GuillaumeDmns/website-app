@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -26,7 +24,14 @@ void main() {
   LatLng position(StopAreaSummary stop) => LatLng(stop.lat, stop.lon);
 
   GoInput input(DateTime now,
-          {LatLng? position, double speed = 0, double accuracy = 10, DateTime? fixAt, Departure? vehicle, int? vehicleStep, bool realtime = false}) =>
+          {LatLng? position,
+          double speed = 0,
+          double accuracy = 10,
+          DateTime? fixAt,
+          Departure? vehicle,
+          int? vehicleStep,
+          bool realtime = false,
+          Map<int, ({List<Ride> rides, List<Ride> latest, DateTime at})> departures = const {}}) =>
       GoInput(
         now: now,
         position: position,
@@ -36,7 +41,21 @@ void main() {
         vehicle: vehicle,
         vehicleStep: vehicleStep,
         realtimeDepartures: realtime,
+        departures: departures,
       );
+
+  /// The departures of the metro's stop received at [received]: [times], each on the planned ride's stop times shifted
+  /// ([of]'s ride, else the plan's)
+  Map<int, ({List<Ride> rides, List<Ride> latest, DateTime at})> seenAt(DateTime received, List<DateTime> times, {GoTracker? of}) {
+    final section = (of ?? tracker).steps[1].section;
+    final rides = [
+      for (final time in times)
+        ride(time).copyWith(stops: [
+          for (final stop in section.stops) stop.copyWith(time: stop.time?.add(time.difference(section.departure))),
+        ]),
+    ];
+    return {1: (rides: rides, latest: rides, at: received)};
+  }
 
   test('has a step per walk and ride', () {
     expect(tracker.steps.map((step) => step.isRide), [false, true, false]);
@@ -67,9 +86,10 @@ void main() {
     expect(progress.stopIndex, 1);
     expect(alerts.map((alert) => alert.id), ['prepare-1']);
 
-    // Arrived at Nation: get off, then walk
+    // Arrived at Nation, by its times: get off, then walk (a little after 8:14, the departure only scheduled: a train
+    // leaves late more often than early)
     final List<GoAlert> last;
-    (progress, last) = tracker.update(progress, GoInput(now: at(14, 1)));
+    (progress, last) = tracker.update(progress, GoInput(now: at(14, 45)));
     expect(last.map((alert) => alert.id), ['alight-1']);
     expect(last.single.urgent, isTrue);
     expect(progress.step, 2);
@@ -124,7 +144,8 @@ void main() {
     expect(progress.stopIndex, 0);
     expect(alerts, isEmpty);
 
-    (progress, alerts) = tracker.update(progress, GoInput(now: at(10, 25)));
+    // Left a little after its time and its stop there
+    (progress, alerts) = tracker.update(progress, GoInput(now: at(10, 45)));
     expect(progress.stopIndex, 1);
     expect(alerts.map((alert) => alert.id), ['prepare-1']);
   });
@@ -138,11 +159,14 @@ void main() {
     // At Gare de Lyon until it is left
     expect(tracker.betweenStops(onBoard, at(10, 10)), 1);
 
-    // Left 20 s after its time: Nation at 8:14 is next, from there
-    final (pastLyon, _) = tracker.update(onBoard, GoInput(now: at(10, 25)));
+    // Gare de Lyon left a little after its time: Nation is next, from when it was left (its time as late as the metro,
+    // plus its stop there) to Nation's
+    final (pastLyon, _) = tracker.update(onBoard, GoInput(now: at(10, 45)));
     expect(pastLyon.stopIndex, 1);
-    expect(tracker.betweenStops(pastLyon, at(10, 20)), 0);
-    expect(tracker.betweenStops(pastLyon, at(12, 10)), 0.5);
+    final leftLyon = at(10, 20).add(pastLyon.shift);
+    final atNation = at(14).add(pastLyon.shift);
+    expect(tracker.betweenStops(pastLyon, leftLyon), 0);
+    expect(tracker.betweenStops(pastLyon, leftLyon.add(atNation.difference(leftLyon) ~/ 2)), closeTo(0.5, 0.01));
 
     // Four minutes late since the departure: the stops' times shifted
     expect(tracker.betweenStops(onBoard.copyWith(shift: const Duration(minutes: 4)), at(12)), 0.5);
@@ -161,18 +185,20 @@ void main() {
     expect(tracker.betweenStops(late, at(9)), closeTo(0.3, 0.01));
     // The map fades the ride up to there
     expect(late.along, closeTo(lyon * 0.3, 1));
-    // Then nothing (a tunnel): the last fix says it a few seconds more, then the clock leads
+    // Then nothing (a tunnel): the last fix says it a few seconds more, then the clock leads, on from where the GPS saw
+    // the train (its times said 83 % at 8:09:20)
     (late, _) = tracker.update(late, GoInput(now: at(9, 6)));
     expect(tracker.betweenStops(late, at(9, 6)), closeTo(0.3, 0.01));
-    expect(tracker.betweenStops(late, at(9, 20)), closeTo(200 / 240, 0.01));
+    expect(tracker.betweenStops(late, at(9, 20)), inInclusiveRange(0.3, 0.5));
 
     // An early train: seen 60 % of the way at 8:07, then only the network's positions, staying behind
     var (early, _) = tracker.update(onBoard, input(at(7), position: along(lyon * 0.6), speed: 10));
     (early, _) = tracker.update(early, input(at(7, 20), position: along(lyon * 0.4), accuracy: 60));
     expect(early.preciseAt, at(7));
-    // The clock says 35 % at 8:07:30: never behind where the GPS saw the user
-    expect(tracker.betweenStops(early, at(7, 30)), closeTo(0.6, 0.01));
-    expect(tracker.betweenStops(early, at(9)), 0.75);
+    // Its times say 35 % at 8:07:30: never behind where the GPS saw the user
+    expect(tracker.betweenStops(early, at(7, 30)), greaterThanOrEqualTo(0.6));
+    // The clock on from where the GPS saw the train: further than its times say at 8:09 (75 %)
+    expect(tracker.betweenStops(early, at(9)), greaterThan(0.75));
 
     // Boarding again (a correction) starts without it
     final boarded = tracker.next(early.copyWith(phase: GoPhase.waiting));
@@ -259,7 +285,7 @@ void main() {
     expect(progress.phase, GoPhase.onBoard);
     expect(progress.stopIndex, 1);
     // The planned metro: there about when it should be
-    expect(progress.shift, Duration.zero);
+    expect(progress.shift.inSeconds.abs(), lessThanOrEqualTo(30));
 
     // Nobody waits down the line, but its stop may be passed again by the line: not there
     final (atStop, _) = tracker.update(waiting, input(at(5), position: ride.line.pointAt(100)));
@@ -277,9 +303,11 @@ void main() {
     final waiting = retained.chosen(retained.jumpTo(retained.initial(), 1), 1);
     final ride = retained.steps[1];
 
-    // Past Gare de Lyon at 8:10:40: on the 8:06, by the ride's times
+    // Past Gare de Lyon at 8:10:40: on the 8:06 (still among the departures seen at the stop), by the ride's times
     final (progress, _) = retained.update(
-        waiting, input(at(10, 40), position: ride.line.pointAt(ride.stopAlongs[1] + 200), vehicle: departure(at(14)), vehicleStep: 1));
+        waiting,
+        GoInput(now: at(10, 40), position: ride.line.pointAt(ride.stopAlongs[1] + 200), accuracy: 10, speed: 0, fixAt: at(10, 40),
+            vehicle: departure(at(14)), vehicleStep: 1, departures: seenAt(at(10, 30), [at(6), at(14)], of: retained)));
 
     expect(progress.phase, GoPhase.onBoard);
     expect(progress.stopIndex, 1);
@@ -308,7 +336,8 @@ void main() {
 
   test('detects boarding from a fast move along the line', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
-    final onTheWay = LatLng((chatelet.lat + gareDeLyon.lat) / 2, (chatelet.lon + gareDeLyon.lon) / 2);
+    // 300 m along at 10 m/s at 8:08:30: left about 8:08
+    final onTheWay = tracker.steps[1].line.pointAt(300);
 
     final late = departure(at(8), aimed: at(6));
 
@@ -316,7 +345,7 @@ void main() {
 
     expect(progress.phase, GoPhase.onBoard);
     // Left two minutes late: the rest of the journey follows
-    expect(progress.shift, const Duration(minutes: 2));
+    expect(progress.shift.inSeconds, closeTo(120, 20));
     // The arrival shown stays the API's: the delay measured is GO's own
     expect(tracker.eta(progress, null), plan.arrival);
   });
@@ -351,34 +380,40 @@ void main() {
   test('a rough position\'s speed is no ride: the network\'s jumps on the platform never put the user on board', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final ride = tracker.steps[1];
-    // Saint-Lazare, metro 12: a position of the network 100 m off, "7 m/s", 120 m along the line, three minutes before
-    // the metro comes
-    final (rough, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 100));
+    // Saint-Lazare, metro 12: a position of the network 100 m off, "7 m/s", 120 m along the line, as the metro before
+    // the one aimed at leaves
+    final departures = seenAt(at(2, 30), [at(2, 45), at(6)]);
+    final (rough, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 100, departures: departures));
     expect(rough.phase, GoPhase.waiting);
 
     // The same from the GPS: the metro moving with the user
-    final (precise, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 8));
+    final (precise, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(120), speed: 7, accuracy: 8, departures: departures));
     expect(precise.phase, GoPhase.onBoard);
   });
 
   test('boarded by the clock, rough fixes still at the stop minutes later take the user back off it, for good', () {
     final waiting = tracker.jumpTo(tracker.initial(), 1);
     final ride = tracker.steps[1];
-    // Rough positions only (under a station's roof): on board a minute after the metro of 8:06, by the clock
-    var (progress, _) = tracker.update(waiting, input(at(7, 5), position: ride.line.pointAt(10), accuracy: 80, vehicleStep: 1, realtime: true));
+    // Nothing from the GPS: on board a minute after the metro of 8:06, by the clock
+    var (progress, _) = tracker.update(waiting, input(at(7, 5), vehicleStep: 1, realtime: true));
     expect(progress.phase, GoPhase.onBoard);
     expect(progress.byClock, isTrue);
-    // Still there, give or take 80 m, at 8:08 and 8:08:30: the metro is surely beyond that by then
-    (progress, _) = tracker.update(progress, input(at(8), position: ride.line.pointAt(15), accuracy: 80));
-    expect(progress.phase, GoPhase.onBoard);
-    List<GoAlert> alerts;
-    (progress, alerts) = tracker.update(progress, input(at(8, 30), position: ride.line.pointAt(5), accuracy: 80));
+    // Then rough positions (under a station's roof) still there, give or take 80 m, at 8:08 and 8:08:30: the metro is
+    // surely beyond that by then
+    final alerts = <GoAlert>[];
+    for (final (time, meters) in [(at(8), 15.0), (at(8, 30), 5.0)]) {
+      final List<GoAlert> fired;
+      (progress, fired) = tracker.update(progress, input(time, position: ride.line.pointAt(meters), accuracy: 80));
+      alerts.addAll(fired);
+    }
     expect(progress.phase, GoPhase.waiting);
     // Never silently: said, still at the stop
     expect(alerts.map((alert) => alert.id), contains(startsWith('$notBoardedAlert-1-')));
     expect(alerts.firstWhere((alert) => alert.id.startsWith(notBoardedAlert)).title, currentL10n.goStillAt('Châtelet'));
     // Never put on that one again by the clock
     (progress, _) = tracker.update(progress, input(at(9, 30), position: ride.line.pointAt(12), accuracy: 80, vehicleStep: 1, realtime: true));
+    expect(progress.phase, GoPhase.waiting);
+    (progress, _) = tracker.update(progress, input(at(11), vehicleStep: 1, realtime: true));
     expect(progress.phase, GoPhase.waiting);
   });
 
@@ -390,16 +425,15 @@ void main() {
     final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
     final (onBoard, _) = tracker.update(seen, GoInput(
         now: at(9, 30), position: ride.line.pointAt(900), accuracy: 100, fixAt: at(9, 30), vehicleStep: 1,
-        departures: [departure(at(5)), departure(at(8))], realtimeDepartures: true));
+        departures: seenAt(at(9, 30), [at(5), at(8)]), realtimeDepartures: true));
 
     expect(onBoard.phase, GoPhase.onBoard);
     expect(onBoard.byClock, isTrue);
-    // The times follow the departure taken (shift), the leaving stays when the fix says it was: the departures are
-    // weighed against that, not against the one picked
-    final taken = ride.section.departure.add(onBoard.shift);
-    expect([at(5), at(8)], contains(taken));
-    expect(onBoard.departedAt, isNot(taken));
+    // On one of the departures that could have left by then; left when what was seen says, after the user was last
+    // seen on the platform, not at the time of either
+    expect([at(5), at(8)], contains(onBoard.belief!.likeliest!.ride.departure.time));
     expect(onBoard.departedAt!.isAfter(at(3)) && onBoard.departedAt!.isBefore(at(9, 30)), isTrue);
+    expect(onBoard.departedAt, isNot(anyOf(at(5), at(8))));
   });
 
   test('on board by the clock, behind the schedule but out of the stop: still on board, a train held up somewhere', () {
@@ -410,17 +444,17 @@ void main() {
     final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
     var (progress, _) = tracker.update(seen, GoInput(
         now: at(9, 30), position: ride.line.pointAt(900), accuracy: 100, fixAt: at(9, 30), vehicleStep: 1,
-        departures: [departure(at(5)), departure(at(8))], realtimeDepartures: true));
+        departures: seenAt(at(9, 30), [at(5), at(8)]), realtimeDepartures: true));
     expect(progress.phase, GoPhase.onBoard);
     expect(progress.byClock, isTrue);
 
-    // Out of the stop but well behind the schedule, twice 30 s apart
-    final along = math.max(400.0, ride.platformZone.to + 200) + 100;
+    // Then crawling out of the stop, well behind the schedule (at Nation by 8:16 by its times), seen every 30 s
     final departedAt = progress.departedAt;
-    for (final second in [0, 30, 60]) {
-      (progress, _) = tracker.update(progress, input(at(17, second), position: ride.line.pointAt(along), accuracy: 50));
-      // Never taken back off it (back to waiting, then on board again on another departure)
-      expect(progress.phase, GoPhase.onBoard);
+    for (var second = 30; second <= 9 * 60; second += 30) {
+      final along = 900 + second * 0.8;
+      (progress, _) = tracker.update(progress, input(at(9, 30 + second), position: ride.line.pointAt(along), accuracy: 50));
+      // Never taken back off it (back to waiting, then on board again on another departure), nor off at Nation
+      expect(progress.phase, GoPhase.onBoard, reason: '${at(9, 30 + second)}');
       expect(progress.departedAt, departedAt);
     }
   });
@@ -432,15 +466,23 @@ void main() {
     final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
     var (progress, _) = tracker.update(seen, GoInput(
         now: at(9, 30), position: ride.line.pointAt(900), accuracy: 100, fixAt: at(9, 30), vehicleStep: 1,
-        departures: [departure(at(5)), departure(at(8))], realtimeDepartures: true));
+        departures: seenAt(at(9, 30), [at(5), at(8)]), realtimeDepartures: true));
     expect(progress.phase, GoPhase.onBoard);
 
-    // Long after the arrival the clock gives, a rough fix 250 m off the line, well before where the user gets off
-    final onLine = ride.line.pointAt(ride.stopAlongs.last - 1500);
+    // Crawling on, seen every 30 s, long after the arrival its times give (8:16)…
+    final until = ride.stopAlongs.last - 1500;
+    var time = at(9, 30);
+    for (var along = 900.0; along < until; along += 60) {
+      time = time.add(const Duration(seconds: 30));
+      (progress, _) = tracker.update(progress, input(time, position: ride.line.pointAt(along), accuracy: 100));
+      expect(progress.phase, GoPhase.onBoard, reason: '$time');
+    }
+    // …then a rough fix 250 m off the line, well before where the user gets off
+    final onLine = ride.line.pointAt(until);
     final off = LatLng(onLine.latitude + 0.00225, onLine.longitude);
     final distance = ride.line.project(off)!.distance;
     expect(distance, inInclusiveRange(200, 260));
-    (progress, _) = tracker.update(progress, input(at(40), position: off, accuracy: 200));
+    (progress, _) = tracker.update(progress, input(time.add(const Duration(seconds: 30)), position: off, accuracy: 200));
 
     expect(progress.phase, GoPhase.onBoard);
   });
@@ -450,18 +492,26 @@ void main() {
     final ride = tracker.steps[1];
     // Seen by the GPS on the platform at 8:03
     final (seen, _) = tracker.update(waiting, input(at(3), position: ride.line.pointAt(0), accuracy: 5));
-    GoInput moving(DateTime now, List<Departure> departures) => GoInput(
-        now: now, position: ride.line.pointAt(150), accuracy: 8, speed: 10, fixAt: now, vehicleStep: 1, departures: departures,
-        realtimeDepartures: true);
+    GoInput moving(DateTime now, List<DateTime> times) {
+      // The metro of 8:01 said gone by the real time
+      final departures = seenAt(now, times);
+      final rides = [
+        for (final ride in departures[1]!.rides)
+          ride.departure.time == at(1) ? ride.copyWith(departure: ride.departure.copyWith(status: DepartureStatus.departed)) : ride,
+      ];
+      return GoInput(
+          now: now, position: ride.line.pointAt(150), accuracy: 8, speed: 10, fixAt: now, vehicleStep: 1,
+          departures: {1: (rides: rides, latest: rides, at: now)}, realtimeDepartures: true);
+    }
 
     // At 8:03:20 moving along the line, though the last metro left at 8:01 and the next one leaves at 8:06: still waiting
-    final (noise, _) = tracker.update(seen, moving(at(3, 20), [departure(at(1)), departure(at(6))]));
+    final (noise, _) = tracker.update(seen, moving(at(3, 20), [at(1), at(6)]));
     expect(noise.phase, GoPhase.waiting);
 
     // A metro left at 8:03:05: on it
-    final (onBoard, _) = tracker.update(seen, moving(at(3, 20), [departure(at(1)), departure(at(3, 5)), departure(at(6))]));
+    final (onBoard, _) = tracker.update(seen, moving(at(3, 20), [at(1), at(3, 5), at(6)]));
     expect(onBoard.phase, GoPhase.onBoard);
-    expect(onBoard.departedAt, at(3, 5));
+    expect(onBoard.departedAt!.difference(at(3, 5)).inSeconds.abs(), lessThanOrEqualTo(10));
   });
 
   test('seen on board only far down the line: never left before the GPS last saw the user on the platform', () {
@@ -473,16 +523,15 @@ void main() {
     for (var second = 0; second <= 150; second += 10) {
       (progress, _) = tracker.update(progress, input(at(6, second), position: platform, accuracy: 5));
     }
-    for (var second = 0; second <= 150; second += 10) {
-      (progress, _) = tracker.update(progress, input(at(7, second), position: platform, accuracy: 5));
-    }
     expect(progress.phase, GoPhase.waiting);
 
     (progress, _) = tracker.update(progress, input(at(9, 30), position: tracker.steps[1].line.pointAt(900), accuracy: 100));
 
     expect(progress.phase, GoPhase.onBoard);
-    expect(progress.departedAt!.isBefore(at(8, 30)), isFalse);
-    expect(progress.shift, greaterThanOrEqualTo(const Duration(minutes: 2, seconds: 30)));
+    // Not left before then (or as the user seen there may have been in it, a metro's length from its point)
+    expect(progress.departedAt!.isBefore(at(8)), isFalse);
+    // Two minutes late at least, where it is
+    expect(progress.shift, greaterThanOrEqualTo(const Duration(minutes: 2)));
   });
 
   test('boarding another vehicle than the one expected: the times follow the one taken', () {
@@ -490,18 +539,21 @@ void main() {
     // 150 m along the line at 10 m/s: seen leaving 15 s before
     final nearStop = tracker.steps[1].line.pointAt(150);
 
-    // The one before the planned one (8:06)
-    final (earlier, _) = tracker.update(waiting, input(at(1), position: nearStop, speed: 10));
+    // The one before the planned one (8:06), leaving at 8:00:45
+    final (earlier, _) =
+        tracker.update(waiting, input(at(1), position: nearStop, speed: 10, departures: seenAt(at(0, 30), [at(0, 45), at(6)])));
     expect(earlier.phase, GoPhase.onBoard);
-    expect(earlier.shift, -const Duration(minutes: 5, seconds: 15));
+    expect(earlier.shift.inSeconds, closeTo(-315, 15));
 
     // The planned one, late without its real time saying so
     final (late, _) = tracker.update(waiting, input(at(7, 45), position: nearStop, speed: 10, vehicle: departure(at(6)), vehicleStep: 1));
-    expect(late.shift, const Duration(minutes: 1, seconds: 30));
+    expect(late.phase, GoPhase.onBoard);
+    expect(late.shift.inSeconds, closeTo(90, 15));
 
-    // About when its real time said: that time, the more precise
+    // About when its real time said
     final (onTime, _) = tracker.update(waiting, input(at(6, 30), position: nearStop, speed: 10, vehicle: departure(at(6, 10)), vehicleStep: 1));
-    expect(onTime.shift, const Duration(seconds: 10));
+    expect(onTime.phase, GoPhase.onBoard);
+    expect(onTime.shift.inSeconds, closeTo(10, 15));
   });
 
   test('the late vehicle taken after the next one was retained in its place: followed, not the next one', () {
@@ -514,15 +566,18 @@ void main() {
     final retained = GoTracker(retainedPlan);
     final waiting = retained.chosen(retained.jumpTo(retained.initial(), 1), 1);
 
-    // The late one comes at 8:08 and is taken
+    // The late one comes at 8:08 and is taken (still among the departures seen at the stop)
     final (progress, _) = retained.update(
-        waiting, input(at(8, 15), position: retained.steps[1].line.pointAt(150), speed: 10, vehicle: departure(at(14)), vehicleStep: 1));
+        waiting,
+        input(at(8, 15),
+            position: retained.steps[1].line.pointAt(150), speed: 10, vehicle: departure(at(14)), vehicleStep: 1,
+            departures: seenAt(at(8), [at(8), at(14)], of: retained)));
 
     expect(progress.phase, GoPhase.onBoard);
-    expect(progress.shift, -const Duration(minutes: 6));
+    expect(progress.shift.inSeconds, closeTo(-360, 15));
     expect(retained.eta(progress, null), retainedPlan.arrival);
     // Its stops come on its own times: Gare de Lyon at 8:12, not 8:18
-    expect(retained.steps[1].stopTime(1).add(progress.shift), at(12));
+    expect(retained.steps[1].stopTime(1).add(progress.shift).difference(at(12)).inSeconds.abs(), lessThanOrEqualTo(15));
   });
 
   test('says when the walk goes away from the path for a minute', () {
@@ -633,7 +688,7 @@ void main() {
     expect(tracker.chosen(missed, 2), missed);
   });
 
-  test('on board, another vehicle guessed: the stops left counted on its own, its times from when the user left', () {
+  test('on board, another vehicle guessed: the stops left counted on its own', () {
     // On the metro 300 m past Gare de Lyon, left a minute late
     final onBoard = tracker.next(tracker.jumpTo(tracker.initial(), 1));
     final past = onBoard.copyWith(along: tracker.steps[1].stopAlongs[1] + 300, stopIndex: 1, shift: const Duration(minutes: 1));
@@ -644,16 +699,14 @@ void main() {
       plan.sections[2],
     ]));
 
-    final followed = direct.onAnotherVehicle(past, at(7));
+    final followed = direct.onAnotherVehicle(past);
 
     expect(followed.phase, GoPhase.onBoard);
     expect(followed.along, past.along);
     expect(followed.stopIndex, 0);
     expect(direct.stopsLeft(followed), 1);
-    // Seen leaving at 8:07, about when its real time said: that one holds
-    expect(followed.shift, Duration.zero);
-    // Seen leaving 3 min after it: from then on
-    expect(direct.onAnotherVehicle(past, at(9, 30)).shift, const Duration(minutes: 3));
+    // How late it is comes from what is believed of it at the next update, not from the one followed before
+    expect(followed.shift, past.shift);
   });
 
   test('counts what is left', () {
@@ -719,10 +772,12 @@ void main() {
       expect(progress.phase, GoPhase.waiting);
       expect(progress.issue, isNull);
 
-      // Then nothing for a minute and more (underground): on board by the clock, as ever
+      // Then nothing for a minute and more (underground): never on the one gone (the GPS saw the user at home after it
+      // left), on the next one by the clock once it left
       (progress, _) = tracker.update(progress, GoInput(now: at(8, 50)));
-      expect(progress.phase, GoPhase.onBoard);
-      (progress, _) = tracker.update(waiting, input(at(9), position: home, accuracy: 78, fixAt: at(9)));
+      expect(progress.phase, GoPhase.waiting);
+      (progress, _) = tracker.update(
+          progress, GoInput(now: at(15, 10), vehicle: departure(at(14)), vehicleStep: 1, departures: seenAt(at(15), [at(6), at(14)])));
       expect(progress.phase, GoPhase.onBoard);
     });
 
@@ -732,28 +787,30 @@ void main() {
       expect((progress.step, progress.phase, progress.byClock), (1, GoPhase.waiting, true));
       (progress, _) = tracker.update(progress, GoInput(now: at(7, 1)));
       expect(progress.phase, GoPhase.onBoard);
-      (progress, _) = tracker.update(progress, GoInput(now: at(14, 1)));
+      (progress, _) = tracker.update(progress, GoInput(now: at(14, 45)));
       expect((progress.step, progress.phase), (2, GoPhase.moving));
       expect(progress.seenStep, 0);
 
       // A precise fix at home: still at the start of the walk, never left
-      (progress, _) = tracker.update(progress, input(at(14, 10), position: home));
+      (progress, _) = tracker.update(progress, input(at(14, 55), position: home));
       expect((progress.step, progress.phase, progress.byClock), (0, GoPhase.moving, false));
       expect(progress.along, lessThan(30));
       // The walk is done by the GPS, or by the clock as far as the user can have gone since
-      (progress, _) = tracker.update(progress, GoInput(now: at(15, 30)));
+      (progress, _) = tracker.update(progress, GoInput(now: at(16, 15)));
       expect(progress.step, 0);
     });
 
-    test('seen at the stop, the clock taking them on from there: a fix back at home is off the way, not the walk', () {
+    test('seen at the stop, the clock taking them on from there: a fix back at home is not on board, nor back on the walk', () {
       final waiting = tracker.jumpTo(tracker.initial(), 1);
       var (progress, _) = tracker.update(waiting, input(at(5, 30), position: position(chatelet)));
       // Underground from there: on board by the clock
       (progress, _) = tracker.update(progress, GoInput(now: at(7, 1)));
       expect((progress.phase, progress.byClock, progress.seenStep), (GoPhase.onBoard, true, 1));
 
+      // The GPS sees the user at home: not on the metro (never on board where the GPS says they are not), never back on
+      // the walk the GPS saw done
       (progress, _) = tracker.update(progress, input(at(7, 30), position: home));
-      expect((progress.step, progress.phase), (1, GoPhase.onBoard));
+      expect((progress.step, progress.phase), (1, GoPhase.waiting));
     });
   });
 
@@ -776,7 +833,6 @@ void main() {
         'leaves, six minutes late, never on another train', () {
       var (progress, alerts) = rer.update(waiting, input(at(4), position: along(420), vehicle: late, vehicleStep: 1, realtime: true));
       expect(progress.phase, GoPhase.waiting);
-      expect(progress.preciseAlong, closeTo(420, 1));
 
       // Another train left on time meanwhile: still there, neither on board nor missed
       for (final minute in [6, 7, 9, 11]) {
@@ -789,8 +845,9 @@ void main() {
       (progress, alerts) = rer.update(progress, input(at(12, 20), position: along(660), speed: 12, vehicle: late, vehicleStep: 1));
       expect(progress.phase, GoPhase.onBoard);
       expect(progress.byClock, isFalse);
-      expect(progress.departedAt, at(12));
-      expect(progress.shift, const Duration(minutes: 6));
+      // About when it left (where the user sits in it isn't known: seated at its head, its point is taken further on)
+      expect(progress.departedAt!.difference(at(12)).inSeconds.abs(), lessThanOrEqualTo(45));
+      expect(progress.shift.inSeconds, closeTo(360, 45));
 
       // Its own times on: Gare de Lyon at 8:16, not 8:10; never off before Nation
       final lyon = ride.stopAlongs[1];
@@ -836,46 +893,52 @@ void main() {
 
     test('got off by the clock, the GPS back on the line well before the stop: back on board, "get off" to come again', () {
       final onBoard = rer.next(waiting);
-      // Underground all along: off at 8:14 by the clock
-      var (progress, alerts) = rer.update(onBoard, GoInput(now: at(14, 1)));
+      // Underground all along: off about 8:14 by the clock
+      var (progress, alerts) = rer.update(onBoard, GoInput(now: at(14, 45)));
       expect(progress.step, 2);
       expect(progress.byClock, isTrue);
       expect(alerts.map((alert) => alert.id), contains('alight-1'));
 
       // The train was late: the GPS sees it 1 km before Nation, moving
-      (progress, alerts) = rer.update(progress, input(at(14, 30), position: along(ride.stopAlongs[2] - 1000), speed: 14));
+      (progress, alerts) = rer.update(progress, input(at(15, 15), position: along(ride.stopAlongs[2] - 1000), speed: 14));
       expect(progress.step, 1);
       expect(progress.phase, GoPhase.onBoard);
       expect(progress.stopIndex, 1);
       expect(progress.fired, isNot(contains('alight-1')));
 
-      // Then it gets there
-      (progress, alerts) = rer.update(progress, input(at(15, 40), position: along(ride.stopAlongs[2] - 20), speed: 3));
-      expect(alerts.map((alert) => alert.id), ['alight-1']);
+      // Then it pulls in there, the GPS seeing it every 5 s
+      final pulling = <GoAlert>[];
+      for (final (second, meters, speed) in [(25, 40.0, 4.0), (30, 20.0, 2.0), (35, 10.0, 0.5), (40, 5.0, 0.0), (45, 5.0, 0.0)]) {
+        (progress, alerts) = rer.update(progress, input(at(16, second), position: along(ride.stopAlongs[2] - meters), speed: speed));
+        pulling.addAll(alerts);
+      }
+      expect(pulling.map((alert) => alert.id), ['alight-1']);
       expect(progress.step, 2);
       expect(progress.byClock, isFalse);
 
       // Off by the GPS: walking along the line out of the station is no ride
-      final (walking, _) = rer.update(progress, input(at(16, 30), position: along(ride.stopAlongs[2] - 600)));
+      final (walking, _) = rer.update(progress, input(at(17, 15), position: along(ride.stopAlongs[2] - 600)));
       expect(walking.step, 2);
     });
 
-    test('put back on board by a rough fix: the clock\'s "get off" waits for the fixes, no flapping off and on', () {
+    test('put back on board by rough fixes: the clock\'s "get off" waits for the fixes, no flapping off and on', () {
       final onBoard = rer.next(waiting);
-      // Underground: off at 8:14 by the clock; a rough fix on the line 1.5 km before Nation puts the user back on board
-      var (progress, _) = rer.update(onBoard, GoInput(now: at(14, 1)));
+      // Underground: off about 8:14 by the clock; rough fixes on the line, 1.5 km then 1.2 km before Nation, put the user
+      // back on board (one alone says little: a rough fix far from every place may be wrong)
+      var (progress, _) = rer.update(onBoard, GoInput(now: at(14, 45)));
       expect(progress.step, 2);
-      (progress, _) = rer.update(progress, input(at(14, 20), position: along(ride.stopAlongs[2] - 1500), accuracy: 100));
+      (progress, _) = rer.update(progress, input(at(15), position: along(ride.stopAlongs[2] - 1500), accuracy: 100));
+      (progress, _) = rer.update(progress, GoInput(now: at(15, 30)));
+      (progress, _) = rer.update(progress, input(at(15, 40), position: along(ride.stopAlongs[2] - 1200), accuracy: 100));
       expect(progress.phase, GoPhase.onBoard);
-      // The same position given again (stale) says nothing: the clock would have them off at once, it waits a minute
-      (progress, _) = rer.update(progress, GoInput(now: at(14, 50)));
+      (progress, _) = rer.update(progress, GoInput(now: at(15, 50)));
       expect(progress.phase, GoPhase.onBoard);
-      (progress, _) = rer.update(progress, input(at(15), position: along(ride.stopAlongs[2] - 1200), accuracy: 100));
-      expect((progress.phase, progress.behindAt), (GoPhase.onBoard, at(15)));
-      (progress, _) = rer.update(progress, GoInput(now: at(15, 40)));
-      expect(progress.phase, GoPhase.onBoard);
-      // No fix saying so for a minute: off by the clock
-      (progress, _) = rer.update(progress, GoInput(now: at(16, 5)));
+      // …off by the clock once it surely is (from 1.2 km out at 8:15:40), never back and forth meanwhile
+      for (var second = 0; second <= 180; second += 5) {
+        final before = progress.step;
+        (progress, _) = rer.update(progress, GoInput(now: at(16, second)));
+        expect(progress.step, greaterThanOrEqualTo(before));
+      }
       expect(progress.step, 2);
     });
 
@@ -891,10 +954,12 @@ void main() {
       }
       expect(progress.shift.inSeconds, closeTo(90, 10));
 
-      // Into a tunnel: Gare de Lyon left by the clock at 8:11:50, not 8:10:20
+      // Into a tunnel: Gare de Lyon left by the clock about 8:12, not 8:10:20
       (progress, _) = rer.update(progress, GoInput(now: at(10, 40)));
       expect(progress.stopIndex, 0);
-      (progress, _) = rer.update(progress, GoInput(now: at(11, 55)));
+      (progress, _) = rer.update(progress, GoInput(now: at(11, 30)));
+      expect(progress.stopIndex, 0);
+      (progress, _) = rer.update(progress, GoInput(now: at(12, 20)));
       expect(progress.stopIndex, 1);
     });
   });

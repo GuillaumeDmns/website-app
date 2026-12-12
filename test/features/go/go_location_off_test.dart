@@ -51,12 +51,12 @@ void main() {
     });
 
     test('on the ride the clock got the user off: back on board, past the stops gone by', () {
-      final offByClock = tracker.update(tracker.next(tracker.jumpTo(tracker.initial(), 1)), GoInput(now: at(14, 1))).$1;
+      final offByClock = tracker.update(tracker.next(tracker.jumpTo(tracker.initial(), 1)), GoInput(now: at(14, 45))).$1;
       expect(offByClock.step, 2);
       expect(offByClock.byClock, isTrue);
 
-      // A rough fix on the line: no precise one to say it, but the location is back
-      final (progress, _) = tracker.update(offByClock, back(at(14, 30), ride.line.pointAt(ride.stopAlongs[1] + 300), accuracy: 60));
+      // A rough fix on the line (the metro late): no precise one to say it, but the location is back
+      final (progress, _) = tracker.update(offByClock, back(at(15, 15), ride.line.pointAt(ride.stopAlongs[1] + 300), accuracy: 60));
       expect(progress.step, 1);
       expect(progress.phase, GoPhase.onBoard);
       expect(progress.stopIndex, 1);

@@ -7,7 +7,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
-import 'package:website_app/features/go/go_vehicle_match.dart';
+import 'package:website_app/features/go/go_departure_identity.dart';
 
 import '../../support/go_replay.dart';
 
@@ -163,6 +163,24 @@ void main() {
         } else if (taken[step] != null) {
           summary.add('ride $step: the departure taken not checked, awaiting $awaits');
         }
+        // The departure taken, as it left (measured, else as last listed): on board within minutes of its leaving (the
+        // user on it, GO saw them leave), off no earlier than shortly before it could get to the alighting stop (a rough
+        // fix near it taken for the arrival: 10 December, off at 9:07:37 for a train arriving at 9:09:56)
+        final truth = taken[step];
+        final takenRide = truth == null ? null : (seen[step] ?? const <Ride>[]).where((ride) => sameVehicleDeparture(ride.departure, truth)).firstOrNull;
+        if (truth != null && takenRide != null) {
+          final asLeft = _asLeft(takenRide, measured[step] ?? const []);
+          expect(boardedAt.isAfter(asLeft.departure.time.add(_boardingLag)), isFalse,
+              reason: 'ride $step: on board at ${_clock(boardedAt)}, ${_identity(truth)} left at ${_clock(asLeft.departure.time)}');
+          final arrival = asLeft.arrivalAt ?? asLeft.stops.lastOrNull?.time;
+          final after = replayed.indexWhere((replayed) => identical(replayed, last)) + 1;
+          final off = after < replayed.length && replayed[after].state.progress.step > step ? replayed[after].at : null;
+          if (arrival != null && off != null) {
+            summary.add('ride $step: off at ${_clock(off)}, ${_identity(truth)} due at ${_clock(arrival)}');
+            expect(off.isBefore(arrival.subtract(_alightingLead)), isFalse,
+                reason: 'ride $step: off at ${_clock(off)}, ${_identity(truth)} due at ${_clock(arrival)}');
+          }
+        }
       }
 
       // Never off the way while the last fix may still be on the line of the ride just left (principle 8)
@@ -191,6 +209,13 @@ void main() {
     });
   }
 }
+
+/// Seen on board this long after the departure taken left, GO saw the user leave late
+const _boardingLag = Duration(minutes: 4);
+
+/// Off this long before the departure taken was due at the alighting stop, GO had the user get off early (the real
+/// time's arrival is no measure: a train often gets in a minute early)
+const _alightingLead = Duration(minutes: 2);
 
 /// The sessions of every export in [folder], each once (its longest copy), in time order
 List<Map<String, Object?>> _sessions(Directory folder) {
@@ -264,8 +289,8 @@ Map<int, List<DepartedRide>> _measured(List<Map<String, Object?>> events) {
   return measured;
 }
 
-/// [ride] as it left: on its measured time ([measured], found as `VehicleMatch.measured` finds it), its stops shifted as
-/// much, as the journey follows a departure known to have left (`_Candidate.asLeft`); else as last listed
+/// [ride] as it left: on its measured time ([measured], found as the ride's belief finds it), its stops shifted as much,
+/// as the journey follows a departure known to have left (`RideBelief.likeliest`); else as last listed
 Ride _asLeft(Ride ride, List<DepartedRide> measured) {
   final departure = ride.departure;
   final found = measured.where((measured) => departure.trainNumber != null
