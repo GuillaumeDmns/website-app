@@ -143,6 +143,29 @@ RideData rideOf({VehicleRun? run, Vehicle? vehicle, double? progress, required T
   return RideData(stops: stops, at: at);
 }
 
+/// The part of a branch ([stops]) that [ride] runs, as indexes of its first and last stops there: the branch is the whole
+/// pattern short turns are merged into (a RER B for Denfert-Rochereau is on the one to the airport).
+///
+/// - It starts at the ride's first stop on the branch when the ride is known from its start ([fromStart]), else at the
+///   branch's.
+/// - It ends at the stop named as its [destination], from its last known one on; at the branch's end when there is none
+///   (the real time may stop before the terminus, and some destinations are no stop's name).
+({int first, int last}) rideOnBranch(List<StopRef> stops, RideData ride, {required bool fromStart, String? destination}) {
+  final ids = [for (final stop in stops) stop.id];
+  final known = [for (final stop in ride.stops) if (ids.contains(stop.stopId)) stop];
+  if (known.isEmpty) {
+    return (first: 0, last: stops.length - 1);
+  }
+  final first = fromStart ? ids.indexOf(known.first.stopId) : 0;
+  final reached = ids.indexOf(known.last.stopId, first);
+  if (reached < 0) {
+    return (first: 0, last: stops.length - 1);
+  }
+  // Its last stop as the real time names it, or as the line does
+  final ends = known.last.name == destination ? reached : stops.indexWhere((stop) => stop.name == destination, reached);
+  return (first: first, last: ends < 0 ? stops.length - 1 : ends);
+}
+
 /// [line]'s vehicle on a ride's rail: its capsule pointing down the rail, the way it goes
 Widget vehicleOnRail(LineSummary line, {bool atStop = false}) =>
     RotatedBox(quarterTurns: 2, child: VehicleCapsule(line: line, atStop: atStop, scale: 0.62));

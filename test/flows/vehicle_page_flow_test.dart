@@ -159,6 +159,50 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a short turn: drawn from its first stop to its terminus, the rest of its branch faint', (tester) async {
+    final backend = standardBackend();
+    final now = DateTime.now().toUtc();
+    const line = [
+      StopRef(id: 'IDFM:1', name: 'Saint-Rémy', lat: 48.70, lon: 2.07),
+      StopRef(id: 'IDFM:2', name: 'Massy', lat: 48.72, lon: 2.26),
+      StopRef(id: 'IDFM:3', name: 'Antony', lat: 48.75, lon: 2.30),
+      StopRef(id: 'IDFM:4', name: 'Denfert', lat: 48.83, lon: 2.33),
+      StopRef(id: 'IDFM:5', name: 'Aéroport', lat: 49.00, lon: 2.57),
+    ];
+    final calls = [
+      VehicleCall(stopId: 'IDFM:3', stopName: 'Antony', expectedAt: now.add(const Duration(minutes: 5))),
+      VehicleCall(stopId: 'IDFM:4', stopName: 'Denfert', expectedAt: now.add(const Duration(minutes: 15))),
+    ];
+    final train = Vehicle(
+      id: 'short', name: 'JPZZ10', destination: 'Denfert', direction: 0, branch: 0, fromStopId: 'IDFM:2', toStopId: 'IDFM:3',
+      toStopName: 'Antony', progress: 0.2, expectedAt: calls.first.expectedAt, calls: calls,
+    );
+    backend.get('/api/v2/lines/C01742', LineDetail(line: rerA, directions: const [
+      LineDirection(directionId: 0, branches: [LineBranch(headsign: 'Aéroport', tripCount: 100, stops: line)]),
+    ]).toJson());
+    backend.get('/api/v2/lines/C01742/vehicles', [train.toJson()]);
+    backend.get('/api/v2/lines/C01742/run', VehicleRun(
+      id: 'short', name: 'JPZZ10', destination: 'Denfert', vehicle: train,
+      past: [PastCall(stopId: 'IDFM:2', stopName: 'Massy', departure: now.subtract(const Duration(minutes: 1)), measured: true)],
+      next: calls,
+    ).toJson());
+    await pumpApp(tester, backend);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.vehicle(rerA.id, vehicle: 'short'));
+    await settle(tester);
+
+    final [faint, done, ahead] = overlay(tester).paths;
+    expect(done.points.first.latitude, closeTo(48.72, 0.001));
+    expect(ahead.points.last.latitude, closeTo(48.83, 0.001));
+    // Before Massy and after Denfert
+    expect(faint.points.last.latitude, closeTo(48.72, 0.001));
+    expect(faint.parts.single.first.latitude, closeTo(48.83, 0.001));
+    expect(faint.parts.single.last.latitude, closeTo(49.00, 0.001));
+    double opacityOf(String name) => overlay(tester).pins.firstWhere((pin) => pin.label == name).opacity;
+    expect([for (final stop in line) opacityOf(stop.name)], [0.25, 0.45, 1, 1, 0.25]);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the vehicle moved along between two fetches: its row says where it goes now', (tester) async {
     final backend = standardBackend();
     withTheTrain(backend);
