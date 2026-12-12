@@ -167,11 +167,14 @@ class BranchPath {
       final from = start == 0 ? 0.0 : stopAlongs[start - 1];
       final to = i >= stopIds.length ? line.length : stopAlongs[i];
       if (to > from) {
-        parts.add(MeasuredPolyline(line.split(to).$1).split(from).$2);
+        parts.add(between(from, to));
       }
     }
     return parts;
   }
+
+  /// The path from [from] to [to] meters along it; empty when they are the same point
+  List<LatLng> between(double from, double to) => to <= from ? const [] : MeasuredPolyline(line.split(to).$1).split(from).$2;
 
   /// Where [vehicle] is at [progress] between its two stops and which way it goes; null when they are not on this branch
   VehiclePlacement? place(Vehicle vehicle, double progress) {

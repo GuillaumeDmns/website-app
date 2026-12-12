@@ -146,7 +146,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       _latest = found;
     }
     final vehicle = found ?? known;
-    final branch = detail == null ? null : _branchOf(detail, vehicle, run);
+    final branch = detail == null ? null : rideBranch(detail, vehicle, run);
     final placed = vehicle == null || fetched == null || found == null
         ? null
         : vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
@@ -156,7 +156,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
 
     final overlay = detail == null || line == null
         ? MapOverlay.empty
-        : _overlay(context, detail, line, branch, ride, placed, now, settled: !waiting);
+        : _overlay(context, detail, line, branch, run, ride, placed, now, settled: !waiting);
     return PopScope(
       // Back while following: following stops, the vehicle's page stays
       canPop: !_following,
@@ -207,39 +207,15 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     return best;
   }
 
-  /// The branch [vehicle] runs on, else (not placed) the one serving most of its run's stops
-  LineBranch? _branchOf(LineDetail detail, Vehicle? vehicle, VehicleRun? run) {
-    if (vehicle != null && vehicle.direction < detail.directions.length) {
-      final branches = detail.directions[vehicle.direction].branches;
-      if (vehicle.branch < branches.length) {
-        return branches[vehicle.branch];
-      }
-    }
-    final ids = {for (final call in run?.next ?? const <VehicleCall>[]) call.stopId};
-    if (ids.isEmpty) {
-      return null;
-    }
-    LineBranch? best;
-    var most = 0;
-    for (final direction in detail.directions) {
-      for (final branch in direction.branches) {
-        final served = branch.stops.where((stop) => ids.contains(stop.id)).length;
-        if (served > most) {
-          best = branch;
-          most = served;
-        }
-      }
-    }
-    return best;
-  }
-
-  /// Its branch, the part it ran faded; its stops, those served faded; the vehicle selected with its callout. Framed once
+  /// Its branch from where it starts to where it ends, the part it ran faded, the rest of the branch as faint as the
+  /// line's other ones; its stops, those served faded; the vehicle selected with its callout. Framed once
   /// on the vehicle and its next stops (as far as the user's stop when it comes soon)
   MapOverlay _overlay(
     BuildContext context,
     LineDetail detail,
     LineSummary line,
     LineBranch? branch,
+    VehicleRun? run,
     RideData ride,
     ({Vehicle vehicle, double progress})? placed,
     DateTime now, {
@@ -259,7 +235,29 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         for (final other in direction.branches)
           if (other != branch && (placed == null || direction == detail.directions[placed.vehicle.direction])) other,
     ];
-    final (done, ahead) = along == null ? (const <LatLng>[], path?.line.points ?? const <LatLng>[]) : path!.line.split(along);
+    // The part of the branch it runs: from its first stop when known (those it served, else it hasn't left), to its last
+    final runs = branch == null
+        ? null
+        : rideOnBranch(
+            branch.stops,
+            ride,
+            fromStart: (run?.past.isNotEmpty ?? false) || placed == null || placed.vehicle.fromStopId == null,
+            destination: placed?.vehicle.destination ?? run?.destination,
+          );
+    final length = path?.line.length ?? 0;
+    var starts = runs == null || runs.first <= 0 ? 0.0 : path!.stopAlongs[runs.first];
+    var ends = runs == null || branch == null || runs.last >= branch.stops.length - 1 ? length : path!.stopAlongs[runs.last];
+    if (along != null) {
+      starts = math.min(starts, along);
+      ends = math.max(ends, along);
+    }
+    final done = along == null ? const <LatLng>[] : path!.between(starts, along);
+    final ahead = path?.between(along ?? starts, ends) ?? const <LatLng>[];
+    // What the map draws faint: the line's other branches, its own before and after its ride
+    final faint = [
+      for (final other in others) _pathOf(other).line.points,
+      if (path != null) ...[path.between(0, starts), path.between(ends, length)],
+    ].where((points) => points.length >= 2).toList();
     final atStop = placed != null && isAtStop(placed.vehicle, placed.progress);
 
     if (_fit == null && settled && (place != null || placed == null)) {
@@ -278,10 +276,10 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
     final overlay = MapOverlay(
       paths: [
-        if (others.isNotEmpty)
+        if (faint.isNotEmpty)
           MapPath(
-            points: _pathOf(others.first).line.points,
-            parts: [for (final other in others.skip(1)) _pathOf(other).line.points],
+            points: faint.first,
+            parts: faint.sublist(1),
             color: color.withValues(alpha: 0.25),
             width: 4,
           ),
@@ -289,10 +287,16 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         if (ahead.length >= 2) MapPath(points: ahead, color: color, width: 7),
       ],
       pins: [
-        // Its branch's stops, those it served faded like the part it ran (else, not placed on a branch, its ride's)
+        // Its branch's stops, those it served faded like the part it ran, those off its ride fainter (else, not placed on a branch, its ride's)
         if (branch != null && path != null)
           for (final (index, stop) in branch.stops.indexed)
-            _stopPin(context, stop, color, served: along != null && index < path.stopAlongs.length && path.stopAlongs[index] < along - 30)
+            _stopPin(
+              context,
+              stop,
+              color,
+              served: along != null && path.stopAlongs[index] < along - 30,
+              off: index < runs!.first || index > runs.last,
+            )
         else
           for (final stop in ride.stops)
             if (where[stop.stopId] case final ref?) _stopPin(context, ref, color, served: stop.served),
@@ -356,11 +360,11 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     );
   }
 
-  MapPin _stopPin(BuildContext context, StopRef stop, Color color, {required bool served}) => MapPin(
+  MapPin _stopPin(BuildContext context, StopRef stop, Color color, {required bool served, bool off = false}) => MapPin(
         point: LatLng(stop.lat, stop.lon),
         color: color,
         size: stop.id == widget.at ? 12 : 8,
-        opacity: served ? 0.45 : 1,
+        opacity: off ? 0.25 : served ? 0.45 : 1,
         label: stop.name,
         onTap: () => context.push(Routes.stop(stop.id)),
       );
