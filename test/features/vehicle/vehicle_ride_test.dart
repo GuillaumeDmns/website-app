@@ -29,6 +29,72 @@ void main() {
         calls: calls ?? [call('c', 2), call('d', 5)],
       );
 
+  group('rideBranch', () {
+    LineBranch branch(List<String> ids) =>
+        LineBranch(headsign: ids.last, tripCount: 1, stops: [for (final id in ids) StopRef(id: id, name: 'Stop $id', lat: 48.8, lon: 2.3)]);
+    // Two branches meeting at b; the other way
+    final fromX = branch(['x', 'b', 'c', 'd']);
+    final fromA = branch(['a', 'b', 'c', 'd']);
+    final back = branch(['d', 'c', 'b', 'a']);
+    final detail = LineDetail(
+      line: const LineSummary(id: 'L', name: 'A', mode: TransportMode.rer),
+      directions: [
+        LineDirection(directionId: 0, branches: [fromX, fromA]),
+        LineDirection(directionId: 1, branches: [back]),
+      ],
+    );
+    VehicleRun run(List<String> served) => VehicleRun(id: 'r', past: [for (final id in served) past(id, -5)], next: [call('c', 2), call('d', 5)]);
+
+    test('past the junction, the branch it comes from rather than the one it was placed on', () {
+      expect(rideBranch(detail, vehicle(), run(['a', 'b'])), fromA);
+      expect(rideBranch(detail, vehicle(), run(['x', 'b'])), fromX);
+    });
+
+    test("the stops it served unknown: the backend's", () {
+      expect(rideBranch(detail, vehicle(), null), fromX);
+      expect(rideBranch(detail, vehicle(), run([])), fromX);
+    });
+
+    test('never the other direction, nor a branch without its next stop', () {
+      expect(rideBranch(detail, vehicle(to: 'x', calls: [call('x', 2)]), run(['a', 'b'])), fromX);
+    });
+
+    test('not placed: the branch serving most of its stops; none, no branch', () {
+      expect(rideBranch(detail, null, run(['a', 'b'])), fromA);
+      expect(rideBranch(detail, null, null), isNull);
+    });
+  });
+
+  group('rideOnBranch', () {
+    final branch = [for (final id in ['a', 'b', 'c', 'd', 'e']) StopRef(id: id, name: 'Stop $id', lat: 48.8, lon: 2.3)];
+    RideData rideBy(List<String> ids) => RideData(stops: [for (final id in ids) RideStop(stopId: id, name: 'Stop $id')]);
+
+    test('a short turn: from its first stop to its terminus', () {
+      expect(rideOnBranch(branch, rideBy(['b', 'c', 'd']), fromStart: true, destination: 'Stop d'), (first: 1, last: 3));
+    });
+
+    test("not known from its start: from the branch's", () {
+      expect(rideOnBranch(branch, rideBy(['c', 'd']), fromStart: false, destination: 'Stop d'), (first: 0, last: 3));
+    });
+
+    test('the real time stops before the terminus: on to the stop it goes to', () {
+      expect(rideOnBranch(branch, rideBy(['a', 'b']), fromStart: true, destination: 'Stop d'), (first: 0, last: 3));
+    });
+
+    test("a destination that is no stop's name, or none: to the branch's end", () {
+      expect(rideOnBranch(branch, rideBy(['b', 'c']), fromStart: true, destination: 'Elsewhere'), (first: 1, last: 4));
+      expect(rideOnBranch(branch, rideBy(['b', 'c']), fromStart: true), (first: 1, last: 4));
+    });
+
+    test('coming from another branch: from where it joins this one', () {
+      expect(rideOnBranch(branch, rideBy(['x', 'y', 'c', 'd']), fromStart: true, destination: 'Stop d'), (first: 2, last: 3));
+    });
+
+    test('no stop of its ride known there: the whole branch', () {
+      expect(rideOnBranch(branch, rideBy([]), fromStart: true, destination: 'Stop d'), (first: 0, last: 4));
+    });
+  });
+
   group('rideOf', () {
     test('the stops served, then the next ones, the vehicle between the stop left and the next', () {
       final ride = rideOf(
