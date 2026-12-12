@@ -201,7 +201,37 @@ void main() {
       [[2.34, 48.85], [2.35, 48.86]],
       [[2.35, 48.86], [2.36, 48.87]],
     ]);
-    expect(features[0]['properties'], {'id': 'C01371', 'color': 'rgba(255, 205, 0, 1.000)', 'weight': 1});
+    expect(features[0]['properties'], {'id': 'C01371', 'color': 'rgba(255, 205, 0, 1.000)', 'weight': 1, 'offset': 0});
     expect((features[1]['properties'] as Map)['weight'], 0.6);
+  });
+
+  test('the parts of a line sharing a stretch with others a feature of their own, with their offset', () {
+    final data = jsonDecode(networkGeoJson([
+      const NetworkLine(id: 'C01742', color: Color(0xFFEB2132), offsets: [-0.5, 0, -0.5], lines: [
+        // Châtelet - Gare de Lyon beside the RER D, its branches alone, then Nation - Vincennes beside another line
+        [LatLng(48.8584, 2.347), LatLng(48.8443, 2.373)],
+        [LatLng(48.8443, 2.373), LatLng(48.8474, 2.4334)],
+        [LatLng(48.8474, 2.4334), LatLng(48.8432, 2.4878)],
+      ]),
+      // A line without offsets (an older backend): where it runs
+      const NetworkLine(id: 'C01371', color: Color(0xFFFFCD00), lines: [
+        [LatLng(48.8584, 2.347), LatLng(48.8484, 2.3959)],
+      ]),
+    ])) as Map<String, Object?>;
+    final features = [for (final feature in data['features']! as List) feature as Map];
+
+    expect([for (final feature in features) ((feature['properties'] as Map)['id'], (feature['properties'] as Map)['offset'])],
+        [('C01742', -0.5), ('C01742', 0), ('C01371', 0)]);
+    expect((features[0]['geometry'] as Map)['coordinates'], hasLength(2));
+  });
+
+  test("the network's offsets follow its widths, zoom by zoom", () {
+    // ['interpolate', ['linear'], ['zoom'], zoom, value, zoom, value…]
+    List<Object> zooms(List<Object> expression) => [for (var i = 3; i < expression.length; i += 2) expression[i]];
+    List<Object> values(List<Object> expression) => [for (var i = 4; i < expression.length; i += 2) expression[i]];
+
+    expect(zooms(networkLineOffset), zooms(networkLineWidth));
+    // ['*', width, ['get', 'weight']] and ['*', ['get', 'offset'], width, ['get', 'weight']]
+    expect([for (final value in values(networkLineOffset)) (value as List)[2]], [for (final value in values(networkLineWidth)) (value as List)[1]]);
   });
 }

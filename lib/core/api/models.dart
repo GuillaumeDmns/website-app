@@ -397,8 +397,8 @@ abstract class LineBranch with _$LineBranch {
   factory LineBranch.fromJson(Map<String, dynamic> json) => _$LineBranchFromJson(json);
 }
 
-/// What the map draws of a line: its paths, each without what another one draws already (both ways, short turns, a
-/// branch's trunk)
+/// What the map draws of a line: its paths, each once whatever the ways and branches running on it (the metro, trains,
+/// trams and cable car from IDFM's traces of the rail network where they fit, the buses from their GTFS shapes)
 @freezed
 abstract class LinePaths with _$LinePaths {
   const factory LinePaths({
@@ -406,6 +406,11 @@ abstract class LinePaths with _$LinePaths {
 
     /// Each a list of `[lon, lat]` points
     @Default([]) List<List<List<double>>> paths,
+
+    /// One per path: how far the map draws it from where it runs, in line widths to the right of its way, so that the
+    /// lines sharing a stretch (the RER B and D from Gare du Nord to Châtelet) are drawn side by side; 0 for a line alone
+    /// there, none from a backend before December 2026
+    @Default([]) List<double> offsets,
   }) = _LinePaths;
 
   factory LinePaths.fromJson(Map<String, dynamic> json) => _$LinePathsFromJson(json);

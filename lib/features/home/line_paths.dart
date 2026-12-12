@@ -48,6 +48,7 @@ const _maxBusBox = 0.1;
 /// A line's paths as the map draws them, in its color (buses thinner), with its kind for the map's filter
 typedef KindLine = ({ModeKind kind, NetworkLine line});
 
+/// [paths] as the map draws them: beside the lines sharing a stretch ([LinePaths.offsets])
 KindLine networkLine(LinePaths paths) {
   final kind = ModeKind.of(paths.line.mode);
   return (
@@ -56,6 +57,7 @@ KindLine networkLine(LinePaths paths) {
       id: paths.line.id,
       color: parseHexColor(paths.line.color, Colors.grey.shade600),
       lines: [for (final path in paths.paths) shapePoints(path)],
+      offsets: paths.offsets,
       weight: switch (kind) {
         ModeKind.metro || ModeKind.train => 1,
         ModeKind.tram => 0.8,
