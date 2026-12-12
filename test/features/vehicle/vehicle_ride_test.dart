@@ -29,6 +29,42 @@ void main() {
         calls: calls ?? [call('c', 2), call('d', 5)],
       );
 
+  group('rideBranch', () {
+    LineBranch branch(List<String> ids) =>
+        LineBranch(headsign: ids.last, tripCount: 1, stops: [for (final id in ids) StopRef(id: id, name: 'Stop $id', lat: 48.8, lon: 2.3)]);
+    // Two branches meeting at b; the other way
+    final fromX = branch(['x', 'b', 'c', 'd']);
+    final fromA = branch(['a', 'b', 'c', 'd']);
+    final back = branch(['d', 'c', 'b', 'a']);
+    final detail = LineDetail(
+      line: const LineSummary(id: 'L', name: 'A', mode: TransportMode.rer),
+      directions: [
+        LineDirection(directionId: 0, branches: [fromX, fromA]),
+        LineDirection(directionId: 1, branches: [back]),
+      ],
+    );
+    VehicleRun run(List<String> served) => VehicleRun(id: 'r', past: [for (final id in served) past(id, -5)], next: [call('c', 2), call('d', 5)]);
+
+    test('past the junction, the branch it comes from rather than the one it was placed on', () {
+      expect(rideBranch(detail, vehicle(), run(['a', 'b'])), fromA);
+      expect(rideBranch(detail, vehicle(), run(['x', 'b'])), fromX);
+    });
+
+    test("the stops it served unknown: the backend's", () {
+      expect(rideBranch(detail, vehicle(), null), fromX);
+      expect(rideBranch(detail, vehicle(), run([])), fromX);
+    });
+
+    test('never the other direction, nor a branch without its next stop', () {
+      expect(rideBranch(detail, vehicle(to: 'x', calls: [call('x', 2)]), run(['a', 'b'])), fromX);
+    });
+
+    test('not placed: the branch serving most of its stops; none, no branch', () {
+      expect(rideBranch(detail, null, run(['a', 'b'])), fromA);
+      expect(rideBranch(detail, null, null), isNull);
+    });
+  });
+
   group('rideOnBranch', () {
     final branch = [for (final id in ['a', 'b', 'c', 'd', 'e']) StopRef(id: id, name: 'Stop $id', lat: 48.8, lon: 2.3)];
     RideData rideBy(List<String> ids) => RideData(stops: [for (final id in ids) RideStop(stopId: id, name: 'Stop $id')]);

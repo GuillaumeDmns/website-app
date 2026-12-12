@@ -143,6 +143,32 @@ RideData rideOf({VehicleRun? run, Vehicle? vehicle, double? progress, required T
   return RideData(stops: stops, at: at);
 }
 
+/// The branch a vehicle's ride is drawn on: the one serving most of its stops, those it served ([run]'s past) included.
+/// The backend places a [vehicle] from its next stops only: past the junction of two branches it can't tell which one
+/// it comes from (a RER A from Chessy put on the branch from Boissy). Placed, it is among its direction's branches that
+/// serve its next stop, the backend's own unless another serves more; null when no branch serves any of its stops.
+LineBranch? rideBranch(LineDetail detail, Vehicle? vehicle, VehicleRun? run) {
+  final next = vehicle != null && vehicle.calls.isNotEmpty ? vehicle.calls : run?.next ?? const <VehicleCall>[];
+  final ids = {for (final call in run?.past ?? const <PastCall>[]) call.stopId, for (final call in next) call.stopId};
+  int served(LineBranch branch) => {for (final stop in branch.stops) stop.id}.intersection(ids).length;
+
+  final direction = vehicle == null ? null : detail.directions.elementAtOrNull(vehicle.direction);
+  final own = vehicle == null ? null : direction?.branches.elementAtOrNull(vehicle.branch);
+  var best = own;
+  var most = own == null ? 0 : served(own);
+  final candidates = own == null
+      ? [for (final direction in detail.directions) ...direction.branches]
+      : direction!.branches.where((branch) => branch.stops.any((stop) => stop.id == vehicle!.toStopId));
+  for (final branch in candidates) {
+    final count = served(branch);
+    if (count > most) {
+      best = branch;
+      most = count;
+    }
+  }
+  return best;
+}
+
 /// The part of a branch ([stops]) that [ride] runs, as indexes of its first and last stops there: the branch is the whole
 /// pattern short turns are merged into (a RER B for Denfert-Rochereau is on the one to the airport).
 ///

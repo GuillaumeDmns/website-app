@@ -146,7 +146,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       _latest = found;
     }
     final vehicle = found ?? known;
-    final branch = detail == null ? null : _branchOf(detail, vehicle, run);
+    final branch = detail == null ? null : rideBranch(detail, vehicle, run);
     final placed = vehicle == null || fetched == null || found == null
         ? null
         : vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
@@ -201,32 +201,6 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         if (call.stopId == at && gap < bestGap) {
           best = vehicle;
           bestGap = gap;
-        }
-      }
-    }
-    return best;
-  }
-
-  /// The branch [vehicle] runs on, else (not placed) the one serving most of its run's stops
-  LineBranch? _branchOf(LineDetail detail, Vehicle? vehicle, VehicleRun? run) {
-    if (vehicle != null && vehicle.direction < detail.directions.length) {
-      final branches = detail.directions[vehicle.direction].branches;
-      if (vehicle.branch < branches.length) {
-        return branches[vehicle.branch];
-      }
-    }
-    final ids = {for (final call in run?.next ?? const <VehicleCall>[]) call.stopId};
-    if (ids.isEmpty) {
-      return null;
-    }
-    LineBranch? best;
-    var most = 0;
-    for (final direction in detail.directions) {
-      for (final branch in direction.branches) {
-        final served = branch.stops.where((stop) => ids.contains(stop.id)).length;
-        if (served > most) {
-          best = branch;
-          most = served;
         }
       }
     }
