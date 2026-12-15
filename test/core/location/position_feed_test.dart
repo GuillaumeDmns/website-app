@@ -27,11 +27,14 @@ void main() {
 
   /// The device's streams opened by the feed, with their settings
   late List<(LocationSettings, StreamController<Position>)> opened;
-  PositionFeed feed() => PositionFeed(open: (settings) {
-        final controller = StreamController<Position>();
-        opened.add((settings, controller));
-        return controller.stream;
-      });
+  PositionFeed feed({Duration standing = stillAfter}) => PositionFeed(
+        standing: standing,
+        open: (settings) {
+          final controller = StreamController<Position>();
+          opened.add((settings, controller));
+          return controller.stream;
+        },
+      );
   setUp(() => opened = []);
 
   test("the regular stream while listened to, GO's while a journey is followed, the regular one again after", () async {
@@ -73,6 +76,66 @@ void main() {
     await subscription.cancel();
     await pumpEventQueue();
     expect(opened.where((stream) => stream.$2.hasListener), isEmpty);
+  });
+
+  test('a user standing still is looked for less often, until they move', () async {
+    final positions = feed(standing: const Duration(milliseconds: 60));
+    addTearDown(positions.dispose);
+    final subscription = positions.fixes.listen((_) {});
+    addTearDown(subscription.cancel);
+    Duration? interval() => switch (opened.last.$1) { AndroidSettings(:final intervalDuration) => intervalDuration, _ => null };
+    Future<void> gives(double north) async {
+      opened.last.$2.add(fixAt(north));
+      await pumpEventQueue();
+    }
+
+    Future<void> stands() => Future<void>.delayed(const Duration(milliseconds: 100));
+    await pumpEventQueue();
+    expect(interval(), isNull);
+
+    // At a stop, within a few meters
+    await gives(0);
+    await gives(8);
+    await stands();
+    expect(interval(), stillInterval);
+    expect(opened.last.$1.distanceFilter, regularDistanceFilter);
+    expect(opened.where((stream) => stream.$2.hasListener), hasLength(1));
+
+    // Opened again, the device gives where they are: still there
+    await gives(5);
+    await stands();
+    expect(opened, hasLength(2));
+
+    // Walking off: as at first, while they walk
+    await gives(40);
+    expect(interval(), isNull);
+    for (var north = 70.0; north < 400; north += 30) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await gives(north);
+    }
+    expect(opened, hasLength(3));
+
+    // Still again; GO has its own, then the regular one
+    await stands();
+    expect(interval(), stillInterval);
+    positions.need = const LocationNeed(Duration(seconds: 1));
+    await pumpEventQueue();
+    expect(interval(), const Duration(seconds: 1));
+    positions.need = null;
+    await pumpEventQueue();
+    expect(interval(), isNull);
+  });
+
+  test('without a sure fix yet, the GPS goes on looking for one', () async {
+    final positions = feed(standing: const Duration(milliseconds: 30));
+    addTearDown(positions.dispose);
+    final subscription = positions.fixes.listen((_) {});
+    addTearDown(subscription.cancel);
+    await pumpEventQueue();
+
+    opened.last.$2.add(fixAt(0, accuracy: 800));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(opened, hasLength(1));
   });
 
   test('off screen, closed unless GO needs it', () async {

@@ -12,6 +12,8 @@ import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/map/main_map.dart';
 import 'package:website_app/core/storage/local_store.dart';
+import 'package:website_app/core/utils/refresh_beat.dart';
+import 'package:website_app/core/utils/wall_clock.dart';
 import 'package:website_app/features/auth/google/browser_sign_in.dart';
 import 'package:website_app/features/auth/google/google_auth.dart';
 import 'package:website_app/features/onboarding/onboarding.dart';
@@ -62,6 +64,14 @@ Future<MemoryStore> pumpApp(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       dioFactoryProvider.overrideWithValue(backend.dio),
+      // The refreshes and the ages on the tests' clock
+      wallClockProvider.overrideWithValue(tester.binding.clock.now),
+      refreshBeatProvider.overrideWith((ref) {
+        final start = tester.binding.clock.now();
+        final beat = RefreshBeat(elapsed: () => tester.binding.clock.now().difference(start));
+        ref.onDispose(beat.dispose);
+        return beat;
+      }),
       localStoreProvider.overrideWithValue(deviceStore),
       onboardingDoneProvider.overrideWith(() => _TestOnboarding(onboardingDone)),
       localeProvider.overrideWith(() => LocaleController(locale, languageKeptBySystem)),

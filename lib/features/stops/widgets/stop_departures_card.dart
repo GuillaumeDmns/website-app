@@ -9,6 +9,7 @@ import '../../../core/offline/offline_banner.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
 import '../../../core/widgets/line_badge.dart';
+import '../../../core/widgets/still.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../journey/journey_labels.dart';
@@ -69,7 +70,7 @@ class StopDeparturesCard extends ConsumerWidget {
               realtimeAvailable: departures.realtimeAvailable,
               last: lastOf(hours, row),
               sayShortTrain: shortTrainsDiffer(rows.where((other) => other.line.id == row.line.id)),
-            ),
+            ).still(),
           ],
           if (hidden > 0)
             Padding(
@@ -145,6 +146,24 @@ List<LineDepartures> nextFirst(Iterable<LineDepartures> rows) {
 /// Line badge, the destination in clear, the next departure large on the right; the following ones under the
 /// destination (`puis 12 et 47 min`), with what there is to know about the first one: only scheduled, its platform
 class LineDeparturesRow extends StatelessWidget {
+  /// The row, made again only when it says something else
+  Widget still() => Still(
+        key: ValueKey((row.line.id, row.destination)),
+        look: [
+          row,
+          realtimeAvailable,
+          last,
+          showBadge,
+          approach,
+          followed,
+          sayShortTrain,
+          onTap == null,
+          onLongPress == null,
+          for (final departure in row.departures) departureLabel(departure, now, mode: row.line.mode),
+        ],
+        child: this,
+      );
+
   const LineDeparturesRow({
     super.key,
     required this.row,
@@ -304,6 +323,24 @@ DateTime _printedMinute(Departure departure) {
 /// A train of a station's board: its time and delay, mission code and destination, then the time until it leaves
 /// and its platform on the right
 class TrainDepartureRow extends StatelessWidget {
+  /// The row, made again only when it says something else
+  Widget still() => Still(
+        key: ValueKey((line.id, destination, departure.trainNumber, departure.aimedTime ?? departure.time)),
+        look: [
+          line,
+          departure,
+          destination,
+          last,
+          showBadge,
+          followed,
+          sayShortTrain,
+          onTap == null,
+          onLongPress == null,
+          departureLabel(departure, now, mode: line.mode),
+        ],
+        child: this,
+      );
+
   const TrainDepartureRow({
     super.key,
     required this.line,

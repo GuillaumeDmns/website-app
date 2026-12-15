@@ -248,6 +248,9 @@ class LineVehicleMark extends StatelessWidget {
   final String label;
   final ValueChanged<List<Vehicle>> onOpen;
 
+  /// What it shows and opens, but where it stands: the same from a second to the next, it only moved
+  String get look => '${vehicles.map((vehicle) => vehicle.id).join(',')}|$label|$atStop|$reverse|$selected';
+
   /// Smaller than on the map: two fit back to back between two stops (a row's height)
   static const scale = 0.7;
 

@@ -12,6 +12,7 @@ import '../../app/theme.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/map/map_view.dart';
 import '../../core/utils/geo.dart';
+import '../../core/utils/kept.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -47,59 +48,16 @@ class HomeScreen extends ConsumerWidget {
         PanelSheetScope.lower(context);
       }
     });
-    final stops = tooFar ? const <StopDepartures>[] : ref.watch(nearbyDeparturesProvider(key)).value ?? const <StopDepartures>[];
     final bikeKey = (lat: key.lat, lon: key.lon, radius: 500, limit: 10);
-    final bikes = tooFar ? const <BikeStation>[] : ref.watch(nearbyBikesProvider(bikeKey)).value ?? const <BikeStation>[];
-    // Around the map's middle, not the user (no position): where the search is, pinned with its radius
-    final searched = !isUser && !tooFar ? LatLng(key.lat, key.lon) : null;
-    final scheme = Theme.of(context).colorScheme;
-    final hidden = ref.watch(mapHiddenKindsProvider);
-    final transitShown = ModeKind.values.any((kind) => kind != ModeKind.bikes && !hidden.contains(kind));
     // The list may show what the map hides ("Tout afficher" under it)
     final listed = ref.watch(nearbyHiddenKindsProvider);
     final transitListed = ModeKind.values.any((kind) => kind != ModeKind.bikes && !listed.contains(kind));
     final blocks = ref.watch(homeBlocksProvider);
 
-    return MapOverlayScope(
-      // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown
-      // has its marker with its lines; the ones around the user, listed at the bottom of the page, on top. Under them the
-      // lines of the kinds shown: metro, trains and trams at every zoom, buses close up.
-      overlay: MapOverlay(
-          network: homeNetwork(ref, hidden),
-          // The map opens on the user (within 100 m) and the stops closest to them
-          opening: openingView(isUser ? LatLng(key.lat, key.lon) : null, stops),
-          paths: [
-        if (searched != null)
-          MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
-      ], pins: [
-        if (!hidden.contains(ModeKind.bikes)) ...bikeStationPins(context, bikes, zoom: PinZoom.close),
-        // The network's stations from further out, then the stops of the part shown
-        if (transitShown)
-          ...stationPins(
-            context,
-            ref.watch(stationsProvider).value ?? const <StopAreaSummary>[],
-            shows: hidden.isEmpty ? null : (mode) => kindShown(hidden, mode),
-          ),
-        if (transitShown)
-          ...stopPins(
-            context,
-            [
-              ...ref.watch(mapStopsProvider).value ?? const <StopAreaSummary>[],
-              // The closest one last: on top
-              for (final departures in stops.reversed) markerStop(departures),
-            ],
-            shows: hidden.isEmpty ? null : (mode) => kindShown(hidden, mode),
-            severities: ref.watch(lineSeveritiesProvider),
-          ),
-        if (searched != null)
-          MapPin(
-            point: searched,
-            color: scheme.primary,
-            icon: Icons.search,
-            size: 30,
-            label: context.l10n.nearbySearchedHere,
-          ),
-      ]),
+    return _HomeMap(
+      position: key,
+      isUser: isUser,
+      bikeKey: bikeKey,
       child: RefreshIndicator(
         onRefresh: () => tooFar ? Future<void>.value() : ref.refresh(nearbyDeparturesProvider(key).future),
         child: CustomScrollView(
@@ -164,10 +122,119 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
-            SliverToBoxAdapter(child: HomeWidgetSync(closest: stops.firstOrNull)),
+            SliverToBoxAdapter(
+              child: Consumer(
+                builder: (context, ref, _) =>
+                    HomeWidgetSync(closest: tooFar ? null : ref.watch(nearbyDeparturesProvider(key)).value?.firstOrNull),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What the map shows under the home page, [child]: each made and drawn apart from the other. The thousand pins of the
+/// network are worked out again only when what they show changes, not at each refresh of the departures nor of the list.
+class _HomeMap extends ConsumerStatefulWidget {
+  const _HomeMap({required this.position, required this.isUser, required this.bikeKey, required this.child});
+
+  final NearbyKey position;
+  final bool isUser;
+  final BikeKey bikeKey;
+  final Widget child;
+
+  @override
+  ConsumerState<_HomeMap> createState() => _HomeMapState();
+}
+
+class _HomeMapState extends ConsumerState<_HomeMap> {
+  final _network = Kept<List<NetworkLine>>();
+  final _stations = Kept<List<MapPin>>();
+  final _stops = Kept<List<MapPin>>();
+  final _bikes = Kept<List<MapPin>>();
+  final _overlay = Kept<MapOverlay>();
+
+  /// The stops around with their lines, the same list while they are the same stops: their departures come again every
+  /// 30 s, their markers don't change
+  List<StopAreaSummary> _around = const [];
+
+  /// The Vélib stations around, the same list while nothing changed at them
+  List<BikeStation> _stationsOfBikes = const [];
+
+  /// The lines' worst disruptions, the same map while they are the same: the traffic comes again every minute
+  Map<String, DisruptionSeverity> _severities = const {};
+
+  @override
+  Widget build(BuildContext context) {
+    final tooFar = ref.watch(nearbyTooFarProvider);
+    final around = [
+      if (!tooFar)
+        // The closest one last: on top
+        for (final departures in (ref.watch(nearbyDeparturesProvider(widget.position)).value ?? const <StopDepartures>[]).reversed)
+          markerStop(departures),
+    ];
+    if (!listEquals(around, _around)) {
+      _around = around;
+    }
+    final bikes = tooFar ? const <BikeStation>[] : ref.watch(nearbyBikesProvider(widget.bikeKey)).value ?? const <BikeStation>[];
+    if (!listEquals(bikes, _stationsOfBikes)) {
+      _stationsOfBikes = bikes;
+    }
+    final user = LatLng(widget.position.lat, widget.position.lon);
+    // Around the map's middle, not the user (no position): where the search is, pinned with its radius
+    final searched = !widget.isUser && !tooFar ? user : null;
+    final scheme = Theme.of(context).colorScheme;
+    final hidden = ref.watch(mapHiddenKindsProvider);
+    final transitShown = ModeKind.values.any((kind) => kind != ModeKind.bikes && !hidden.contains(kind));
+    final shows = hidden.isEmpty ? null : (TransportMode mode) => kindShown(hidden, mode);
+    final l10n = context.l10n;
+
+    // Stops above the stations; only the kinds shown. Close enough, every stop of the part of the map shown has its
+    // marker with its lines; the ones around the user, listed at the bottom of the page, on top. Under them the lines of
+    // the kinds shown: metro, trains and trams at every zoom, buses close up.
+    final (guided, buses) = homeLines(ref, hidden);
+    final network = _network.of([guided, buses, hidden], () => homeNetwork(guided, buses, hidden));
+    final stations = !transitShown ? const <MapPin>[] : _stations.of(
+      [ref.watch(stationsProvider).value, hidden, l10n],
+      () => stationPins(context, ref.read(stationsProvider).value ?? const [], shows: shows),
+    );
+    final mapStops = transitShown ? ref.watch(mapStopsProvider).value ?? const <StopAreaSummary>[] : const <StopAreaSummary>[];
+    final severities = transitShown ? ref.watch(lineSeveritiesProvider) : const <String, DisruptionSeverity>{};
+    if (!mapEquals(severities, _severities)) {
+      _severities = severities;
+    }
+    final stops = !transitShown ? const <MapPin>[] : _stops.of(
+      [mapStops, _around, _severities, hidden, scheme.primary, l10n],
+      () => stopPins(context, [...mapStops, ..._around], shows: shows, severities: _severities),
+    );
+    final bikePins = hidden.contains(ModeKind.bikes)
+        ? const <MapPin>[]
+        : _bikes.of([_stationsOfBikes, scheme, l10n], () => bikeStationPins(context, _stationsOfBikes, zoom: PinZoom.close));
+
+    return MapOverlayScope(
+      overlay: _overlay.of(
+        [network, stations, stops, bikePins, searched, scheme.primary, _around, widget.isUser, l10n],
+        () => MapOverlay(
+          network: network,
+          // The map opens on the user (within 100 m) and the stops closest to them
+          opening: openingView(widget.isUser ? user : null, _around.reversed.toList()),
+          paths: [
+            if (searched != null)
+              MapPath(points: circlePoints(searched, nearbyRadius.toDouble()), color: scheme.primary.withValues(alpha: 0.6), width: 2),
+          ],
+          pins: [
+            ...bikePins,
+            // The network's stations from further out, then the stops of the part shown
+            ...stations,
+            ...stops,
+            if (searched != null)
+              MapPin(point: searched, color: scheme.primary, icon: Icons.search, size: 30, label: l10n.nearbySearchedHere),
+          ],
+        ),
+      ),
+      child: widget.child,
     );
   }
 }
@@ -224,13 +291,13 @@ class _AroundBlock extends ConsumerWidget {
 /// Stops the map opens on, with the user
 const _openingStops = 3;
 
-/// What the map shows when it opens on [user]: them and the [_openingStops] stops closest to them (of [stops], the
-/// departures around, closest first); nothing without a position or a stop
-List<LatLng> openingView(LatLng? user, List<StopDepartures> stops) {
+/// What the map shows when it opens on [user]: them and the [_openingStops] stops closest to them (of [stops], those
+/// around, closest first); nothing without a position or a stop
+List<LatLng> openingView(LatLng? user, List<StopAreaSummary> stops) {
   if (user == null || stops.isEmpty) {
     return const [];
   }
-  return [user, for (final departures in stops.take(_openingStops)) LatLng(departures.stop.lat, departures.stop.lon)];
+  return [user, for (final stop in stops.take(_openingStops)) LatLng(stop.lat, stop.lon)];
 }
 
 /// "Où allez-vous ?": the big entry of the app, opening the search

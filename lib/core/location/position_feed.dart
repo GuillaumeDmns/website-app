@@ -9,6 +9,16 @@ import '../platform/app_shown.dart';
 /// Meters moved before the regular position (the map's dot, nearby departures) changes
 const regularDistanceFilter = 25;
 
+/// Not having moved that far for this long, the user is still (at a stop, at home): the device looks for the position
+/// every [stillInterval] until they move. Android turns its GPS off between two looks from 10 s apart, where the
+/// regular 5 s keep it on all the while the app is shown (a fifth of what the app took of the battery on 12 December
+/// 2026); on foot, [regularDistanceFilter] takes as long.
+const stillAfter = Duration(seconds: 45);
+const stillInterval = Duration(seconds: 20);
+
+/// A fix surer than this (m) says where a still user is: without one yet, the GPS goes on looking for it
+const _sureFix = 50.0;
+
 /// How often GO needs a position fix, whatever the distance moved (a user waiting at a stop must not look like one
 /// without GPS)
 @immutable
@@ -33,8 +43,12 @@ class LocationNeed {
 /// followed, and back after. Closed while nobody listens, and while the app is not on screen unless GO needs it (its
 /// foreground service keeps the journey followed with the screen off).
 class PositionFeed {
-  PositionFeed({Stream<Position> Function(LocationSettings settings)? open, Stream<bool> Function()? serviceEnabled})
-      : _open = open ?? _geolocator,
+  PositionFeed({
+    Stream<Position> Function(LocationSettings settings)? open,
+    Stream<bool> Function()? serviceEnabled,
+    Duration standing = stillAfter,
+  })  : _standingFor = standing,
+        _open = open ?? _geolocator,
         // The device's status goes with the device's fixes: fixes of the tests' have none unless given
         _serviceEnabled = serviceEnabled ?? (open == null ? _geolocatorService : () => const Stream.empty());
 
@@ -65,7 +79,13 @@ class PositionFeed {
   StreamSubscription<Position>? _subscription;
 
   /// What the device's stream was last opened for: null while closed
-  ({LocationNeed? need})? _opened;
+  ({LocationNeed? need, bool still})? _opened;
+
+  /// The user hasn't moved for [stillAfter], from [_stood] ([regularDistanceFilter] away from it at most)
+  bool _still = false;
+  Position? _stood;
+  Timer? _standing;
+  final Duration _standingFor;
   LocationNeed? _need;
   bool _shown = true;
   bool _disposed = false;
@@ -82,6 +102,7 @@ class PositionFeed {
   set need(LocationNeed? need) {
     if (need != _need) {
       _need = need;
+      _restart();
       _update();
     }
   }
@@ -90,15 +111,50 @@ class PositionFeed {
   set shown(bool shown) {
     if (shown != _shown) {
       _shown = shown;
+      _restart();
       _update();
     }
   }
 
+  /// Maybe moving again: the position looked for as often as at first
+  void _restart() {
+    _standing?.cancel();
+    _standing = null;
+    _stood = null;
+    _still = false;
+  }
+
+  void _onFix(Position fix) {
+    _fixes.add(fix);
+    // Android only: the others' settings have no interval, their distance alone saves the battery
+    if (_need != null || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    final stood = _stood;
+    if (stood == null ||
+        Geolocator.distanceBetween(stood.latitude, stood.longitude, fix.latitude, fix.longitude) >= regularDistanceFilter) {
+      _restart();
+      _stood = fix;
+      _update();
+    }
+    // Where they are is known well enough: still, unless they move meanwhile
+    if (!_still && fix.accuracy <= _sureFix) {
+      _standing ??= Timer(_standingFor, () {
+        _standing = null;
+        _still = true;
+        _update();
+      });
+    }
+  }
+
   /// Whether the device's stream is open, and for what (for the tests)
-  ({LocationNeed? need})? get opened => _opened;
+  ({LocationNeed? need})? get opened => switch (_opened) {
+        final opened? => (need: opened.need),
+        null => null,
+      };
 
   void _update() {
-    final wanted = !_disposed && _fixes.hasListener && (_shown || _need != null) ? (need: _need) : null;
+    final wanted = !_disposed && _fixes.hasListener && (_shown || _need != null) ? (need: _need, still: _need == null && _still) : null;
     if (wanted == _opened) {
       return;
     }
@@ -116,16 +172,19 @@ class PositionFeed {
         return;
       }
       try {
-        _subscription = _open(settingsFor(wanted.need)).listen(_fixes.add, onError: _fixes.addError);
+        _subscription = _open(settingsFor(wanted.need, still: wanted.still)).listen(_onFix, onError: _fixes.addError);
       } catch (e) {
         _fixes.addError(e);
       }
     });
   }
 
-  /// The device's settings: the app's regular ones, or GO's (every fix, at [LocationNeed.interval] where the platform
-  /// allows choosing it)
-  static LocationSettings settingsFor(LocationNeed? need) {
+  /// The device's settings: the app's regular ones, rarer for a [still] user, or GO's (every fix, at
+  /// [LocationNeed.interval] where the platform allows choosing it)
+  static LocationSettings settingsFor(LocationNeed? need, {bool still = false}) {
+    if (need == null && still) {
+      return AndroidSettings(accuracy: LocationAccuracy.high, distanceFilter: regularDistanceFilter, intervalDuration: stillInterval);
+    }
     if (need == null) {
       return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: regularDistanceFilter);
     }
@@ -150,6 +209,7 @@ class PositionFeed {
 
   void dispose() {
     _disposed = true;
+    _standing?.cancel();
     _subscription?.cancel();
     _subscription = null;
     _fixes.close();

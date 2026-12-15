@@ -15,7 +15,9 @@ import '../../core/api/mobility_api.dart';
 import '../../app/routes.dart';
 import '../../core/auth/token_store.dart';
 import '../../core/config.dart';
+import '../../core/platform/app_shown.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/wall_clock.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorites_controller.dart';
 import '../stops/stop_screen.dart';
@@ -298,8 +300,33 @@ Future<void> initHomeWidget() async {
   }
 }
 
+/// Android: the stops chosen for the widgets fetched again as the app leaves the screen, whatever its page: that is when
+/// the widgets are seen. They were every minute while the home page covered them, and not at all from another page.
+final widgetsOnLeavingProvider = Provider<void>((ref) {
+  if (widgetHost != WidgetHost.android) {
+    return;
+  }
+  ref.listen(appShownProvider, (_, shown) {
+    if (!shown) {
+      _refreshAndroidWidgets(ref.read(mobilityApiProvider), ref.read(wallClockProvider)(), const Duration(minutes: 1));
+    }
+  });
+});
+
+DateTime? _androidWidgetsAt;
+
+/// Fetches the Android widgets' stops again, unless they were less than [after] ago
+void _refreshAndroidWidgets(MobilityApi api, DateTime now, Duration after) {
+  final last = _androidWidgetsAt;
+  if (last == null || now.difference(last).abs() >= after) {
+    _androidWidgetsAt = now;
+    Future.microtask(() => refreshAndroidWidgets(api));
+  }
+}
+
 /// Invisible: keeps the widget on the departures the home page shows (first favorite stop, else [closest]); on Android,
-/// fetches again the departures of the stops chosen for its widgets
+/// fetches again the departures of the stops chosen for its widgets as it opens, and now and then
+/// ([widgetsOnLeavingProvider] does as the app leaves the screen)
 class HomeWidgetSync extends ConsumerWidget {
   const HomeWidgetSync({super.key, required this.closest});
 
@@ -314,12 +341,7 @@ class HomeWidgetSync extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     if (widgetHost == WidgetHost.android) {
-      final now = DateTime.now();
-      if (_lastPush == null || now.difference(_lastPush!) > const Duration(minutes: 1)) {
-        _lastPush = now;
-        final api = ref.read(mobilityApiProvider);
-        Future.microtask(() => refreshAndroidWidgets(api));
-      }
+      _refreshAndroidWidgets(ref.read(mobilityApiProvider), DateTime.now(), const Duration(minutes: 10));
       return const SizedBox.shrink();
     }
     final favorite = (ref.watch(favoritesProvider).value ?? const <Favorite>[])
