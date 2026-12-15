@@ -17,11 +17,13 @@ import 'map_pins.dart';
 ///
 /// From the bottom: the network's lines, the paths, the circle of accuracy, the pins shown close up only (a station's ways in and out), the
 /// pins turned with the map (a vehicle's pointer), the stops' dots from afar, the upright pins, the stops' markers with
-/// their lines, the user's heading lying on the map, the user dot.
+/// their lines, the user's heading lying on the map, the user dot. The pins moving on their own ([MapPin.motion]: a
+/// line's vehicles, their callout) are a source of their own, moved by [moveMoving] as often as they move on the screen
+/// without the others being sent again; drawn with the pins of their kind.
 class MapLibreOverlay {
   MapLibreOverlay(this._style, {required this.theme, required this.pixelRatio}) {
     _run(() async {
-      for (final source in [networkSource, accuracySource, stationsSource, pinsSource, userSource]) {
+      for (final source in [networkSource, accuracySource, stationsSource, pinsSource, movingSource, userSource]) {
         await _style.sources.add(GeoJsonSource.data(id: source, data: const GeoJsonData.text(_empty)));
       }
       for (final layer in overlayStyleLayers()) {
@@ -37,6 +39,10 @@ class MapLibreOverlay {
   /// and the map would work them out again at each change of one of those (the Vélib stations' bikes, every minute)
   static const stationsSource = 'overlay-stations';
   static const pinsSource = 'overlay-pins';
+
+  /// The pins moving on their own, sent again at each of their steps: a few of them (a line's vehicles), apart from
+  /// the others (a line's stops), which stay as they are
+  static const movingSource = 'overlay-moving';
   static const userSource = 'overlay-user';
 
   static const networkLayer = 'overlay-network';
@@ -48,6 +54,8 @@ class MapLibreOverlay {
   static const stopDotsLayer = 'overlay-pins-stop-dots';
   static const closePinsLayer = 'overlay-pins-close';
   static const pinsLayer = 'overlay-pins';
+  static const movingPinsLayer = 'overlay-moving-pins';
+  static const movingTurnedLayer = 'overlay-moving-turned';
   static const stopLinesLayer = 'overlay-pins-stop-lines';
   static const headingLayer = 'overlay-user-heading';
   static const userLayer = 'overlay-user';
@@ -195,8 +203,10 @@ class MapLibreOverlay {
     scheduleMicrotask(() {
       _showScheduled = false;
       _pushPins();
+      movingChanged = true;
       _pushUser();
       _prune();
+      onMovingChanged?.call();
     });
   }
 
@@ -224,7 +234,7 @@ class MapLibreOverlay {
   final _stationPins = PinSet(stationsSource);
   final _otherPins = PinSet(pinsSource);
 
-  /// Shows [pins], the last ones on top, dots ringed with [outline]
+  /// Shows [pins], the last ones on top, dots ringed with [outline]; those moving on their own as [moveMoving] says
   void showPins(List<MapPin> pins, {required Color outline, required ThemeData theme}) {
     final look = outline == _outline && theme.brightness == this.theme.brightness;
     // Shown again at each step of the compass: the very same ones most of the time, all there
@@ -234,8 +244,9 @@ class MapLibreOverlay {
     _pins = pins;
     _outline = outline;
     this.theme = theme;
-    _stationPins.take([for (final pin in pins) if (_isStation(pin)) pin], again: !look);
-    _otherPins.take([for (final pin in pins) if (!_isStation(pin)) pin], again: !look);
+    _stationPins.take([for (final pin in pins) if (pin.motion == null && _isStation(pin)) pin], again: !look);
+    _otherPins.take([for (final pin in pins) if (pin.motion == null && !_isStation(pin)) pin], again: !look);
+    _takeMoving([for (final pin in pins) if (pin.motion != null) pin], again: !look);
     for (final pin in pins) {
       _draw(_imageId(pinImageName(pin, outline)), PinView.boxOf(pin), () => PinView.marker(pin, outline));
     }
@@ -255,18 +266,23 @@ class MapLibreOverlay {
 
   /// The pin under [screenPoint] that can be tapped, the one drawn on top
   Future<MapPin?> tappedPin(MapController controller, Offset screenPoint) async {
-    final (stations, others) = (_stationPins.pins, _otherPins.pins);
+    final (stations, others, moving) = (_stationPins.pins, _otherPins.pins, _moving);
     final features = await controller.queryRenderedFeatures(
       QueryGeometry.point(screenPoint),
-      layerIds: const [pinsLayer, turnedPinsLayer, closeUpPinsLayer, metroStationsLayer, stationsLayer, stopDotsLayer, closePinsLayer, stopLinesLayer],
+      layerIds: const [
+        pinsLayer, turnedPinsLayer, movingPinsLayer, movingTurnedLayer, closeUpPinsLayer, metroStationsLayer, stationsLayer,
+        stopDotsLayer, closePinsLayer, stopLinesLayer,
+      ],
     );
     MapPin? tapped;
     var top = -1;
     for (final feature in features) {
-      // The stations under the others
-      final station = feature.properties['zoom'] == PinZoom.station.name || feature.properties['zoom'] == PinZoom.metroStation.name;
-      final pins = station ? stations : others;
-      final under = station ? 0 : stations.length;
+      // The stations under the others, the moving ones over them
+      final moves = feature.properties['moving'] == true;
+      final station =
+          !moves && (feature.properties['zoom'] == PinZoom.station.name || feature.properties['zoom'] == PinZoom.metroStation.name);
+      final pins = moves ? moving : station ? stations : others;
+      final under = moves ? stations.length + others.length : station ? 0 : stations.length;
       final index = switch (feature.properties['pin']) {
         final num value => value.toInt(),
         final String value => int.tryParse(value),
@@ -278,6 +294,72 @@ class MapLibreOverlay {
       }
     }
     return tapped;
+  }
+
+  // Pins moving on their own
+
+  List<MapPin> _moving = const [];
+  String? _movingShown;
+
+  /// The pins moving on their own changed other than by moving (others, another look): to be sent at once
+  bool movingChanged = false;
+
+  /// Told when [movingChanged] comes from the images drawn meanwhile
+  void Function()? onMovingChanged;
+
+  /// Some pins move on their own
+  bool get moves => _moving.isNotEmpty;
+
+  void _takeMoving(List<MapPin> pins, {required bool again}) {
+    bool sameLook(MapPin a, MapPin b) =>
+        identical(a.motion, b.motion) &&
+        pinImageName(a, _outline) == pinImageName(b, _outline) &&
+        a.above == b.above &&
+        (a.rotation == null) == (b.rotation == null) &&
+        a.opacity == b.opacity;
+    final same = !again && pins.length == _moving.length && Iterable<int>.generate(pins.length).every((i) => sameLook(pins[i], _moving[i]));
+    _moving = pins;
+    if (!same) {
+      movingChanged = true;
+    }
+    _fadeLabels(pins.isEmpty);
+  }
+
+  /// The map's labels fade in and out as they are placed again, which a source's change has it do: 300 ms of frames
+  /// after each one, all the time with pins moving on their own (measured on the web: the map drawn on every frame of
+  /// the screen). Off while they move, each of their steps is a single frame; the labels of the map then show and
+  /// hide at once.
+  bool _fading = true;
+
+  void _fadeLabels(bool fade) {
+    if (fade == _fading) {
+      return;
+    }
+    _fading = fade;
+    _run(() => _style.setPlacementTransitions(enabled: fade));
+  }
+
+  /// Puts the pins moving on their own where they are at [now] (sent to the map only when that changes what it draws),
+  /// and says when to do it again ([MapMotion]): once the fastest of them has gone half a pixel at the camera's zoom,
+  /// when the first of them leaves while they all stand, never while they stand for good
+  Duration? moveMoving(DateTime now) {
+    movingChanged = false;
+    final data = movingGeoJson(_moving, now, image: (pin) => _imageId(pinImageName(pin, _outline)), ready: _images.contains);
+    if (data != _movingShown) {
+      _movingShown = data;
+      _run(() => _style.sources.updateGeoJsonData(movingSource, GeoJsonData.text(data)));
+    }
+    var fastest = 0.0;
+    DateTime? wake;
+    for (final pin in _moving) {
+      final motion = pin.motion!;
+      fastest = math.max(fastest, motion.speedAt(now));
+      final moves = motion.movesAfter(now);
+      if (moves != null && (wake == null || moves.isBefore(wake))) {
+        wake = moves;
+      }
+    }
+    return _moving.isEmpty ? null : MapMotion.wait(fastest, _moving.first.point.latitude, _zoom, wake: wake, now: now);
   }
 
   // The user
@@ -388,23 +470,42 @@ String pinsGeoJson(List<MapPin> pins, {required String Function(MapPin pin) imag
       'type': 'FeatureCollection',
       'features': [
         for (final (index, pin) in pins.indexed)
-          if (ready(image(pin)))
-            {
-              'type': 'Feature',
-              'geometry': _point(pin.point),
-              'properties': {
-                'pin': index,
-                'image': image(pin),
-                'anchor': pin.above ? 'bottom' : 'center',
-                'rotate': pin.rotation ?? 0,
-                'turned': pin.rotation != null,
-                'closeUp': pin.closeUp,
-                'zoom': pin.zoom.name,
-                'opacity': pin.opacity,
-              },
-            },
+          if (ready(image(pin))) _pinFeature(index, pin, image(pin), pin.point, pin.rotation),
       ],
     });
+
+/// The pins moving on their own as GeoJSON, where each one is at [now] ([MapPin.motion]), turned the way it goes when
+/// it turns with the map; marked as moving (the one tapped)
+String movingGeoJson(List<MapPin> pins, DateTime now,
+        {required String Function(MapPin pin) image, required bool Function(String id) ready}) =>
+    jsonEncode({
+      'type': 'FeatureCollection',
+      'features': [
+        for (final (index, pin) in pins.indexed)
+          if (ready(image(pin)))
+            if (pin.motion?.at(now) case final place?)
+              _pinFeature(index, pin, image(pin), place.point, pin.rotation == null ? null : place.heading, moving: true)
+            else
+              _pinFeature(index, pin, image(pin), pin.point, pin.rotation, moving: true),
+      ],
+    });
+
+Map<String, Object> _pinFeature(int index, MapPin pin, String image, LatLng point, double? rotation, {bool moving = false}) => {
+      'type': 'Feature',
+      'geometry': _point(point),
+      'properties': {
+        'pin': index,
+        'image': image,
+        'anchor': pin.above ? 'bottom' : 'center',
+        // A moving one's rounded: standing, the same way written the same, not sent again
+        'rotate': moving ? ((rotation ?? 0) * 10).round() / 10 : rotation ?? 0,
+        'turned': rotation != null,
+        'closeUp': pin.closeUp,
+        'zoom': pin.zoom.name,
+        'opacity': pin.opacity,
+        if (moving) 'moving': true,
+      },
+    };
 
 /// The user dot at [position] as GeoJSON once its image is there, and its [heading]'s cone
 String userGeoJson(LatLng? position, {String? dot, double? heading, String? cone}) => jsonEncode({
@@ -568,10 +669,17 @@ List<StyleLayer> overlayStyleLayers() {
     upright(MapLibreOverlay.stopDotsLayer, PinZoom.stopDot),
     upright(MapLibreOverlay.closePinsLayer, PinZoom.close),
     upright(MapLibreOverlay.pinsLayer, PinZoom.any),
+    // Upright pins moving on their own (a vehicle's callout), at every zoom
+    pins(MapLibreOverlay.movingPinsLayer, MapLibreOverlay.movingSource, const ['==', ['get', 'turned'], false],
+        symbols(turned: false)),
     // The pins turned with the map, a line's vehicles: over the line's stops, which they stand on
     pins(MapLibreOverlay.turnedPinsLayer, MapLibreOverlay.pinsSource, const ['==', ['get', 'turned'], true], {
       ...symbols(turned: true),
       // Smaller further out, where a whole line is on the screen: half their size at a town on it
+      'icon-size': turnedPinSize,
+    }),
+    pins(MapLibreOverlay.movingTurnedLayer, MapLibreOverlay.movingSource, const ['==', ['get', 'turned'], true], {
+      ...symbols(turned: true),
       'icon-size': turnedPinSize,
     }),
     upright(MapLibreOverlay.stopLinesLayer, PinZoom.stopLines),

@@ -10,6 +10,10 @@ import 'package:maplibre/maplibre.dart';
 
 import '../../l10n/l10n.dart';
 import '../location/location_providers.dart';
+import '../platform/app_attention.dart';
+import '../platform/app_shown.dart';
+import '../utils/geo.dart';
+import '../utils/refresh.dart';
 import 'base_map_style.dart';
 import 'map_overlay.dart';
 import 'map_panel.dart';
@@ -83,6 +87,15 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   /// A camera animation runs until this timer ends: the glide and the panel's moves wait for it (a move would stop it)
   Timer? _animation;
 
+  /// What moves on its own ([PinMotion]: a line's vehicles, the camera following one) is moved at each step of this
+  /// timer, as often as it moves half a pixel on the screen ([MapMotion]), the camera and the vehicles in the same
+  /// frame of the map; only while the app is on screen and someone looks at it ([_motionAllowed])
+  Timer? _motion;
+
+  /// The camera's zoom when the step was planned: zooming in far enough plans it again, sooner
+  double _motionZoom = 0;
+  bool _motionAllowed = true;
+
   /// The padding the camera was given last, and the panel's moves to follow once per frame
   EdgeInsets _cameraPadding = EdgeInsets.zero;
   bool _panelScheduled = false;
@@ -100,6 +113,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   void dispose() {
     widget.panel?.removeListener(_onPanel);
     _glide?.cancel();
+    _motion?.cancel();
     _animation?.cancel();
     _centerDebounce?.cancel();
     _heading.dispose();
@@ -220,13 +234,21 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     if (!_ready || controller == null || _followPaused) {
       return;
     }
-    final view = _heading.apply(follow);
+    // Moving on its own: where it is now
+    final motion = follow.motion;
+    final view = _heading.apply(motion == null ? follow : follow.withPosition(motion.at(DateTime.now())?.point ?? follow.position));
     final shown = _shown;
     if (shown != null && shown.sameView(view)) {
       return;
     }
     _shown = view;
     _followPadding = followPadding(_livePanel, _height, overhead: view.overhead);
+    // Moving on its own: the motion's steps take the camera with it
+    if (motion != null && shown != null && shown.closeTo(view)) {
+      _camera ??= shown;
+      _planMotion();
+      return;
+    }
     // A small step (the smoothed position, the compass): glided to, step by step
     if (shown != null && shown.closeTo(view)) {
       _camera ??= shown;
@@ -253,6 +275,9 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       ),
       animation: const CameraAnimation.ease(duration: duration),
     ));
+    if (motion != null) {
+      _planMotion();
+    }
   }
 
   /// A step of the glide: the camera goes part of the way to the target (more the longer since the last step), then
@@ -262,7 +287,8 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     final camera = _camera;
     final target = _target;
     final controller = _controller;
-    if (!mounted || camera == null || target == null || controller == null || _following == null || _followPaused) {
+    if (!mounted || camera == null || target == null || controller == null || _following == null || _followPaused ||
+        _following?.motion != null) {
       return;
     }
     // An animation to the follow is running: the glide goes on after it
@@ -294,6 +320,84 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     _glide = null;
   }
 
+  /// A step of what moves on its own, now unless one is planned already
+  void _planMotion() {
+    if (_motion == null) {
+      _stepMotionIn(Duration.zero);
+    }
+  }
+
+  void _stepMotionIn(Duration wait) {
+    _motion?.cancel();
+    _motion = _motionAllowed ? Timer(wait, _motionStep) : null;
+  }
+
+  /// Moves what moves on its own to where it is now: the vehicles, and the camera following one, in one frame of the
+  /// map; then plans the next step, as soon as something has moved half a pixel
+  void _motionStep() {
+    _motion = null;
+    final layers = _layers;
+    if (!mounted || layers == null || !_motionAllowed) {
+      return;
+    }
+    final now = DateTime.now();
+    _motionZoom = _controller?.camera?.zoom ?? _motionZoom;
+    final waits = [layers.moveMoving(now), _followMotion(now)].nonNulls;
+    // The camera's move may have planned a step already
+    _motion?.cancel();
+    _motion = waits.isEmpty ? null : Timer(waits.reduce((a, b) => a < b ? a : b), _motionStep);
+  }
+
+  /// The camera of a follow whose place moves on its own ([MapFollow.motion], a vehicle followed): with it at each
+  /// step, at once while it is within two pixels, gliding there first otherwise; null when there is none
+  Duration? _followMotion(DateTime now) {
+    final follow = _following;
+    final motion = follow?.motion;
+    final controller = _controller;
+    if (follow == null || motion == null || _followPaused || !_ready || controller == null) {
+      return null;
+    }
+    // An animation to it runs: the steps go on after it
+    if (_animation != null) {
+      _lastGlide = null;
+      return MapFollow.moveStep;
+    }
+    final place = motion.at(now);
+    if (place == null) {
+      return null;
+    }
+    final target = _heading.apply(follow.withPosition(place.point));
+    final camera = _camera;
+    if (camera == null || !camera.closeTo(target)) {
+      // Far from it: there in an animation ([_follow])
+      _shown = null;
+      _camera = null;
+      _follow(follow);
+      return MapFollow.moveStep;
+    }
+    final last = _lastGlide;
+    _lastGlide = now;
+    final pixels = metersBetween(camera.position, target.position) / MapMotion.metersPerPixel(target.position.latitude, target.zoom);
+    final close = pixels <= 2;
+    final shown = close ? target : camera.glideTo(target, last == null ? 1 / 60 : math.min(0.1, now.difference(last).inMicroseconds / 1e6));
+    _camera = shown;
+    _shown = target;
+    if (shown.position != camera.position || shown.bearing != camera.bearing || _cameraPadding != _followPadding) {
+      _cameraPadding = _followPadding;
+      unawaited(controller.moveCamera(CameraUpdate.position(
+        center: _geo(shown.position),
+        zoom: shown.zoom,
+        bearing: shown.bearing,
+        pitch: shown.pitch,
+        padding: _followPadding,
+      )));
+    }
+    if (!close) {
+      return MapFollow.moveStep;
+    }
+    return MapMotion.wait(motion.speedAt(now), target.position.latitude, target.zoom, wake: motion.movesAfter(now), now: now);
+  }
+
   /// The device turned: the camera turns with it
   void _turn() {
     final follow = _following;
@@ -322,6 +426,10 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
         heading: follow == null || follow.overhead ? null : _heading.apply(follow).bearing,
         zoom: _controller?.camera?.zoom ?? 0,
       );
+    // Other pins moving on their own, or another look: shown at once
+    if (layers.movingChanged) {
+      _stepMotionIn(Duration.zero);
+    }
   }
 
   @override
@@ -448,7 +556,12 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     });
     // The overlay's layers on this style (the map may be created again)
     _layers?.dispose();
-    _layers = MapLibreOverlay(style, theme: Theme.of(context), pixelRatio: View.of(context).devicePixelRatio);
+    _layers = MapLibreOverlay(style, theme: Theme.of(context), pixelRatio: View.of(context).devicePixelRatio)
+      ..onMovingChanged = () {
+        if (mounted) {
+          _stepMotionIn(Duration.zero);
+        }
+      };
     _showLayers();
     if (_ready) {
       _reframe();
@@ -505,6 +618,21 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   @override
   Widget build(BuildContext context) {
     final (:overlay, :user, :accuracy) = watchMapView(ref);
+    // Off screen nothing is drawn, and a window left for an hour moves nothing (its vehicles are no longer asked)
+    final allowed = ref.watch(appShownProvider) && ref.watch(attendedProvider.select((attention) => attention != Attention.gone));
+    if (allowed != _motionAllowed) {
+      _motionAllowed = allowed;
+      if (allowed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _stepMotionIn(Duration.zero);
+          }
+        });
+      } else {
+        _motion?.cancel();
+        _motion = null;
+      }
+    }
     _overlay = overlay;
     _user = user;
     _accuracy = accuracy;
@@ -564,6 +692,10 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       onCameraMove: (event) {
         _layers?.zoomed(event.camera.zoom);
         _bearing.value = event.camera.bearing;
+        // Closer, what moves goes more pixels a second: its next step sooner
+        if (_motion != null && (_layers?.moves ?? false) && event.camera.zoom > _motionZoom + 0.5) {
+          _stepMotionIn(Duration.zero);
+        }
       },
       onCameraMoveStart: _onCameraMoveStart,
       onCameraMoveEnd: (_) => _publishView(),

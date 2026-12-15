@@ -187,9 +187,11 @@ class BranchPath {
   /// Where [vehicle] is at [progress] between its two stops and which way it goes; null when they are not on this branch
   VehiclePlacement? place(Vehicle vehicle, double progress) {
     final along = alongOf(vehicle, progress)?.along;
-    if (along == null) {
-      return null;
-    }
+    return along == null ? null : placeAlong(along);
+  }
+
+  /// Where a vehicle [along] meters along the path is, and which way it goes
+  VehiclePlacement placeAlong(double along) {
     // The way ahead around it (the branch's direction at a stop where it waits), over 100 m: GTFS shapes often make a
     // small hook at stations, which turned the pointer sideways
     const around = 50.0;
@@ -542,6 +544,7 @@ MapPin vehicleCalloutPin(
   TransportMode mode, {
   required bool atStop,
   required LatLng at,
+  PinMotion? motion,
   String? fontFamily,
 }) {
   final stop = vehicle.toStopName ?? '';
@@ -554,6 +557,7 @@ MapPin vehicleCalloutPin(
     above: true,
     childSize: VehicleCallout.sizeOf(stop: stop, when: when, delay: delay, fontFamily: fontFamily),
     image: callout.imageName,
+    motion: motion,
     child: callout,
   );
 }

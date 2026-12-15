@@ -29,6 +29,7 @@ import '../traffic/traffic_providers.dart';
 import 'line_graph.dart';
 import 'line_vehicles.dart';
 import 'vehicle_sheet.dart';
+import 'vehicle_track.dart';
 import 'widgets/line_stop_tile.dart';
 
 /// A line as the map draws it under its vehicles: its paths, its stops, and the points the camera frames
@@ -74,6 +75,9 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   final _paths = Expando<BranchPath>();
 
   BranchPath _pathOf(LineBranch branch) => _paths[branch] ??= BranchPath(branch);
+
+  /// Where the vehicles run from the last fetch on, each going on from where it was shown before it
+  final _tracks = VehicleTracks();
 
   /// What the page shows around the vehicles, which move every second: worked out again only when it changes
   final _drawing = Kept<_LineDrawing>();
@@ -223,11 +227,11 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     // The vehicles move every second: only the map and the stop list follow them, the rest of the page is kept
     return Consumer(
       builder: (context, ref, content) {
-        final (:vehicles, :now) = _vehicles(ref, value);
+        final (:vehicles, :tracks, :now) = _vehicles(ref, value);
         return MapOverlayScope(
           overlay: value == null
               ? MapOverlay.empty
-              : _overlay(value, vehicles, now, ref.watch(lineClosedStopsProvider(widget.lineId)).value ?? const <String>{}),
+              : _overlay(value, vehicles, tracks, now, ref.watch(lineClosedStopsProvider(widget.lineId)).value ?? const <String>{}),
           child: content!,
         );
       },
@@ -240,27 +244,33 @@ class _LineScreenState extends ConsumerState<LineScreen> {
     );
   }
 
-  /// Every vehicle of the line, moved along between two fetches (every second while there are some): on their
-  /// segment, standing at the stop, then on to the following stops of their branch
-  ({List<({Vehicle vehicle, double progress})> vehicles, DateTime now}) _vehicles(WidgetRef ref, LineDetail? detail) {
+  /// Every vehicle of the line as it is now (every second while there are some): on its segment, standing at the stop,
+  /// then on to the following stops of its branch, as its track says ([VehicleTrack], which the map moves it along in
+  /// between); a vehicle off the line's branches as [vehicleAt] says
+  ({List<({Vehicle vehicle, double progress})> vehicles, Map<String, VehicleTrack> tracks, DateTime now}) _vehicles(
+      WidgetRef ref, LineDetail? detail) {
     final fetched = ref.watch(lineVehiclesProvider(widget.lineId)).value;
     final now = (fetched?.vehicles.isNotEmpty ?? false)
         ? ref.watch(vehicleClockProvider).value ?? DateTime.now()
         : ref.watch(nowProvider).value ?? DateTime.now();
     if (fetched == null || detail == null) {
-      return (vehicles: const [], now: now);
+      return (vehicles: const [], tracks: const {}, now: now);
     }
+    final tracks = _tracks.of(fetched.vehicles, fetched.fetchedAt, detail.line.mode, (vehicle) => _vehiclePath(detail, vehicle),
+        from: [detail], now: DateTime.now());
     return (
       vehicles: [
         for (final vehicle in fetched.vehicles)
-          vehicleAt(
-            vehicle,
-            fetched.fetchedAt,
-            now,
-            detail.line.mode,
-            serves: _branchStops(detail, vehicle)?.contains,
-          ),
+          tracks[vehicle.id]?.stateAt(now) ??
+              vehicleAt(
+                vehicle,
+                fetched.fetchedAt,
+                now,
+                detail.line.mode,
+                serves: _branchStops(detail, vehicle)?.contains,
+              ),
       ],
+      tracks: tracks,
       now: now,
     );
   }
@@ -358,16 +368,18 @@ class _LineScreenState extends ConsumerState<LineScreen> {
 
   /// The whole line by default: every branch and every vehicle. A filter draws what it leaves out faded, the camera
   /// framing what it keeps; a section [closed] by a disruption (its stops not served) is drawn grey, its stops faded.
-  MapOverlay _overlay(LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles, DateTime now, Set<String> closed) {
+  MapOverlay _overlay(LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles, Map<String, VehicleTrack> tracks,
+      DateTime now, Set<String> closed) {
     final line = detail.line;
     final color = parseHexColor(line.color, Colors.grey);
     final drawing = _drawing.of([detail, closed, _direction, _destination, Theme.of(context).colorScheme.outline], () => _draw(detail, closed));
     final placed = [
       for (final (:vehicle, :progress) in vehicles)
-        if (_vehiclePath(detail, vehicle)?.place(vehicle, progress) case final place?)
+        if (tracks[vehicle.id]?.placeAt(now) ?? _vehiclePath(detail, vehicle)?.place(vehicle, progress) case final place?)
           (
             vehicle: vehicle,
             place: place,
+            track: tracks[vehicle.id],
             atStop: isAtStop(vehicle, progress),
             faded: !_matches(detail, vehicle),
           ),
@@ -378,9 +390,9 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       paths: drawing.paths,
       pins: [
         ...drawing.stops,
-        for (final (:vehicle, :place, :atStop, :faded) in placed) ...[
+        for (final (:vehicle, :place, :track, :atStop, :faded) in placed) ...[
           // The whole capsule turned the way it goes, with the map; the vehicle the line was opened from selected, its
-          // next stop over it
+          // next stop over it. The map moves both along its track in between.
           MapPin(
             point: place.point,
             color: color,
@@ -389,10 +401,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             onTap: () => _open(line, vehicle),
             childSize: Size.square(VehicleCapsule.boxSize(selected: vehicle.id == widget.vehicle)),
             image: VehicleCapsule.imageName(line, atStop: atStop, selected: vehicle.id == widget.vehicle, faded: faded),
+            motion: track,
             child: VehicleCapsule(line: line, atStop: atStop, selected: vehicle.id == widget.vehicle, faded: faded),
           ),
           if (vehicle.id == widget.vehicle)
-            vehicleCalloutPin(vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
+            vehicleCalloutPin(vehicle, now, line.mode,
+                atStop: atStop, at: place.point, motion: track, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
         ],
       ],
       fit: drawing.fit,
@@ -529,7 +543,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             child: AppCard(
               padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
               child: Consumer(builder: (context, ref, _) {
-                final (:vehicles, :now) = _vehicles(ref, detail);
+                final (:vehicles, tracks: _, :now) = _vehicles(ref, detail);
                 final listed = [
                   for (final entry in vehicles)
                     if (_matches(detail, entry.vehicle)) entry,
