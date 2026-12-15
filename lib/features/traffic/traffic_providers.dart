@@ -10,9 +10,9 @@ import '../../core/utils/refresh.dart';
 import '../favorites/favorites_controller.dart';
 import '../home/nearby_departures.dart';
 
-/// Traffic state of the main lines and of every disrupted line, refreshed every 2 min while shown
+/// Traffic state of the main lines and of every disrupted line, refreshed every minute while shown, as IDFM publishes it
 final trafficProvider = FutureProvider.autoDispose<List<LineTraffic>>((ref) async {
-  ref.refreshEvery(const Duration(minutes: 2));
+  ref.refreshEvery(const Duration(minutes: 1));
   return ref.mobilityApi.traffic();
 });
 
@@ -25,23 +25,31 @@ final lineSeveritiesProvider = Provider.autoDispose<Map<String, DisruptionSeveri
   };
 });
 
-final lineDisruptionsProvider = FutureProvider.autoDispose.family<List<Disruption>, String>(
-  (ref, lineId) => ref.mobilityApi.lineDisruptions(lineId),
-);
+/// What touches a line or a stop, asked again while its page stays open: with its departures or its vehicles, never on
+/// its own (they were as the page opened, whatever came meanwhile)
+const _openPage = Duration(minutes: 2);
 
-final stopDisruptionsProvider = FutureProvider.autoDispose.family<List<Disruption>, String>(
-  (ref, stopAreaId) => ref.mobilityApi.stopDisruptions(stopAreaId),
-);
+final lineDisruptionsProvider = FutureProvider.autoDispose.family<List<Disruption>, String>((ref, lineId) {
+  ref.refreshEvery(_openPage);
+  return ref.mobilityApi.lineDisruptions(lineId);
+});
+
+final stopDisruptionsProvider = FutureProvider.autoDispose.family<List<Disruption>, String>((ref, stopAreaId) {
+  ref.refreshEvery(_openPage);
+  return ref.mobilityApi.stopDisruptions(stopAreaId);
+});
 
 /// Stop areas a line doesn't serve now (from its blocking disruptions), none when unknown
-final lineClosedStopsProvider = FutureProvider.autoDispose.family<Set<String>, String>(
-  (ref, lineId) async => (await ref.mobilityApi.lineClosedStops(lineId)).toSet(),
-);
+final lineClosedStopsProvider = FutureProvider.autoDispose.family<Set<String>, String>((ref, lineId) async {
+  ref.refreshEvery(_openPage);
+  return (await ref.mobilityApi.lineClosedStops(lineId)).toSet();
+});
 
 /// Lines that don't stop at a stop area now
-final stopClosedLinesProvider = FutureProvider.autoDispose.family<Set<String>, String>(
-  (ref, stopAreaId) async => (await ref.mobilityApi.stopClosedLines(stopAreaId)).toSet(),
-);
+final stopClosedLinesProvider = FutureProvider.autoDispose.family<Set<String>, String>((ref, stopAreaId) async {
+  ref.refreshEvery(_openPage);
+  return (await ref.mobilityApi.stopClosedLines(stopAreaId)).toSet();
+});
 
 /// The lines of the stop areas within [nearbyRadius] of the user, from the GTFS (`/api/v2/stops`, the map's own request:
 /// no real-time quota); null while the user's position is unknown. The position rounded to 100 m: small moves don't

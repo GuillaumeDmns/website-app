@@ -16,6 +16,7 @@ import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/platform/share.dart';
 import '../../core/utils/colors.dart';
+import '../../core/utils/kept.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
@@ -29,6 +30,9 @@ import 'line_graph.dart';
 import 'line_vehicles.dart';
 import 'vehicle_sheet.dart';
 import 'widgets/line_stop_tile.dart';
+
+/// A line as the map draws it under its vehicles: its paths, its stops, and the points the camera frames
+typedef _LineDrawing = ({List<MapPath> paths, List<MapPin> stops, List<LatLng> fit});
 
 final lineDetailProvider = FutureProvider.autoDispose.family<LineDetail, String>(
   (ref, lineId) => ref.mobilityApi.line(lineId),
@@ -70,6 +74,14 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   final _paths = Expando<BranchPath>();
 
   BranchPath _pathOf(LineBranch branch) => _paths[branch] ??= BranchPath(branch);
+
+  /// What the page shows around the vehicles, which move every second: worked out again only when it changes
+  final _drawing = Kept<_LineDrawing>();
+  final _graph = Kept<LineGraph>();
+  final _rows = Kept<_GraphRows>();
+
+  /// The marks of the vehicles over the stop list, by what they show: most only move from a second to the next
+  var _marks = <String, Widget>{};
 
   /// Where the user came from applied once, the line known: the direction (or the destination) it opens on
   bool _contextApplied = false;
@@ -263,17 +275,10 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   }
 
   /// Stop areas of the branch [vehicle] runs on, null when the line has no such branch
-  static Set<String>? _branchStops(LineDetail detail, Vehicle vehicle) {
-    if (vehicle.direction >= detail.directions.length) {
-      return null;
-    }
-    final branches = detail.directions[vehicle.direction].branches;
-    return vehicle.branch < branches.length ? {for (final stop in branches[vehicle.branch].stops) stop.id} : null;
-  }
+  Set<String>? _branchStops(LineDetail detail, Vehicle vehicle) => _vehiclePath(detail, vehicle)?.served;
 
-  /// The whole line by default: every branch and every vehicle. A filter draws what it leaves out faded, the camera
-  /// framing what it keeps; a section [closed] by a disruption (its stops not served) is drawn grey, its stops faded.
-  MapOverlay _overlay(LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles, DateTime now, Set<String> closed) {
+  /// The line under its vehicles: its paths, its stops, and what the camera frames
+  _LineDrawing _draw(LineDetail detail, Set<String> closed) {
     final line = detail.line;
     final color = parseHexColor(line.color, Colors.grey);
     List<LatLng> points(LineBranch branch) => _pathOf(branch).line.points;
@@ -300,22 +305,6 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         for (final branch in _listedDirection(detail)?.branches ?? const <LineBranch>[])
           if (!shown.contains(branch)) branch,
     ];
-    final placed = [
-      for (final (:vehicle, :progress) in vehicles)
-        if (vehicle.direction < detail.directions.length &&
-            vehicle.branch < detail.directions[vehicle.direction].branches.length)
-          if (_pathOf(detail.directions[vehicle.direction].branches[vehicle.branch])
-                  .place(vehicle, progress)
-              case final place?)
-            (
-              vehicle: vehicle,
-              place: place,
-              atStop: isAtStop(vehicle, progress),
-              faded: !_matches(detail, vehicle),
-            ),
-    ]
-      // The ones the filter leaves out under the others, the selected one on top
-      ..sort((a, b) => _layer(a.vehicle, a.faded).compareTo(_layer(b.vehicle, b.faded)));
     // Both ways, the stops of every direction (those only the other one serves too)
     final stops = <String, StopRef>{
       for (final branch in _direction == null ? [for (final direction in detail.directions) ...direction.branches] : shown)
@@ -332,7 +321,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   if (!closed.contains(stop.id)) stop.id,
               }),
           ];
-    return MapOverlay(
+    return (
       // The branches as one path each way they are drawn: their edges under all of them, where they part or meet
       paths: [
         if (faded.isNotEmpty)
@@ -352,7 +341,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         if (cut.isNotEmpty)
           MapPath(points: cut.first, parts: cut.skip(1).toList(), color: Theme.of(context).colorScheme.outline, width: 6),
       ],
-      pins: [
+      stops: [
         for (final stop in stops.values)
           MapPin(
             point: LatLng(stop.lat, stop.lon),
@@ -362,6 +351,33 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             label: stop.name,
             onTap: () => context.push(Routes.stop(stop.id)),
           ),
+      ],
+      fit: [for (final branch in shown) ...points(branch)],
+    );
+  }
+
+  /// The whole line by default: every branch and every vehicle. A filter draws what it leaves out faded, the camera
+  /// framing what it keeps; a section [closed] by a disruption (its stops not served) is drawn grey, its stops faded.
+  MapOverlay _overlay(LineDetail detail, List<({Vehicle vehicle, double progress})> vehicles, DateTime now, Set<String> closed) {
+    final line = detail.line;
+    final color = parseHexColor(line.color, Colors.grey);
+    final drawing = _drawing.of([detail, closed, _direction, _destination, Theme.of(context).colorScheme.outline], () => _draw(detail, closed));
+    final placed = [
+      for (final (:vehicle, :progress) in vehicles)
+        if (_vehiclePath(detail, vehicle)?.place(vehicle, progress) case final place?)
+          (
+            vehicle: vehicle,
+            place: place,
+            atStop: isAtStop(vehicle, progress),
+            faded: !_matches(detail, vehicle),
+          ),
+    ]
+      // The ones the filter leaves out under the others, the selected one on top
+      ..sort((a, b) => _layer(a.vehicle, a.faded).compareTo(_layer(b.vehicle, b.faded)));
+    return MapOverlay(
+      paths: drawing.paths,
+      pins: [
+        ...drawing.stops,
         for (final (:vehicle, :place, :atStop, :faded) in placed) ...[
           // The whole capsule turned the way it goes, with the map; the vehicle the line was opened from selected, its
           // next stop over it
@@ -379,7 +395,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
             vehicleCalloutPin(vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
         ],
       ],
-      fit: [for (final branch in shown) ...points(branch)],
+      fit: drawing.fit,
     );
   }
 
@@ -519,33 +535,48 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     if (_matches(detail, entry.vehicle)) entry,
                 ];
                 // Both ways, the stops only the other direction serves too (a bus taking other streets back)
-                final graph = lineGraph(
-                  shown,
-                  otherWay: _direction != null
-                      ? const []
-                      : [
-                          for (final other in detail.directions.skip(1)) ...other.branches,
-                        ],
+                final graph = _graph.of(
+                  [detail, _direction, _destination],
+                  () => lineGraph(
+                    shown,
+                    otherWay: _direction != null
+                        ? const []
+                        : [
+                            for (final other in detail.directions.skip(1)) ...other.branches,
+                          ],
+                  ),
                 );
                 final fetchedAt = ref.watch(lineVehiclesProvider(widget.lineId)).value?.fetchedAt;
-                final rows = _GraphRows(
+                final textScaler = MediaQuery.textScalerOf(context);
+                // The rows stay the same widgets while the vehicles move over them
+                final rows = _rows.of(
+                  [graph, closed, textScaler, widget.at, currentL10n],
+                  () => _GraphRows(
+                    line: line,
+                    color: color,
+                    closed: closed,
+                    graph: graph,
+                    scale: textScaler.scale,
+                    origin: widget.at,
+                    originKey: _originKey,
+                  ),
+                );
+                final marks = _VehicleMarks(
                   line: line,
-                  color: color,
                   now: now,
-                  closed: closed,
                   graph: graph,
+                  rowY: rows.rowY,
                   placements: graphVehicles(
                     graph,
                     listed,
                     pathOf: (vehicle) => _vehiclePath(detail, vehicle),
                     runsUp: (vehicle) => vehicle.direction != (_direction ?? 0),
                   ),
-                  onOpen: (vehicles) => _openMark(line, vehicles, now),
-                  scale: MediaQuery.textScalerOf(context).scale,
-                  origin: widget.at,
+                  onOpen: (vehicles) => _openMark(line, vehicles, DateTime.now()),
+                  scale: textScaler.scale,
                   selected: widget.vehicle,
-                  originKey: _originKey,
-                );
+                ).build(_marks);
+                _marks = marks.kept;
                 _scrollToHere();
                 // The runs ending short of the terminus, said apart: "1 bus vers Petit Gennevilliers · terminus
                 // partiel (travaux)" under "3 bus vers Argenteuil"
@@ -576,7 +607,10 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                         stop: stop,
                         cause: partialTerminusCause(disruptions, stop),
                       ),
-                    rows.build(),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [rows.column, ...marks.widgets],
+                    ),
                   ],
                 );
               }),
@@ -596,31 +630,19 @@ class _GraphRows {
   _GraphRows({
     required this.line,
     required this.color,
-    required this.now,
     required this.closed,
     required this.graph,
-    required List<GraphPlacement> placements,
-    required this.onOpen,
     required this.scale,
     this.origin,
-    this.selected,
     this.originKey,
   }) {
-    for (final placement in placements) {
-      if (placement.row case final row?) {
-        (_standing[row] ??= []).add(placement);
-      } else {
-        (_running[placement.edge!] ??= []).add(placement);
-      }
-    }
+    column = _column();
   }
 
   final LineSummary line;
   final Color color;
-  final DateTime now;
   final Set<String> closed;
   final LineGraph graph;
-  final ValueChanged<List<Vehicle>> onOpen;
 
   /// The text size's scale of a row height
   final double Function(double) scale;
@@ -631,17 +653,13 @@ class _GraphRows {
   /// The row of [origin] (the first one, for a stop served twice), for the list scrolled to it
   final GlobalKey? originKey;
 
-  /// The vehicle the line was opened from, put forward
-  final String? selected;
-
-  final _standing = <int, List<GraphPlacement>>{};
-  final _running = <GraphEdge, List<GraphPlacement>>{};
-
   /// The middle of each row's height
-  final _rowY = <double>[];
+  final rowY = <double>[];
 
-  /// The rows, the vehicles over them
-  Widget build() {
+  /// The rows, painted apart from the vehicles moving over them
+  late final Widget column;
+
+  Widget _column() {
     final width = railWidth(graph.laneCount);
     final rows = <Widget>[];
     var y = 0.0;
@@ -654,7 +672,7 @@ class _GraphRows {
         y += gap;
       }
       final height = scale(LineStopTile.height);
-      _rowY.add(y + height / 2);
+      rowY.add(y + height / 2);
       y += height;
       rows.add(LineStopTile(
         key: isOrigin && !originFound ? originKey : null,
@@ -674,22 +692,68 @@ class _GraphRows {
       ));
       originFound |= isOrigin;
     }
+    return RepaintBoundary(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows));
+  }
+}
+
+/// The vehicles over the rows of a [_GraphRows], the middles of which are [rowY]
+class _VehicleMarks {
+  _VehicleMarks({
+    required this.line,
+    required this.now,
+    required this.graph,
+    required this.rowY,
+    required List<GraphPlacement> placements,
+    required this.onOpen,
+    required this.scale,
+    this.selected,
+  }) {
+    for (final placement in placements) {
+      if (placement.row case final row?) {
+        (_standing[row] ??= []).add(placement);
+      } else {
+        (_running[placement.edge!] ??= []).add(placement);
+      }
+    }
+  }
+
+  final LineSummary line;
+  final DateTime now;
+  final LineGraph graph;
+  final List<double> rowY;
+  final ValueChanged<List<Vehicle>> onOpen;
+
+  /// The text size's scale of a row height
+  final double Function(double) scale;
+
+  /// The vehicle the line was opened from, put forward
+  final String? selected;
+
+  final _standing = <int, List<GraphPlacement>>{};
+  final _running = <GraphEdge, List<GraphPlacement>>{};
+
+  /// The marks, those showing what one of [before] shows being the same widget, only moved; [kept] for the next time
+  ({List<Widget> widgets, Map<String, Widget> kept}) build(Map<String, Widget> before) {
     // Wider than the capsule, for the finger; as long as it, so that two back to back stay apart
     final tapWidth = math.max(LineVehicleMark.size, 40.0);
     const box = LineVehicleMark.length;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
-        for (final (:at, :mark) in _marks())
-          Positioned(left: at.dx - tapWidth / 2, top: at.dy - box / 2, width: tapWidth, height: box, child: mark),
-      ],
-    );
+    final kept = <String, Widget>{};
+    final widgets = [
+      for (final (:at, :mark) in _marks())
+        Positioned(
+          left: at.dx - tapWidth / 2,
+          top: at.dy - box / 2,
+          width: tapWidth,
+          height: box,
+          child: kept[mark.look] = before[mark.look] ?? RepaintBoundary(child: mark),
+        ),
+    ];
+    return (widgets: widgets, kept: kept);
   }
 
   /// The marks of the vehicles: standing at stops, then running between them
-  List<({Offset at, Widget mark})> _marks() {
-    final marks = <({Offset at, Widget mark})>[];
+  List<({Offset at, LineVehicleMark mark})> _marks() {
+    final marks = <({Offset at, LineVehicleMark mark})>[];
     // From the middle of a capsule to the dot it goes to: its nose just on the dot's edge
     const reach = LineVehicleMark.length / 2 + 2;
     const half = LineVehicleMark.length / 2;
@@ -707,7 +771,7 @@ class _GraphRows {
         ));
 
     for (final MapEntry(key: index, value: placements) in _standing.entries) {
-      final at = Offset(laneX(graph.rows[index].lane), _rowY[index]);
+      final at = Offset(laneX(graph.rows[index].lane), rowY[index]);
       final up = [for (final placement in placements) if (placement.reverse) placement];
       final down = [for (final placement in placements) if (!placement.reverse) placement];
       if (up.isNotEmpty && down.isNotEmpty) {
@@ -723,8 +787,8 @@ class _GraphRows {
     for (final MapEntry(key: edge, value: placements) in _running.entries) {
       // On the stretch's lane, clear of the vehicles standing at its two stops
       final x = laneX(edge.lane);
-      final top = _rowY[edge.top];
-      final bottom = _rowY[edge.bottom];
+      final top = rowY[edge.top];
+      final bottom = rowY[edge.bottom];
       final low = top + reach + (_standing.containsKey(edge.top) ? half : 0);
       final high = bottom - reach - (_standing.containsKey(edge.bottom) ? half : 0);
       final middle = (top + bottom) / 2;

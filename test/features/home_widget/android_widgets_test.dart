@@ -9,6 +9,8 @@ import 'package:website_app/l10n/l10n.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_home_widget.dart';
 import '../../support/samples.dart';
+import '../../support/standard_backend.dart';
+import '../../support/test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -176,6 +178,26 @@ void main() {
     expect(widgets.data.keys.where((key) => key.startsWith('w5_')), isEmpty);
     expect(widgets.data['widgets_fetched_at'], isNotNull);
     expect(widgets.redraws, 1);
+  });
+
+  testWidgets('the widgets are refreshed as the app leaves the screen, not over and over under the home page', (tester) async {
+    FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': gareDeLyon.id, 'w3_stop_name': gareDeLyon.name});
+    final backend = standardBackend()
+      ..on('GET', '/api/v2/stops/${gareDeLyon.id}/departures', (_) => FakeResponse(chateletBoard().toJson()));
+    int asked() => backend.requestsTo('/api/v2/stops/${gareDeLyon.id}/departures').length;
+    void screen(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await pumpApp(tester, backend);
+
+    await settle(tester, const Duration(minutes: 3));
+    final atHome = asked();
+    expect(atHome, lessThanOrEqualTo(1));
+
+    screen(const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    await settle(tester);
+    expect(asked(), atHome + 1);
+    screen(const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await closeApp(tester);
   });
 
   test('the stop unreachable: the widgets keep their departures and say it failed', () async {

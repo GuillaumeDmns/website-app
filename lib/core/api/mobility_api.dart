@@ -3,20 +3,31 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import 'api_exception.dart';
+import 'fresh_answers.dart';
 import 'models.dart';
 
 /// Backend mobility endpoints (`/api/v2`).
 class MobilityApi {
-  MobilityApi(this._dio, {this.cancelToken});
+  MobilityApi(this._dio, {this.cancelToken, this.onFresh});
 
   final Dio _dio;
 
   /// Gives up the reads still on their way once cancelled
   final CancelToken? cancelToken;
 
+  /// Told how long each answer read is the latest there is, when the server says it
+  final void Function(Duration maxAge)? onFresh;
+
   /// The same API whose reads (GET) are given up when [cancelToken] is cancelled: those of a page left, of a text
   /// typed further, of a part of the map moved away from. What changes something on the server always goes through.
-  MobilityApi cancelledWith(CancelToken cancelToken) => MobilityApi(_dio, cancelToken: cancelToken);
+  MobilityApi cancelledWith(CancelToken cancelToken, {void Function(Duration maxAge)? onFresh}) =>
+      MobilityApi(_dio, cancelToken: cancelToken, onFresh: onFresh);
+
+  void _freshness(Response<dynamic> response) {
+    if (maxAgeOf(response) case final maxAge?) {
+      onFresh?.call(maxAge);
+    }
+  }
 
   Future<List<StopDepartures>> nearbyDepartures(double lat, double lon, {int radius = 500, int maxStops = 5, int limit = 3}) =>
       _getList('/api/v2/nearby/departures', (json) => StopDepartures.fromJson(json).withoutDeparted(),
@@ -262,6 +273,7 @@ class MobilityApi {
   Future<T> _get<T>(String path, T Function(Map<String, dynamic>) fromJson, [Map<String, dynamic>? query]) async {
     try {
       final response = await _dio.get<Map<String, dynamic>>(path, queryParameters: query, cancelToken: cancelToken);
+      _freshness(response);
       return fromJson(response.data!);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -271,6 +283,7 @@ class MobilityApi {
   Future<List<String>> _getStrings(String path) async {
     try {
       final response = await _dio.get<List<dynamic>>(path, cancelToken: cancelToken);
+      _freshness(response);
       return response.data!.cast<String>();
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -280,6 +293,7 @@ class MobilityApi {
   Future<List<T>> _getList<T>(String path, T Function(Map<String, dynamic>) fromJson, [Map<String, dynamic>? query]) async {
     try {
       final response = await _dio.get<List<dynamic>>(path, queryParameters: query, cancelToken: cancelToken);
+      _freshness(response);
       return response.data!.map((item) => fromJson(item as Map<String, dynamic>)).toList();
     } on DioException catch (e) {
       throw ApiException.fromDio(e);

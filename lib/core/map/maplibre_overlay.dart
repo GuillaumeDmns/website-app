@@ -21,7 +21,7 @@ import 'map_pins.dart';
 class MapLibreOverlay {
   MapLibreOverlay(this._style, {required this.theme, required this.pixelRatio}) {
     _run(() async {
-      for (final source in [networkSource, accuracySource, pinsSource, userSource]) {
+      for (final source in [networkSource, accuracySource, stationsSource, pinsSource, userSource]) {
         await _style.sources.add(GeoJsonSource.data(id: source, data: const GeoJsonData.text(_empty)));
       }
       for (final layer in overlayStyleLayers()) {
@@ -32,6 +32,10 @@ class MapLibreOverlay {
 
   static const networkSource = 'overlay-network';
   static const accuracySource = 'overlay-accuracy';
+
+  /// The network's stations seen from further out, a thousand of them, apart from the other pins: they never change,
+  /// and the map would work them out again at each change of one of those (the Vélib stations' bikes, every minute)
+  static const stationsSource = 'overlay-stations';
   static const pinsSource = 'overlay-pins';
   static const userSource = 'overlay-user';
 
@@ -74,10 +78,16 @@ class MapLibreOverlay {
 
   final _paths = <({MapPath path, String id, int layers})>[];
   var _pathCount = 0;
+  List<MapPath>? _pathsShown;
 
   /// Shows [paths], the first one at the bottom: those in the same look from the start keep their layers, their lines
   /// moved in place when they changed (see [pathChanges]); the others are drawn again in order
   void showPaths(List<MapPath> paths) {
+    // Shown again at each step of the compass: the very same ones most of the time
+    if (identical(paths, _pathsShown)) {
+      return;
+    }
+    _pathsShown = paths;
     final (:kept, :moved) = pathChanges([for (final shown in _paths) shown.path], paths);
     for (final index in moved) {
       final (path: _, :id, :layers) = _paths[index];
@@ -125,7 +135,7 @@ class MapLibreOverlay {
 
   /// Shows the network's [lines], sent again only when they change (the same lines kept from one overlay to the next)
   void showNetwork(List<NetworkLine> lines) {
-    if (listEquals(lines, _network)) {
+    if (identical(lines, _network) || listEquals(lines, _network)) {
       return;
     }
     _network = lines;
@@ -209,31 +219,43 @@ class MapLibreOverlay {
 
   List<MapPin> _pins = const [];
   Color _outline = Colors.white;
-  String? _pinsShown;
+
+  /// The pins of [stationsSource], and those of [pinsSource]
+  final _stationPins = PinSet(stationsSource);
+  final _otherPins = PinSet(pinsSource);
 
   /// Shows [pins], the last ones on top, dots ringed with [outline]
   void showPins(List<MapPin> pins, {required Color outline, required ThemeData theme}) {
+    final look = outline == _outline && theme.brightness == this.theme.brightness;
+    // Shown again at each step of the compass: the very same ones most of the time, all there
+    if (look && identical(pins, _pins) && _stationPins.complete && _otherPins.complete) {
+      return;
+    }
     _pins = pins;
     _outline = outline;
     this.theme = theme;
+    _stationPins.take([for (final pin in pins) if (_isStation(pin)) pin], again: !look);
+    _otherPins.take([for (final pin in pins) if (!_isStation(pin)) pin], again: !look);
     for (final pin in pins) {
       _draw(_imageId(pinImageName(pin, outline)), PinView.boxOf(pin), () => PinView.marker(pin, outline));
     }
     _pushPins();
   }
 
+  static bool _isStation(MapPin pin) => pin.zoom == PinZoom.station || pin.zoom == PinZoom.metroStation;
+
   void _pushPins() {
-    final data = pinsGeoJson(_pins, image: (pin) => _imageId(pinImageName(pin, _outline)), ready: _images.contains);
-    if (data == _pinsShown) {
-      return;
+    for (final set in [_stationPins, _otherPins]) {
+      final data = set.changed((pin) => _imageId(pinImageName(pin, _outline)), _images.contains);
+      if (data != null) {
+        _run(() => _style.sources.updateGeoJsonData(set.source, GeoJsonData.text(data)));
+      }
     }
-    _pinsShown = data;
-    _run(() => _style.sources.updateGeoJsonData(pinsSource, GeoJsonData.text(data)));
   }
 
   /// The pin under [screenPoint] that can be tapped, the one drawn on top
   Future<MapPin?> tappedPin(MapController controller, Offset screenPoint) async {
-    final pins = _pins;
+    final (stations, others) = (_stationPins.pins, _otherPins.pins);
     final features = await controller.queryRenderedFeatures(
       QueryGeometry.point(screenPoint),
       layerIds: const [pinsLayer, turnedPinsLayer, closeUpPinsLayer, metroStationsLayer, stationsLayer, stopDotsLayer, closePinsLayer, stopLinesLayer],
@@ -241,13 +263,17 @@ class MapLibreOverlay {
     MapPin? tapped;
     var top = -1;
     for (final feature in features) {
+      // The stations under the others
+      final station = feature.properties['zoom'] == PinZoom.station.name || feature.properties['zoom'] == PinZoom.metroStation.name;
+      final pins = station ? stations : others;
+      final under = station ? 0 : stations.length;
       final index = switch (feature.properties['pin']) {
         final num value => value.toInt(),
         final String value => int.tryParse(value),
         _ => null,
       };
-      if (index != null && index > top && index < pins.length && pins[index].onTap != null) {
-        top = index;
+      if (index != null && index < pins.length && under + index > top && pins[index].onTap != null) {
+        top = under + index;
         tapped = pins[index];
       }
     }
@@ -310,6 +336,44 @@ class MapLibreOverlay {
       _accuracyShown = circle;
       _run(() => _style.sources.updateGeoJsonData(accuracySource, GeoJsonData.text(circle)));
     }
+  }
+}
+
+/// The pins of a source of the map, sent to it only when they change
+@visibleForTesting
+class PinSet {
+  PinSet(this.source);
+
+  final String source;
+  List<MapPin> pins = const [];
+  String? _shown;
+  bool _stale = true;
+
+  /// Every one of them has its image on the map, and is there
+  bool complete = false;
+
+  /// [pins] from now on; nothing to do when they are the very same ones, unless they are to be drawn [again] (the theme)
+  void take(List<MapPin> pins, {required bool again}) {
+    final same = pins.length == this.pins.length && !again &&
+        Iterable<int>.generate(pins.length).every((index) => identical(pins[index], this.pins[index]));
+    this.pins = pins;
+    if (!same) {
+      _stale = true;
+    }
+  }
+
+  /// What the map is to be given, null when it has it already: those whose [image] is [ready]
+  String? changed(String Function(MapPin pin) image, bool Function(String id) ready) {
+    if (!_stale && complete) {
+      return null;
+    }
+    complete = pins.every((pin) => ready(image(pin)));
+    _stale = false;
+    final data = pinsGeoJson(pins, image: image, ready: ready);
+    if (data == _shown) {
+      return null;
+    }
+    return _shown = data;
   }
 }
 
@@ -441,9 +505,9 @@ List<StyleLayer> overlayStyleLayers() {
         },
       });
   // The upright pins shown at the zooms of [zoom], close up only or not ([MapPin.closeUp])
-  StyleLayer upright(String id, PinZoom zoom, {bool closeUp = false}) => pins(
+  StyleLayer upright(String id, PinZoom zoom, {bool closeUp = false, String source = MapLibreOverlay.pinsSource}) => pins(
         id,
-        MapLibreOverlay.pinsSource,
+        source,
         [
           'all',
           ['==', ['get', 'turned'], false],
@@ -499,8 +563,8 @@ List<StyleLayer> overlayStyleLayers() {
     // around close only, under the stops' lines.
     // From further out, the stations alone (the network's, before the stops of the part shown): the metro's under the
     // trains', closer
-    upright(MapLibreOverlay.metroStationsLayer, PinZoom.metroStation),
-    upright(MapLibreOverlay.stationsLayer, PinZoom.station),
+    upright(MapLibreOverlay.metroStationsLayer, PinZoom.metroStation, source: MapLibreOverlay.stationsSource),
+    upright(MapLibreOverlay.stationsLayer, PinZoom.station, source: MapLibreOverlay.stationsSource),
     upright(MapLibreOverlay.stopDotsLayer, PinZoom.stopDot),
     upright(MapLibreOverlay.closePinsLayer, PinZoom.close),
     upright(MapLibreOverlay.pinsLayer, PinZoom.any),

@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/platform/app_attention.dart';
 import '../../core/platform/app_shown.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/geo.dart';
@@ -16,14 +17,14 @@ import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../remote_config/remote_config.dart';
 
-/// Vehicles of a line and when they were fetched, refreshed every minute while shown, never with the app off screen
-/// (the backend keeps them a minute: the estimated-timetable quota is small)
+/// Vehicles of a line and when they were fetched, refreshed while shown as the backend has new ones (it says when: from
+/// 30 s to a few minutes, the estimated-timetable quota is small), never with the app off screen
 final lineVehiclesProvider = FutureProvider.autoDispose.family<({List<Vehicle> vehicles, DateTime fetchedAt}), String>((ref, lineId) async {
   // Switched off by the backend (its quota in danger): nothing asked
   if (ref.watch(featureDisabledProvider('vehicles'))) {
     return (vehicles: const <Vehicle>[], fetchedAt: DateTime.now());
   }
-  ref.refreshEvery(const Duration(seconds: 60));
+  ref.refreshEvery(const Duration(seconds: 30));
   final vehicles = await ref.mobilityApi.lineVehicles(lineId);
   return (vehicles: vehicles, fetchedAt: DateTime.now());
 });
@@ -32,20 +33,24 @@ final lineVehiclesProvider = FutureProvider.autoDispose.family<({List<Vehicle> v
 /// number, else by its scheduled time there
 typedef RunQuery = ({String lineId, String? vehicle, String? stop, String? trainNumber, DateTime? aimed});
 
-/// A journey of a line, whole (the stops it served with their measured times, its next ones), refreshed every minute
-/// like the line's vehicles, which the backend reads it from; null when the real time doesn't have it
+/// A journey of a line, whole (the stops it served with their measured times, its next ones), refreshed like the line's
+/// vehicles, which the backend reads it from; null when the real time doesn't have it
 final vehicleRunProvider = FutureProvider.autoDispose.family<VehicleRun?, RunQuery>((ref, query) async {
   if (ref.watch(featureDisabledProvider('vehicles'))) {
     return null;
   }
-  ref.refreshEvery(const Duration(seconds: 60));
+  ref.refreshEvery(const Duration(seconds: 30));
   return ref.mobilityApi.lineRun(query.lineId,
       vehicle: query.vehicle, stop: query.stop, trainNumber: query.trainNumber, aimed: query.aimed);
 });
 
-/// Ticks every second while a line's vehicles are shown and the app is on screen, so that they glide along their path
+/// Ticks every second while a line's vehicles are shown and the app is on screen, so that they glide along their path;
+/// not for a window left open for nobody (their real time is no longer asked then)
 final vehicleClockProvider = StreamProvider.autoDispose<DateTime>(
-  (ref) => clockEvery(const Duration(seconds: 1), shown: ref.watch(appShownProvider)),
+  (ref) => clockEvery(
+    const Duration(seconds: 1),
+    shown: ref.watch(appShownProvider) && ref.watch(attendedProvider.select((attention) => attention != Attention.gone)),
+  ),
 );
 
 /// Where a vehicle is on its branch's path
@@ -149,6 +154,9 @@ class BranchPath {
   final MeasuredPolyline line;
   final List<String> stopIds;
   final List<double> stopAlongs = [];
+
+  /// The stop areas it serves
+  late final Set<String> served = stopIds.toSet();
 
   /// The stretches of the path through its stops not in [served], each from the served stop before them to the one
   /// after (the path's end where there is none): what it adds to a path drawn through [served]

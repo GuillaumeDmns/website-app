@@ -381,7 +381,7 @@ class _DepartureList extends ConsumerWidget {
           },
           onLongPress: follow(row, row.destination, row.departures.firstOrNull),
           followed: follows(row.line, row.destination, row.departures),
-        );
+        ).still();
 
     final groups = _groups(rows);
     // The lines without departure in the next two hours, what their service says in their place (closed ones aside: their
@@ -453,7 +453,7 @@ class _DepartureList extends ConsumerWidget {
                 onTap: () => openDepartureVehicle(context, line: group.first.line, stopId: stop.id, departure: train.departure, destination: train.destination),
                 onLongPress: follow(group.first, train.destination, train.departure),
                 followed: follows(group.first.line, train.destination, [train.departure]),
-              ),
+              ).still(),
             ]
           else
             for (final (index, row) in group.indexed) ...[

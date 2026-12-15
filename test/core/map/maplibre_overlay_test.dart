@@ -99,6 +99,31 @@ void main() {
     expect((data['features']! as List).first, containsPair('geometry', {'type': 'Point', 'coordinates': [2.3470, 48.8584]}));
   });
 
+  test('the pins are sent to the map only when they change', () {
+    const at = LatLng(48.8584, 2.3470);
+    const station = MapPin(point: at, color: Color(0xFF101215), zoom: PinZoom.station, image: 'station', child: SizedBox());
+    MapPin bikes(int count) => MapPin(point: at, color: const Color(0xFF0A8F4E), image: 'bikes-$count', child: const SizedBox());
+    final set = PinSet('source');
+    final ready = <String>{'station', 'bikes-1'};
+    String? send(List<MapPin> pins, {bool again = false}) {
+      set.take(pins, again: again);
+      return set.changed((pin) => pin.image!, ready.contains);
+    }
+
+    final one = bikes(1);
+    expect(send([station, one]), contains('bikes-1'));
+    expect(set.complete, isTrue);
+    // The same ones in another list, or others that look the same: nothing
+    expect(send([station, one]), isNull);
+    expect(send([station, bikes(1)]), isNull);
+    // One without its image yet: the others meanwhile, then it once it is drawn
+    expect(send([station, bikes(2)]), isNot(contains('bikes')));
+    expect(set.complete, isFalse);
+    ready.add('bikes-2');
+    expect(set.changed((pin) => pin.image!, ready.contains), contains('bikes-2'));
+    expect(set.changed((pin) => pin.image!, ready.contains), isNull);
+  });
+
   test("a dot's image is named after its look, the same look the same image", () {
     const pin = MapPin(point: LatLng(48.8584, 2.3470), color: Color(0xFF0A8F4E), icon: Icons.directions_transit, size: 22);
     expect(pinImageName(pin, Colors.white), pinImageName(pin, Colors.white));
@@ -156,6 +181,9 @@ void main() {
     final stations = layers[3] as SymbolStyleLayer;
     expect((stations.minZoom, stations.maxZoom), (PinZoom.stationZoom, PinZoom.stopDotZoom));
     expect(stations.filter.toString(), contains('station'));
+    // Apart from the other pins, which change under them every minute
+    expect([for (final layer in layers) if (layer.toJson()['source'] == MapLibreOverlay.stationsSource) layer.id],
+        [MapLibreOverlay.metroStationsLayer, MapLibreOverlay.stationsLayer]);
     // The stops, by the map itself as it zooms: their dots from a part of the town until their lines show, nothing
     // further out
     final dots = layers[4] as SymbolStyleLayer;

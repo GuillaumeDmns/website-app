@@ -73,6 +73,7 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
     _lifecycle;
     ref.watch(placeShortcutsSyncProvider);
     ref.watch(telemetryProvider);
+    ref.watch(widgetsOnLeavingProvider);
     final locale = ref.watch(localeProvider);
     // A message ("Favori supprimé · Annuler") is about the page it was shown on: gone with it (it followed the user
     // across pages, covering GO's button), and with the language (the messenger is above the tree rebuilt for it)

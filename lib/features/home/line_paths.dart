@@ -85,11 +85,15 @@ final busLinePathsProvider = FutureProvider.autoDispose<List<KindLine>>((ref) as
   return [for (final line in paths) networkLine(line)];
 });
 
+/// The lines of the home map, but those of the kinds [hidden]: the guided ones, and the buses close up
+(List<KindLine> guided, List<KindLine> buses) homeLines(WidgetRef ref, Set<ModeKind> hidden) => (
+      ref.watch(guidedLinePathsProvider).value ?? const <KindLine>[],
+      hidden.contains(ModeKind.bus) ? const <KindLine>[] : ref.watch(busLinePathsProvider).value ?? const <KindLine>[],
+    );
+
 /// The lines the home map draws under its stops, those of the kinds shown: the buses (close up) under the trams, the
 /// trams under the metro and the trains (the backend's order: metro, trains, trams, buses)
-List<NetworkLine> homeNetwork(WidgetRef ref, Set<ModeKind> hidden) {
-  final guided = ref.watch(guidedLinePathsProvider).value ?? const <KindLine>[];
-  final buses = hidden.contains(ModeKind.bus) ? const <KindLine>[] : ref.watch(busLinePathsProvider).value ?? const <KindLine>[];
+List<NetworkLine> homeNetwork(List<KindLine> guided, List<KindLine> buses, Set<ModeKind> hidden) {
   int rank(ModeKind kind) => switch (kind) {
         ModeKind.bus || ModeKind.bikes => 0,
         ModeKind.tram => 1,
