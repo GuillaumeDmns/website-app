@@ -28,6 +28,7 @@ class MapPin {
     this.closeUp = false,
     this.zoom = PinZoom.any,
     this.opacity = 1,
+    this.motion,
   }) : assert(child == null || image != null, 'A pin drawn by a child names its image');
 
   /// Where [closeUp] pins start showing: a few streets on the screen, a station's ways in and out apart
@@ -65,8 +66,68 @@ class MapPin {
   /// How much of it shows: below 1, faded (a line's stops off the ride of the vehicle followed)
   final double opacity;
 
+  /// Moves on its own (a line's vehicle and its callout): the map puts it where [PinMotion.at] says at each of its
+  /// steps, turned the way it goes when it has a [rotation]; [point] and [rotation] are where it was when the overlay
+  /// was made (the tests' map, the boxes of a screen reader). Shown at every zoom.
+  final PinMotion? motion;
+
   /// Shown at [zoom], MapLibre's (its world 512 px wide at zoom 0; flutter_map's is one more)
   bool shownAt(double zoom) => (!closeUp || zoom >= closeUpZoom) && this.zoom.shows(zoom);
+}
+
+/// Where something that moves on its own is at any time (a vehicle along its line): the map moves it itself between two
+/// overlays, as often as it moves a fraction of a pixel on the screen ([MapMotion]), instead of the page making a new
+/// overlay for each of its steps
+abstract interface class PinMotion {
+  /// Where it is at [time] and the way it goes (degrees clockwise from north); null when it is nowhere
+  ({LatLng point, double heading})? at(DateTime time);
+
+  /// How fast it goes at [time] (m/s), 0 standing
+  double speedAt(DateTime time);
+
+  /// When it may move next, from [time]: [time] itself while it moves, when it leaves while it stands, null when it
+  /// stands until it is given a new motion
+  DateTime? movesAfter(DateTime time);
+}
+
+/// How often the map moves what moves on its own ([PinMotion]): each time the fastest of them has gone [step] pixels on
+/// the screen (half a pixel: it glides), at most every [fastest], at least every [slowest] while something moves. A
+/// metro followed from its page goes 3 to 4 px a second: 8 steps a second, the camera with it in the same frame; a whole
+/// line on the screen, 1 or 2 px a second: one to four steps, only the vehicles sent to the map; nothing while they all
+/// stand.
+abstract final class MapMotion {
+  static const step = 0.5;
+  static const fastest = Duration(milliseconds: 40);
+  static const slowest = Duration(seconds: 1);
+
+  /// A wait while everything stands and nothing says when it leaves
+  static const idle = Duration(minutes: 1);
+
+  /// Meters a pixel covers at [zoom] (MapLibre's: its world 512 px wide at zoom 0) and [latitude]
+  static double metersPerPixel(double latitude, double zoom) =>
+      40075016.686 * math.cos(latitude * math.pi / 180) / (512 * math.pow(2, zoom));
+
+  /// The wait before the next step for something going [speed] m/s at [latitude] seen at [zoom]: null when it doesn't
+  /// move
+  static Duration? delay(double speed, double latitude, double zoom) {
+    if (speed <= 0) {
+      return null;
+    }
+    final pixels = speed / metersPerPixel(latitude, zoom);
+    final micros = (step / pixels * 1e6).round();
+    return Duration(microseconds: micros.clamp(fastest.inMicroseconds, slowest.inMicroseconds));
+  }
+
+  /// The wait before the next step of things going [speed] m/s at most ([delay]); all standing, until [wake], when the
+  /// first of them may leave ([PinMotion.movesAfter]; [idle] at most), null when none will
+  static Duration? wait(double speed, double latitude, double zoom, {DateTime? wake, required DateTime now}) {
+    final moving = delay(speed, latitude, zoom);
+    if (moving != null || wake == null) {
+      return moving;
+    }
+    final until = wake.difference(now);
+    return until < fastest ? fastest : until > idle ? idle : until;
+  }
 }
 
 /// The zooms a pin shows at (MapLibre's): a stop is nothing on the map from far out (the stops would cover it), a
@@ -164,12 +225,13 @@ class MapFollow {
     this.overhead = false,
     this.user = false,
     this.icon,
+    this.motion,
   });
 
   /// From overhead, north up, [position] in the middle of what is left above the panel, a few streets around ([zoom]):
   /// a vehicle moves too fast to be followed close up
-  const MapFollow.overhead(LatLng position, {bool user = false, double zoom = 15, IconData? icon})
-      : this(position: position, bearing: 0, zoom: zoom, overhead: true, user: user, icon: icon);
+  const MapFollow.overhead(LatLng position, {bool user = false, double zoom = 15, IconData? icon, PinMotion? motion})
+      : this(position: position, bearing: 0, zoom: zoom, overhead: true, user: user, icon: icon, motion: motion);
 
   final LatLng position;
 
@@ -196,14 +258,20 @@ class MapFollow {
   /// vehicle's pictogram for a vehicle
   final IconData? icon;
 
+  /// The place followed moves on its own (a vehicle followed): the camera goes with it at each of the map's steps
+  /// ([MapMotion]), in the same frame as the vehicle; [position] is where it was when the overlay was made
+  final PinMotion? motion;
+
   /// On foot or by bike: tilted, the way ahead seen further than from straight above
   static const firstPersonPitch = 45.0;
 
   MapFollow withBearing(double bearing) => MapFollow(
-      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon);
+      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon,
+      motion: motion);
 
   MapFollow withPosition(LatLng position) => MapFollow(
-      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon);
+      position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon,
+      motion: motion);
 
   /// The camera showing [other] only has to move a little, at once (no animation): a smoothed position redrawn several
   /// times a second, or the compass turning it
@@ -249,6 +317,7 @@ class MapFollow {
             overhead: target.overhead,
             user: target.user,
             icon: target.icon,
+            motion: target.motion,
           );
   }
 

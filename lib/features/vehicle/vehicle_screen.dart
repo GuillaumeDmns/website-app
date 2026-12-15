@@ -13,6 +13,7 @@ import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/utils/colors.dart';
+import '../../core/utils/kept.dart';
 import '../../core/utils/punctuality.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/departure_time.dart';
@@ -27,6 +28,7 @@ import '../journey/journey_labels.dart';
 import '../lines/line_screen.dart';
 import '../lines/line_vehicles.dart';
 import '../lines/vehicle_sheet.dart';
+import '../lines/vehicle_track.dart';
 import '../lines/widgets/vehicle_follow_card.dart';
 import 'vehicle_ride.dart';
 
@@ -84,6 +86,14 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
   final _paths = Expando<BranchPath>();
 
   BranchPath _pathOf(LineBranch branch) => _paths[branch] ??= BranchPath(branch);
+
+  /// Where it runs from the last fetch on ([VehicleTrack]), going on from where it was shown before the fetch; the map
+  /// moves it, and the camera following it, along it in between
+  VehicleTrack? _track;
+  final _trackKept = Kept<VehicleTrack?>();
+
+  VehicleTrack? _trackOf(Vehicle vehicle, DateTime fetchedAt, TransportMode mode, BranchPath path) =>
+      _track = _trackKept.of([vehicle, fetchedAt, path], () => VehicleTrack.of(vehicle, fetchedAt, mode, path)?.continuing(_track, DateTime.now()));
 
   RunQuery get _query => (
         lineId: widget.lineId,
@@ -147,16 +157,18 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     }
     final vehicle = found ?? known;
     final branch = detail == null ? null : rideBranch(detail, vehicle, run);
+    final track = found == null || fetched == null || branch == null ? null : _trackOf(found, fetched.fetchedAt, mode, _pathOf(branch));
     final placed = vehicle == null || fetched == null || found == null
         ? null
-        : vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
+        : track?.stateAt(now) ??
+            vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
     final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
     // Its journey looked for, or the line's vehicles
     final waiting = vehicle == null && run == null && (runAsync.isLoading || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
 
     final overlay = detail == null || line == null
         ? MapOverlay.empty
-        : _overlay(context, detail, line, branch, run, ride, placed, now, settled: !waiting);
+        : _overlay(context, detail, line, branch, run, ride, placed, track, now, settled: !waiting);
     return PopScope(
       // Back while following: following stops, the vehicle's page stays
       canPop: !_following,
@@ -218,6 +230,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     VehicleRun? run,
     RideData ride,
     ({Vehicle vehicle, double progress})? placed,
+    VehicleTrack? track,
     DateTime now, {
     required bool settled,
   }) {
@@ -228,8 +241,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
           for (final stop in branch.stops) stop.id: stop,
     };
     final path = branch == null ? null : _pathOf(branch);
-    final along = placed == null || path == null ? null : path.alongOf(placed.vehicle, placed.progress)?.along;
-    final place = placed == null || path == null ? null : path.place(placed.vehicle, placed.progress);
+    final along = placed == null || path == null ? null : track?.alongAt(now) ?? path.alongOf(placed.vehicle, placed.progress)?.along;
+    final place = placed == null || path == null ? null : track?.placeAt(now) ?? path.place(placed.vehicle, placed.progress);
     final others = [
       for (final direction in detail.directions)
         for (final other in direction.branches)
@@ -308,9 +321,10 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
             label: vehicleLabel(placed.vehicle, now, line.mode),
             childSize: Size.square(VehicleCapsule.boxSize(selected: true)),
             image: VehicleCapsule.imageName(line, atStop: atStop, selected: true),
+            motion: track,
             child: VehicleCapsule(line: line, atStop: atStop, selected: true),
           ),
-          vehicleCalloutPin(placed.vehicle, now, line.mode, atStop: atStop, at: place.point, fontFamily: fontFamily),
+          vehicleCalloutPin(placed.vehicle, now, line.mode, atStop: atStop, at: place.point, motion: track, fontFamily: fontFamily),
         ],
       ],
       fit: _fit ?? const [],
@@ -332,6 +346,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         mode: line.mode,
       ),
       icon: modeIcon(line.mode),
+      // The camera goes with it between two overlays, halfway to its next stop
+      motion: track == null ? null : HalfwayTo(track, next),
     ));
   }
 

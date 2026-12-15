@@ -99,6 +99,42 @@ void main() {
     expect((data['features']! as List).first, containsPair('geometry', {'type': 'Point', 'coordinates': [2.3470, 48.8584]}));
   });
 
+  test('the pins moving on their own where they are at the time, turned the way they go, their callout upright', () {
+    const at = LatLng(48.8584, 2.3470);
+    final now = DateTime.utc(2026, 12, 15, 8);
+    final motion = _Motion((point: const LatLng(48.86, 2.35), heading: 75.04));
+    final pins = [
+      MapPin(point: at, color: const Color(0xFF1F2933), rotation: 90, image: 'vehicle', motion: motion, child: const SizedBox()),
+      MapPin(point: at, color: const Color(0xFF101215), above: true, image: 'callout', motion: motion, child: const SizedBox()),
+      MapPin(point: at, color: const Color(0xFF1F2933), rotation: 90, image: 'nowhere', motion: _Motion(null), child: const SizedBox()),
+    ];
+    final data = jsonDecode(movingGeoJson(pins, now, image: (pin) => pin.image!, ready: (_) => true)) as Map<String, Object?>;
+    final features = [for (final feature in data['features']! as List) feature as Map];
+    Map properties(int index) => features[index]['properties'] as Map;
+
+    expect(features[0]['geometry'], {'type': 'Point', 'coordinates': [2.35, 48.86]});
+    expect(properties(0), containsPair('rotate', 75.0));
+    expect(properties(0)['turned'], isTrue);
+    expect(features[1]['geometry'], {'type': 'Point', 'coordinates': [2.35, 48.86]});
+    expect(properties(1)['turned'], isFalse);
+    expect(properties(1)['anchor'], 'bottom');
+    // Nowhere on its motion: where the overlay put it
+    expect(features[2]['geometry'], {'type': 'Point', 'coordinates': [2.3470, 48.8584]});
+    expect(properties(2), containsPair('rotate', 90));
+    // Told apart from the others when tapped
+    expect([for (var i = 0; i < 3; i++) properties(i)['moving']], [true, true, true]);
+    expect([for (var i = 0; i < 3; i++) properties(i)['pin']], [0, 1, 2]);
+  });
+
+  test('the map moves what moves as it goes half a pixel, waits for a departure while all stand, then for nothing', () {
+    final now = DateTime.utc(2026, 12, 15, 8);
+    expect(MapMotion.wait(12.7, 48.85, 14, now: now), MapMotion.delay(12.7, 48.85, 14));
+    expect(MapMotion.wait(0, 48.85, 14, wake: now.add(const Duration(seconds: 12)), now: now), const Duration(seconds: 12));
+    expect(MapMotion.wait(0, 48.85, 14, wake: now, now: now), MapMotion.fastest);
+    expect(MapMotion.wait(0, 48.85, 14, wake: now.add(const Duration(hours: 1)), now: now), MapMotion.idle);
+    expect(MapMotion.wait(0, 48.85, 14, now: now), isNull);
+  });
+
   test('the pins are sent to the map only when they change', () {
     const at = LatLng(48.8584, 2.3470);
     const station = MapPin(point: at, color: Color(0xFF101215), zoom: PinZoom.station, image: 'station', child: SizedBox());
@@ -149,7 +185,8 @@ void main() {
 
   test(
       "the overlay's layers from the bottom: the network, the circle, the close-up pins, the stops' dots, the Vélib "
-      "stations, the pins, the turned pins (a line's vehicles, over its stops), the stops' lines, the heading, the dot", () {
+      "stations, the pins, the turned pins (a line's vehicles, over its stops), the stops' lines, the heading, the dot; "
+      "those moving on their own with the pins of their kind", () {
     // The network's lines at the bottom, under the paths (added over it, under the accuracy's circle)
     final all = overlayStyleLayers();
     expect(all.first.id, MapLibreOverlay.networkLayer);
@@ -164,7 +201,9 @@ void main() {
       MapLibreOverlay.stopDotsLayer,
       MapLibreOverlay.closePinsLayer,
       MapLibreOverlay.pinsLayer,
+      MapLibreOverlay.movingPinsLayer,
       MapLibreOverlay.turnedPinsLayer,
+      MapLibreOverlay.movingTurnedLayer,
       MapLibreOverlay.stopLinesLayer,
       MapLibreOverlay.headingLayer,
       MapLibreOverlay.userLayer,
@@ -189,7 +228,7 @@ void main() {
     final dots = layers[4] as SymbolStyleLayer;
     expect((dots.minZoom, dots.maxZoom), (PinZoom.stopDotZoom, PinZoom.stopLinesZoom));
     expect(dots.filter.toString(), contains('stopDot'));
-    final lines = layers[8] as SymbolStyleLayer;
+    final lines = layers[10] as SymbolStyleLayer;
     expect((lines.minZoom, lines.maxZoom), (PinZoom.stopLinesZoom, 24));
     expect(lines.filter.toString(), contains('stopLines'));
     // The Vélib stations around from a neighbourhood on the screen, under the stops' lines
@@ -197,16 +236,23 @@ void main() {
     expect((close.minZoom, close.maxZoom), (PinZoom.stopLinesZoom, 24));
     expect(close.filter.toString(), contains('close'));
     expect(layers[6].filter.toString(), contains('any'));
-    expect(layers[7], isA<SymbolStyleLayer>());
-    expect(layout(layers[7]), containsPair('icon-rotation-alignment', 'map'));
+    expect(layers[8], isA<SymbolStyleLayer>());
+    expect(layout(layers[8]), containsPair('icon-rotation-alignment', 'map'));
     // The vehicles smaller further out, where a whole line is on the screen
-    expect(layout(layers[7]), containsPair('icon-size', turnedPinSize));
+    expect(layout(layers[8]), containsPair('icon-size', turnedPinSize));
+    // The pins moving on their own from a source of their own, sent alone as they move: a vehicle's callout over the
+    // pins, the vehicles over the turned ones
+    expect([for (final layer in layers) if (layer.toJson()['source'] == MapLibreOverlay.movingSource) layer.id],
+        [MapLibreOverlay.movingPinsLayer, MapLibreOverlay.movingTurnedLayer]);
+    expect(layout(layers[7]), containsPair('icon-rotation-alignment', 'viewport'));
+    expect(layout(layers[9]), containsPair('icon-rotation-alignment', 'map'));
+    expect(layout(layers[9]), containsPair('icon-size', turnedPinSize));
     expect(layout(layers[6]), containsPair('icon-rotation-alignment', 'viewport'));
     // Images made at the screen's density and the map told so: shown at their size, no icon-size
     expect(layout(layers[6]).containsKey('icon-size'), isFalse);
     expect(layout(layers[6]), containsPair('icon-allow-overlap', true));
     // The heading lies on the map; the circle too
-    expect(layout(layers[9]), containsPair('icon-pitch-alignment', 'map'));
+    expect(layout(layers[11]), containsPair('icon-pitch-alignment', 'map'));
     expect(layers[0].toJson()['paint'], containsPair('circle-pitch-alignment', 'map'));
   });
 
@@ -262,4 +308,20 @@ void main() {
     // ['*', width, ['get', 'weight']] and ['*', ['get', 'offset'], width, ['get', 'weight']]
     expect([for (final value in values(networkLineOffset)) (value as List)[2]], [for (final value in values(networkLineWidth)) (value as List)[1]]);
   });
+}
+
+/// A motion standing at [place]
+class _Motion implements PinMotion {
+  _Motion(this.place);
+
+  final ({LatLng point, double heading})? place;
+
+  @override
+  ({LatLng point, double heading})? at(DateTime time) => place;
+
+  @override
+  double speedAt(DateTime time) => 0;
+
+  @override
+  DateTime? movesAfter(DateTime time) => null;
 }
