@@ -399,7 +399,7 @@ class GoStationAccess extends StatelessWidget {
   if (next == null) {
     return null;
   }
-  return (time: next.departure.time, later: next.departure.time.difference(margin.departure).roundedMinutes);
+  return (time: shownDeparture(next.departure.time, next.departure), later: next.departure.time.difference(margin.departure).roundedMinutes);
 }
 
 /// Minutes as Citymapper writes them on a walk: `< 1 min`, `3 min`

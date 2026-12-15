@@ -122,7 +122,7 @@ class GoWalkCard extends ConsumerWidget {
       MarginLevel.ahead => GoContextLine(
           icon: Icons.check_circle,
           text: [
-            context.l10n.goMarginAheadOf((margin.margin.inSeconds / 60).floor(), ride.section.line?.label ?? '', formatClock(margin.departure)),
+            context.l10n.goMarginAheadOf((margin.margin.inSeconds / 60).floor(), ride.section.line?.label ?? '', formatClock(margin.shown)),
             ?platformLabel(ride.section.line, vehicle?.platform),
           ].join(' · '),
           color: colors.live,

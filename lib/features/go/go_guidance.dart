@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../../core/api/models.dart';
 import '../../core/utils/geo.dart';
+import '../../core/utils/punctuality.dart';
 import '../../l10n/l10n.dart';
 import '../../core/map/map_overlay.dart';
 import 'go_state.dart';
@@ -191,6 +192,13 @@ String turnLabel(int direction) => switch (direction) {
       _ => currentL10n.goTurnRight,
     };
 
+/// The time GO prints for a ride leaving at [departure] ([vehicle] its real time, when known), the same on every card,
+/// in the notification and in its sentences: the app's one rule ([shownTime]), the planned time while the real one is
+/// less than 2 min off it (12 December, one RER A at 21:58 on its departures card and 21:59 on the next one). What is
+/// counted (the minutes left, the time to spare) stays the real time's
+DateTime shownDeparture(DateTime departure, Departure? vehicle) =>
+    shownTime(departure, vehicle?.aimedTime, delayed: vehicle?.delayed ?? false);
+
 enum MarginLevel {
   /// A minute or more to spare
   ahead,
@@ -203,7 +211,8 @@ enum MarginLevel {
 }
 
 /// Time to spare walking to the next ride: its departure, less now and the walk left at the user's pace
-typedef WalkMargin = ({Duration margin, MarginLevel level, DateTime departure});
+/// ([shown]: that departure as GO prints it, [shownDeparture])
+typedef WalkMargin = ({Duration margin, MarginLevel level, DateTime departure, DateTime shown});
 
 /// Usual walking pace when the user's own isn't known yet (m/s)
 const defaultWalkSpeed = 1.2;
@@ -230,7 +239,7 @@ WalkMargin? walkMargin(GoState state, DateTime now) {
       : margin >= Duration.zero
           ? MarginLevel.hurry
           : MarginLevel.late;
-  return (margin: margin, level: level, departure: departure);
+  return (margin: margin, level: level, departure: departure, shown: shownDeparture(departure, vehicle));
 }
 
 /// The user's pace on [step] (m/s): measured when known, within what is usual on foot or by bike
