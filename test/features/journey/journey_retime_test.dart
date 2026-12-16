@@ -214,4 +214,112 @@ void main() {
     // Stop times move too
     expect(shifted.sections[3].stops.last.time, planned.sections[3].stops.last.time!.add(const Duration(minutes: 5)));
   });
+
+  group('other lines doing a ride', () {
+    // Walk 5 min to Châtelet, metro 1 planned at 8:10 to Gare de Lyon (8 min), the RER A doing it too
+    final shared = journey([
+      walk(at(0), 300),
+      transit(at(10), 480, to: gareDeLyon).copyWith(alternatives: [rerA]),
+    ]);
+
+    test('merges their departures in the order they leave, each with its line', () {
+      final key = (lineId: metro1.id, from: chatelet.id, to: gareDeLyon.id, after: null);
+      final other = (lineId: rerA.id, from: chatelet.id, to: gareDeLyon.id, after: null);
+      final lookup = lookupOf({metro1.id: [ride(at(10)), ride(at(20))], rerA.id: [ride(at(14))]});
+
+      final merged = mergedRides(key, [other], lookup)!;
+
+      expect(merged.map((ride) => ride.departure.time), [at(10), at(14), at(20)]);
+      expect(merged.map((ride) => ride.lineId), [metro1.id, rerA.id, metro1.id]);
+      // Its own line's alone, as they are, without others
+      expect(mergedRides(key, const [], lookup)!.first.lineId, isNull);
+      // Its own unknown: unknown; another one unknown: left out
+      expect(mergedRides(other, [key], lookupOf({})), isNull);
+      expect(mergedRides(key, [(lineId: 'C09999', from: chatelet.id, to: gareDeLyon.id, after: null)], lookup), hasLength(2));
+      expect(alternativeKeys(shared.sections[1], key), [other]);
+    });
+
+    test('never takes two lines\' departures for the same one', () {
+      final a = ride(at(10)).copyWith(lineId: metro1.id);
+      final b = ride(at(10)).copyWith(lineId: rerA.id);
+
+      expect(sameRide(a, b), isFalse);
+      expect(sameRide(a, ride(at(10))), isTrue);
+    });
+
+    test('keeps the planned departure while it can be caught, even with another line leaving first', () {
+      final retimed = retimeJourney(
+        shared,
+        lookup: lookupOf({metro1.id: [ride(at(10)), ride(at(20))], rerA.id: [ride(at(7)), ride(at(8))]}),
+        now: now,
+      );
+
+      final section = retimed.journey.sections[1];
+      expect(section.departure, at(10));
+      expect(section.line, metro1);
+      expect(section.alternatives, [rerA]);
+      expect(retimed.rides[1]!.alternatives.single.lineId, rerA.id);
+    });
+
+    test('takes the first departure catchable among the lines once the planned one is gone, on its line', () {
+      // Leaving at 8:08, at the station at 8:13: the metro of 8:10 is gone, the RER A of 8:14 is the first one
+      final retimed = retimeJourney(
+        shared,
+        lookup: lookupOf({
+          metro1.id: [ride(at(10)), ride(at(20))],
+          rerA.id: [ride(at(14), ride: const Duration(minutes: 4))],
+        }),
+        now: at(8),
+      );
+
+      final section = retimed.journey.sections[1];
+      expect(section.departure, at(14));
+      expect(section.arrival, at(18));
+      expect(section.line, rerA);
+      expect(section.alternatives, [metro1]);
+      expect(retimed.rides[1]!.ride!.lineId, rerA.id);
+    });
+
+    test('of the departures leaving the same minute, the one arriving first, whatever its line', () {
+      final retimed = retimeJourney(
+        shared,
+        lookup: lookupOf({
+          metro1.id: [ride(at(15), ride: const Duration(minutes: 8))],
+          rerA.id: [ride(at(15), ride: const Duration(minutes: 3))],
+        }),
+        now: at(8),
+      );
+
+      expect(retimed.journey.sections[1].line, rerA);
+      expect(retimed.journey.sections[1].arrival, at(18));
+    });
+
+    test('takes another line\'s departure chosen by the user', () {
+      final chosen = ride(at(20)).copyWith(lineId: rerA.id);
+      final retimed = retimeJourney(
+        shared,
+        lookup: lookupOf({metro1.id: [ride(at(10)), ride(at(20))], rerA.id: [ride(at(20), ride: const Duration(minutes: 3))]}),
+        now: now,
+        choices: {1: chosen},
+      );
+
+      final section = retimed.journey.sections[1];
+      expect(section.line, rerA);
+      // Its own, not the metro of the same minute
+      expect(section.arrival, at(23));
+    });
+
+    test('GO follows its line alone', () {
+      final retimed = retimeJourney(
+        shared,
+        lookup: lookupOf({metro1.id: [ride(at(10)), ride(at(20))], rerA.id: [ride(at(14))]}),
+        now: at(8),
+        alternatives: false,
+      );
+
+      expect(retimed.journey.sections[1].departure, at(20));
+      expect(retimed.journey.sections[1].line, metro1);
+      expect(retimed.rides[1]!.alternatives, isEmpty);
+    });
+  });
 }

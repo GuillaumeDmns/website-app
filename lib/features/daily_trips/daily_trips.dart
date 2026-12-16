@@ -175,7 +175,7 @@ List<JourneyOption> upcomingTrips(JourneyOption trip, {required RideLookup looku
   final first = retimeJourney(trip, lookup: lookup, now: now);
   final plan = first.rides[index];
   final taken = plan?.ride;
-  final list = plan == null ? null : lookup(plan.key);
+  final list = plan == null ? null : planRides(plan, lookup);
   if (taken == null || list == null) {
     return [first.journey];
   }

@@ -10,10 +10,14 @@ typedef RideLookup = List<Ride>? Function(RideKey key);
 
 /// A ride of a retimed journey
 class RidePlan {
-  const RidePlan({required this.key, required this.ride, required this.earliest});
+  const RidePlan({required this.key, required this.ride, required this.earliest, this.alternatives = const []});
 
   /// Its departures, from the earliest boarding time
   final RideKey key;
+
+  /// The departures of its other lines doing the same ride ([JourneySection.alternatives]), merged with [key]'s (see
+  /// [mergedRides])
+  final List<RideKey> alternatives;
 
   /// The departure taken, null when its departures are unknown
   final Ride? ride;
@@ -53,8 +57,39 @@ RideKey? rideKey(JourneySection section, DateTime earliest, DateTime now) {
   return (lineId: lineId, from: from, to: to, after: after);
 }
 
-/// Same departure in two lists (refreshes, or the list of another start time)
+/// Keys of the departures of [section]'s other lines ([JourneySection.alternatives]) doing the ride of [key]
+List<RideKey> alternativeKeys(JourneySection section, RideKey key) => [
+      for (final line in section.alternatives)
+        if (line.id.isNotEmpty && line.id != key.lineId) (lineId: line.id, from: key.from, to: key.to, after: key.after),
+    ];
+
+/// The departures of [key]'s line merged with those of [alternatives] (each with its [Ride.lineId]), in the order they
+/// leave: those of a line still unknown left out. Null while [key]'s own are unknown; [key]'s alone, as they are,
+/// without alternatives.
+List<Ride>? mergedRides(RideKey key, List<RideKey> alternatives, RideLookup lookup) {
+  final own = lookup(key);
+  if (own == null || alternatives.isEmpty) {
+    return own;
+  }
+  final merged = [
+    for (final ride in own) ride.copyWith(lineId: key.lineId),
+    for (final other in alternatives)
+      for (final ride in lookup(other) ?? const <Ride>[]) ride.copyWith(lineId: other.lineId),
+  ];
+  // (stable: a line's own order kept between departures of the same time)
+  mergeSort(merged, compare: (a, b) => a.departure.time.compareTo(b.departure.time));
+  return merged;
+}
+
+/// The departures of [plan]: its line's and its other lines' (see [mergedRides])
+List<Ride>? planRides(RidePlan plan, RideLookup lookup) => mergedRides(plan.key, plan.alternatives, lookup);
+
+/// Same departure in two lists (refreshes, or the list of another start time): never two lines' (a list without
+/// lines, [Ride.lineId], is any line's)
 bool sameRide(Ride a, Ride b) {
+  if (a.lineId != null && b.lineId != null && a.lineId != b.lineId) {
+    return false;
+  }
   final x = a.departure;
   final y = b.departure;
   if (x.trainNumber != null && y.trainNumber != null) {
@@ -84,7 +119,11 @@ bool sameTrip(JourneyOption a, JourneyOption b) {
 /// - walks follow the ride before them, waits fill the time until the ride after, and the sections before the first
 ///   ride end when it leaves;
 /// - a ride on a departure whose stops are known stops where that one does: a direct train skips some of the planned
-///   train's.
+///   train's;
+/// - with [alternatives], a ride's departures are those of its line and of its other lines doing the same ride
+///   ([JourneySection.alternatives], [mergedRides]): once its planned departure can't be caught, the first one
+///   catchable among them (of those leaving the same minute, the one arriving first), the ride then on that one's
+///   line ([Ride.lineId]), its other lines the planned one and the rest. GO follows the line of its journey alone.
 ///
 /// Sections before [from] are kept as they are (GO mode: the part already done). [lookup] gives the departures of
 /// a ride; without them its planned times are kept, or moved after the previous ride.
@@ -94,6 +133,7 @@ RetimedJourney retimeJourney(
   required DateTime now,
   Map<int, Ride> choices = const {},
   int from = 0,
+  bool alternatives = true,
 }) {
   final sections = [...journey.sections];
   final rides = <int, RidePlan>{};
@@ -118,7 +158,8 @@ RetimedJourney retimeJourney(
       case SectionKind.transit:
         final earliest = cursor;
         final key = rideKey(section, earliest, now);
-        final list = key == null ? null : lookup(key);
+        final others = key == null || !alternatives ? const <RideKey>[] : alternativeKeys(section, key);
+        final list = key == null ? null : mergedRides(key, others, lookup);
         final ride = _choose(section, list, choices[i], earliest);
 
         final DateTime departure;
@@ -130,9 +171,9 @@ RetimedJourney retimeJourney(
           departure = section.departure.isBefore(earliest.subtract(_tolerance)) ? earliest : section.departure;
           arrival = departure.add(Duration(seconds: section.duration));
         }
-        sections[i] = _moved(section, departure, arrival, ride);
+        sections[i] = _onLineOf(_moved(section, departure, arrival, ride), ride);
         if (key != null) {
-          rides[i] = RidePlan(key: key, ride: ride, earliest: earliest);
+          rides[i] = RidePlan(key: key, ride: ride, earliest: earliest, alternatives: others);
         }
 
         if (i == firstRide && from == 0) {
@@ -213,7 +254,12 @@ Ride? _choose(JourneySection section, List<Ride>? list, Ride? choice, DateTime e
     return null;
   }
   final catchable = earliest.subtract(_tolerance);
-  final planned = plannedRide(list, section.departure, arrival: section.arrival);
+  // Planned on its own line: the others' departures are not it
+  final lineId = section.line?.id;
+  final planned = plannedRide([
+    for (final ride in list)
+      if (ride.lineId == null || ride.lineId == lineId) ride,
+  ], section.departure, arrival: section.arrival);
   final taken = planned != null && !planned.departure.cancelled && !planned.departure.time.isBefore(catchable)
       ? planned
       : list.where((ride) => !ride.departure.cancelled && !ride.departure.time.isBefore(catchable)).firstOrNull;
@@ -301,6 +347,24 @@ JourneySection _moved(JourneySection section, DateTime departure, DateTime arriv
         : ride.departure.aimedTime == null
         ? null
         : ride.departure.time.difference(ride.departure.aimedTime!).inSeconds,
+  );
+}
+
+/// [section] on the line of [ride] when it is one of its other lines: that line its own, the planned one first of its
+/// others
+JourneySection _onLineOf(JourneySection section, Ride? ride) {
+  final lineId = ride?.lineId;
+  final planned = section.line;
+  if (lineId == null || planned == null || lineId == planned.id) {
+    return section;
+  }
+  final line = section.alternatives.where((line) => line.id == lineId).firstOrNull;
+  if (line == null) {
+    return section;
+  }
+  return section.copyWith(
+    line: line,
+    alternatives: [planned, ...section.alternatives.where((other) => other.id != lineId)],
   );
 }
 

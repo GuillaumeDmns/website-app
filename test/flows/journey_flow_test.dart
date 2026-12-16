@@ -9,6 +9,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/utils/time_format.dart';
+import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
@@ -213,6 +214,55 @@ void main() {
     expect(find.textContaining('Attendre'), findsNothing);
     // The departures stay a list, one under the other
     expect(find.byType(RideDepartureList), findsWidgets);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a ride other lines do too: "1 / A" on the card, their departures merged in the detail, one to choose', (tester) async {
+    final backend = standardBackend();
+    DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) {
+      final start = inMinutes(2);
+      // The metro 1 from Châtelet to Gare de Lyon, which the RER A does too
+      return FakeResponse(JourneyPlan(journeys: [
+        journey([
+          walk(start, 300),
+          transit(start.add(const Duration(minutes: 7)), 480, to: gareDeLyon).copyWith(alternatives: [rerA]),
+        ]),
+      ]).toJson());
+    });
+    // The metro planned at 9 min, then at 21; the RER A at 13 min, 3 min to Gare de Lyon
+    backend.on('GET', '/api/v2/lines/*/rides', (request) {
+      final segments = request.uri.pathSegments;
+      final line = segments[segments.indexOf('lines') + 1];
+      final departures = line == rerA.id
+          ? [ride(inMinutes(13), ride: const Duration(minutes: 3))]
+          : [ride(inMinutes(9)), ride(inMinutes(21))];
+      return FakeResponse([for (final ride in departures) ride.toJson()]);
+    });
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    // The card joins the lines: the planned one first
+    List<LineSummary> badges(Finder within) =>
+        [for (final badge in tester.widgetList<LineBadge>(find.descendant(of: within, matching: find.byType(LineBadge)))) badge.line];
+    expect(badges(find.byType(JourneyCard)), [metro1, rerA]);
+    expect(find.descendant(of: find.byType(JourneyCard), matching: find.text('/')), findsOneWidget);
+    // Each line's departures asked
+    expect(backend.requestsTo('/api/v2/lines/C01371/rides'), isNotEmpty);
+    expect(backend.requestsTo('/api/v2/lines/C01742/rides'), isNotEmpty);
+
+    await tapOn(tester, find.byType(JourneyCard));
+    // The ride's header joins them too; its departures are both lines', in the order they leave, each with its badge
+    expect(badges(find.byType(LineBadges)), [metro1, rerA]);
+    final list = find.byType(RideDepartureList);
+    expect(badges(list), [metro1, rerA, metro1]);
+    // The planned metro is taken; choosing the RER A puts the ride on it, arriving sooner
+    await tapOn(tester, find.descendant(of: list, matching: find.text(formatClock(inMinutes(13)))));
+    expect(badges(find.byType(LineBadges)), [rerA, metro1]);
+    expect(find.text(currentL10n.direction('Nation')), findsOneWidget);
+    expect(find.text(formatClock(inMinutes(16))), findsWidgets);
 
     await closeApp(tester);
   });

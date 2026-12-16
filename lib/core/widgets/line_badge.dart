@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
+import '../../l10n/l10n.dart';
 import '../utils/colors.dart';
 
 /// Line badge with the IDFM look: round metro, rounded RER/Transilien, framed tram, square bus. A bus replacing a train
@@ -85,6 +86,58 @@ class LineBadge extends StatelessWidget {
           child: FittedBox(fit: BoxFit.scaleDown, child: child),
         ),
       ),
+    );
+  }
+}
+
+/// A ride's line and its other lines doing the same ride, joined like Citymapper's `A / J`: any of them will do. At most
+/// [max] badges, then `+n`. Read as "RER A ou Transilien J".
+class LineBadges extends StatelessWidget {
+  const LineBadges(this.lines, {super.key, this.size = 28, this.max = 3, this.onTap, this.first});
+
+  /// The line taken first
+  final List<LineSummary> lines;
+  final double size;
+  final int max;
+
+  /// Opens a line; the badges are not tappable without it
+  final ValueChanged<LineSummary>? onTap;
+
+  /// Wraps the first badge (its disruption's mark)
+  final Widget Function(Widget badge)? first;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final shown = lines.take(max).toList();
+    final more = lines.length - shown.length;
+    final children = <Widget>[];
+    for (final (index, line) in shown.indexed) {
+      if (index > 0) {
+        children.add(Padding(
+          padding: EdgeInsets.symmetric(horizontal: size * 0.08),
+          child: Text('/', style: TextStyle(fontSize: size * 0.6, height: 1, color: muted)),
+        ));
+      }
+      Widget badge = LineBadge(line, size: size);
+      if (onTap != null && line.id.isNotEmpty) {
+        badge = InkWell(onTap: () => onTap!(line), child: badge);
+      }
+      children.add(index == 0 && first != null ? first!(badge) : badge);
+    }
+    if (more > 0) {
+      children.add(Padding(
+        padding: EdgeInsets.only(left: size * 0.15),
+        child: Text('+$more', style: TextStyle(fontSize: size * 0.45, fontWeight: FontWeight.w600, color: muted)),
+      ));
+    }
+    if (children.length == 1) {
+      return children.single;
+    }
+    return Semantics(
+      label: lines.map((line) => line.label).join(' ${context.l10n.or} '),
+      excludeSemantics: onTap == null,
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 }
