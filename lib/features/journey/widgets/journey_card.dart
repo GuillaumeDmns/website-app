@@ -46,8 +46,9 @@ String? journeyTag(JourneyOption journey) {
 bool faresDiffer(List<JourneyOption> journeys) => {for (final journey in journeys) journey.fare ?? 0}.length > 1;
 
 /// Result row in two lines: the chain of lines and walks with the duration in large figures (the fare by it when the
-/// options don't cost the same); when to leave (green), the arrival and what sets the option apart ([tag]). A third line only when one of its lines is disrupted, written in
-/// clear. The first ride's next departures and where it leaves from are in the detail.
+/// options don't cost the same); when to leave (green), the arrival and what sets the option apart ([tag]); when the
+/// same way leaves again among the options, when to leave for those ([later]). A third line only when one of its lines
+/// is disrupted, written in clear. The first ride's next departures and where it leaves from are in the detail.
 class JourneyCard extends ConsumerWidget {
   const JourneyCard({
     super.key,
@@ -58,6 +59,7 @@ class JourneyCard extends ConsumerWidget {
     this.tag,
     this.showFare = false,
     this.elevatorsOut = const [],
+    this.later = const [],
     this.onHover,
   });
 
@@ -77,6 +79,10 @@ class JourneyCard extends ConsumerWidget {
   /// Step-free journeys asked: the stops where it gets on or off a ride with an elevator out of order
   /// ([elevatorOutages]), said on the card
   final List<String> elevatorsOut;
+
+  /// When to leave for the options going the same way later ([byWay]), shown on this card instead of their own:
+  /// `Puis à 23:50, 00:20`
+  final List<DateTime> later;
 
   /// Mouse over the card (desktop / web)
   final VoidCallback? onHover;
@@ -165,6 +171,18 @@ class JourneyCard extends ConsumerWidget {
               ],
             ),
           ),
+          // The same way again, as Citymapper's next departures: the times alone, the first one said when to leave
+          if (later.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              context.l10n.journeyThenAt(later.take(3).map(formatClock).join(', ')),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.muted,
+                letterSpacing: 0,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
           if (troubles.isNotEmpty || elevatorsOut.isNotEmpty) ...[
             const SizedBox(height: 9),
             Divider(height: 1, color: scheme.outline),

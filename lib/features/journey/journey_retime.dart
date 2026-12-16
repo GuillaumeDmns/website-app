@@ -84,6 +84,9 @@ List<Ride>? mergedRides(RideKey key, List<RideKey> alternatives, RideLookup look
 /// The departures of [plan]: its line's and its other lines' (see [mergedRides])
 List<Ride>? planRides(RidePlan plan, RideLookup lookup) => mergedRides(plan.key, plan.alternatives, lookup);
 
+/// Whether [ride] is one of [section]'s own line's: a list without lines ([Ride.lineId]) is its line's
+bool onLineOf(Ride ride, JourneySection section) => ride.lineId == null || ride.lineId == section.line?.id;
+
 /// Same departure in two lists (refreshes, or the list of another start time): never two lines' (a list without
 /// lines, [Ride.lineId], is any line's)
 bool sameRide(Ride a, Ride b) {
@@ -102,12 +105,16 @@ bool sameRide(Ride a, Ride b) {
 /// first stop to the same end (a journey retimed, or another departure of the same option, is the same trip; GO's,
 /// its walk made again from where the user was, too)
 bool sameTrip(JourneyOption a, JourneyOption b) {
-  List<String?> lines(JourneyOption journey) => [for (final ride in journey.rides) ride.line?.id];
+  // A ride moved to another of its lines ([JourneySection.alternatives]) is the same ride
+  Set<String> lines(JourneySection ride) => {?ride.line?.id, for (final line in ride.alternatives) line.id};
   bool samePoint(JourneyPoint? x, JourneyPoint? y) =>
       x != null && y != null && (x.lat - y.lat).abs() < 0.0005 && (x.lon - y.lon).abs() < 0.0005;
-  final rides = lines(a);
-  return rides.isNotEmpty &&
-      listEquals(rides, lines(b)) &&
+  bool sameRide(JourneySection x, JourneySection y) =>
+      x.line?.id == y.line?.id || lines(x).contains(y.line?.id) || lines(y).contains(x.line?.id);
+  final (first, second) = (a.rides, b.rides);
+  return first.isNotEmpty &&
+      first.length == second.length &&
+      first.indexed.every((entry) => sameRide(entry.$2, second[entry.$1])) &&
       samePoint(a.rides.first.from, b.rides.first.from) &&
       samePoint(a.sections.lastOrNull?.to, b.sections.lastOrNull?.to);
 }
@@ -120,10 +127,10 @@ bool sameTrip(JourneyOption a, JourneyOption b) {
 ///   ride end when it leaves;
 /// - a ride on a departure whose stops are known stops where that one does: a direct train skips some of the planned
 ///   train's;
-/// - with [alternatives], a ride's departures are those of its line and of its other lines doing the same ride
+/// - a ride's departures are those of its line and of its other lines doing the same ride
 ///   ([JourneySection.alternatives], [mergedRides]): once its planned departure can't be caught, the first one
 ///   catchable among them (of those leaving the same minute, the one arriving first), the ride then on that one's
-///   line ([Ride.lineId]), its other lines the planned one and the rest. GO follows the line of its journey alone.
+///   line ([Ride.lineId]), its other lines the planned one and the rest. GO too: the first departure of any of them.
 ///
 /// Sections before [from] are kept as they are (GO mode: the part already done). [lookup] gives the departures of
 /// a ride; without them its planned times are kept, or moved after the previous ride.
@@ -133,7 +140,6 @@ RetimedJourney retimeJourney(
   required DateTime now,
   Map<int, Ride> choices = const {},
   int from = 0,
-  bool alternatives = true,
 }) {
   final sections = [...journey.sections];
   final rides = <int, RidePlan>{};
@@ -158,7 +164,7 @@ RetimedJourney retimeJourney(
       case SectionKind.transit:
         final earliest = cursor;
         final key = rideKey(section, earliest, now);
-        final others = key == null || !alternatives ? const <RideKey>[] : alternativeKeys(section, key);
+        final others = key == null ? const <RideKey>[] : alternativeKeys(section, key);
         final list = key == null ? null : mergedRides(key, others, lookup);
         final ride = _choose(section, list, choices[i], earliest);
 
@@ -223,6 +229,46 @@ List<({int index, JourneyOption journey})> byArrival(List<JourneyOption> journey
         return arrival != 0 ? arrival : a.index.compareTo(b.index);
       });
 
+/// Whether [a] and [b] go the same way, at other times: the same rides one after the other, each between the same
+/// stop areas on the same lines, its own and those doing it as well ([JourneySection.alternatives]: `L / U` and
+/// `U / L` are one way). Never for a journey without ride (a walk, a Vélib ride): there is nothing to wait for.
+bool sameWay(JourneyOption a, JourneyOption b) {
+  final (first, second) = (a.rides, b.rides);
+  if (first.isEmpty || first.length != second.length) {
+    return false;
+  }
+  Set<String> lines(JourneySection ride) => {?ride.line?.id, for (final line in ride.alternatives) line.id};
+  bool samePlace(JourneyPoint? x, JourneyPoint? y) => x != null && y != null &&
+      (x.stopAreaId != null && y.stopAreaId != null
+          ? x.stopAreaId == y.stopAreaId
+          : (x.lat - y.lat).abs() < 0.0005 && (x.lon - y.lon).abs() < 0.0005);
+  for (final (index, ride) in first.indexed) {
+    final other = second[index];
+    if (!setEquals(lines(ride), lines(other)) || !samePlace(ride.from, other.from) || !samePlace(ride.to, other.to)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// [options] (in the order they arrive, [byArrival]) with each way once ([sameWay]), at its first arrival, and the
+/// options of the same way arriving after it in [later]: like Citymapper, one card per way and its next departures,
+/// not the same RER A three times
+List<({int index, JourneyOption journey, List<({int index, JourneyOption journey})> later})> byWay(
+  List<({int index, JourneyOption journey})> options,
+) {
+  final ways = <({int index, JourneyOption journey, List<({int index, JourneyOption journey})> later})>[];
+  for (final option in options) {
+    final way = ways.where((way) => sameWay(way.journey, option.journey)).firstOrNull;
+    if (way != null) {
+      way.later.add(option);
+    } else {
+      ways.add((index: option.index, journey: option.journey, later: []));
+    }
+  }
+  return ways;
+}
+
 /// When the traveller can be at the boarding stop of the ride [index] of [journey]: end of the section before it
 /// (waits aside), now for a first section
 DateTime earliestBoarding(JourneyOption journey, int index, DateTime now) => _lastEnd(journey.sections, index) ?? now;
@@ -255,10 +301,9 @@ Ride? _choose(JourneySection section, List<Ride>? list, Ride? choice, DateTime e
   }
   final catchable = earliest.subtract(_tolerance);
   // Planned on its own line: the others' departures are not it
-  final lineId = section.line?.id;
   final planned = plannedRide([
     for (final ride in list)
-      if (ride.lineId == null || ride.lineId == lineId) ride,
+      if (onLineOf(ride, section)) ride,
   ], section.departure, arrival: section.arrival);
   final taken = planned != null && !planned.departure.cancelled && !planned.departure.time.isBefore(catchable)
       ? planned

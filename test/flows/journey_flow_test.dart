@@ -17,6 +17,7 @@ import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/home/nearby_departures.dart';
+import 'package:website_app/features/journey/journey_detail_screen.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/journey/journey_labels.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
@@ -149,7 +150,8 @@ void main() {
         journey([transit(start, 300, to: gareDeLyon), wait(at(5), 120), transit(at(7), 360, line: rerA, from: gareDeLyon)])
             .copyWith(type: 'best', tags: ['walking', 'ecologic', 'asap'], fare: 250),
         journey([walk(start, 300), transit(at(5), 1200, line: rerA)]).copyWith(type: 'comfort', tags: ['walking', 'ecologic', 'less_transfers'], fare: 250),
-        journey([walk(start, 300), transit(at(9), 1200, line: rerA)]).copyWith(type: 'rapid', tags: ['walking', 'ecologic'], fare: 250),
+        // Another way (the same one would share the card before it)
+        journey([walk(start, 300), transit(at(9), 1200, line: rerA, to: gareDeLyon)]).copyWith(type: 'rapid', tags: ['walking', 'ecologic'], fare: 250),
       ]).toJson());
     });
     // No real time: the options as planned
@@ -171,6 +173,34 @@ void main() {
     expect(find.descendant(of: cards.at(1), matching: find.textContaining('perturbation')), findsNothing);
     // The same fare on every card is not worth a place
     expect(find.textContaining('2,50'), findsNothing);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('the same way at other times: one card, its later departures on it, like Citymapper', (tester) async {
+    final backend = standardBackend();
+    final start = DateTime.now().toUtc().add(const Duration(minutes: 2));
+    DateTime at(int minutes) => start.add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(JourneyPlan(journeys: [
+          // The RER A three times (Navitia's next departures of one way), the metro once
+          for (final minutes in [0, 11, 41]) journey([transit(at(minutes), 600, line: rerA)]),
+          journey([transit(at(3), 900)]),
+        ]).toJson()));
+    backend.on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse(const []));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    final cards = find.byType(JourneyCard);
+    expect(cards, findsNWidgets(2));
+    expect(
+      find.descendant(of: cards.at(0), matching: find.text(currentL10n.journeyThenAt('${formatClock(at(11))}, ${formatClock(at(41))}'))),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: cards.at(1), matching: find.textContaining(currentL10n.journeyThenAt(''))), findsNothing);
+    // The card opens the first departure, whose detail lists the others
+    await tapOn(tester, cards.at(0));
+    expect(find.byType(JourneyDetailScreen), findsOneWidget);
 
     await closeApp(tester);
   });

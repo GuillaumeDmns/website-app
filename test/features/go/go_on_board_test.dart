@@ -12,6 +12,7 @@ import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/journey/journey_providers.dart';
 import 'package:website_app/features/journey/journey_request.dart';
+import 'package:website_app/features/journey/journey_retime.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../../support/fake_backend.dart';
@@ -431,6 +432,58 @@ void _sameMinuteTests() {
     await controller.choose(0, train('NOPE', 10), byUser: true);
     await pumpEventQueue();
     expect(container.read(goControllerProvider)!.vehicle?.mission, 'NOPE');
+
+    controller.stop();
+  });
+
+  test('a ride other lines do too: their departures waited for as well, one of theirs taken puts the ride on its line',
+      () async {
+    final now = DateTime.now().toUtc();
+    DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+    // The metro 1 planned at +8 to Gare de Lyon, which the RER A does too: at +5, 3 min
+    final plan = journey([transit(at(8), 480, to: gareDeLyon).copyWith(alternatives: [rerA])]);
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (request) {
+      final segments = request.uri.pathSegments;
+      final line = segments[segments.indexOf('lines') + 1];
+      final departures = line == rerA.id
+          ? [ride(at(5), ride: const Duration(minutes: 3), trainNumber: 'ZEBU')]
+          : [ride(at(8)), ride(at(14))];
+      return FakeResponse([for (final ride in departures) ride.toJson()]);
+    });
+    final container = testContainer(backend, overrides: [
+      positionFeedProvider.overrideWithValue(PositionFeed(open: (_) => const Stream.empty())),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+      userLocationProvider.overrideWith((ref) => Stream.value(LatLng(chatelet.lat, chatelet.lon))),
+    ]);
+    container.listen(goControllerProvider, (_, _) {});
+    final controller = container.read(goControllerProvider.notifier);
+
+    controller.start(plan, const JourneyRequest());
+    for (var k = 0; k < 5; k++) {
+      await pumpEventQueue();
+    }
+    // Both lines' departures asked; the RER A, surely caught and arriving 8 min sooner, aimed at on its own as GO does
+    // for any departure: the ride goes on its line, the metro one of its others, still the trip planned
+    expect(backend.requestsTo('/api/v2/lines/${rerA.id}/rides'), isNotEmpty);
+    var state = container.read(goControllerProvider)!;
+    var section = state.journey.rides.single;
+    expect(section.line, rerA);
+    expect(section.alternatives, [metro1]);
+    expect(section.arrival, at(8));
+    expect(state.vehicle?.trainNumber, 'ZEBU');
+    expect(sameTrip(state.journey, plan), isTrue);
+
+    // The user takes the planned metro after all: back on its line, kept while it can be caught
+    await controller.choose(0, ride(at(8)).copyWith(lineId: metro1.id), byUser: true);
+    for (var k = 0; k < 5; k++) {
+      await pumpEventQueue();
+    }
+    state = container.read(goControllerProvider)!;
+    section = state.journey.rides.single;
+    expect(section.line, metro1);
+    expect(section.alternatives, [rerA]);
+    expect(state.vehicle?.time, at(8));
 
     controller.stop();
   });

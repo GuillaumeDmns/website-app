@@ -106,11 +106,17 @@ class JourneyScreen extends ConsumerWidget {
         : null;
     final journeys = plan?.value?.journeys ?? const <JourneyOption>[];
     // Each option as its detail shows it, the same duration and arrival: its rides on their real departures (the
-    // detail's lists, shared with it), then in the order they arrive
+    // detail's lists, shared with it), then in the order they arrive, each way once with its later departures
     final lookup = watchRides(ref, now);
     final retimed = [for (final journey in journeys) retimeJourney(journey, lookup: lookup, now: now).journey];
     final options = [
-      for (final option in byArrival(retimed)) (index: option.index, planned: journeys[option.index], shown: option.journey),
+      for (final option in byWay(byArrival(retimed)))
+        (
+          index: option.index,
+          planned: journeys[option.index],
+          shown: option.journey,
+          later: [for (final later in option.later) (index: later.index, departure: later.journey.departure)],
+        ),
     ];
     // Step-free journeys: the elevators out of order on each option's way
     final elevatorsOut = {
@@ -526,8 +532,9 @@ class _Results extends StatelessWidget {
   /// Opened to choose a daily trip: keeps an option ("Choisir ce trajet", audit H2); null otherwise
   final ValueChanged<JourneyOption>? onChoose;
 
-  /// The plan's options retimed and in the order they arrive, with their index in the plan
-  final List<({int index, JourneyOption planned, JourneyOption shown})> options;
+  /// The plan's options retimed and in the order they arrive, each way once ([byWay]), with their index in the plan
+  /// and the same way's later options (their index and when to leave)
+  final List<({int index, JourneyOption planned, JourneyOption shown, List<({int index, DateTime departure})> later})> options;
 
   /// Step-free journeys: by option index, the stops with an elevator out of order
   final Map<int, List<String>> elevatorsOut;
@@ -597,16 +604,18 @@ class _Results extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
             child: Text(context.l10n.journeysByArrival, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
           ),
-        for (final (:index, :planned, :shown) in options) ...[
+        for (final (:index, :planned, :shown, :later) in options) ...[
           const SizedBox(height: 8),
           // Like Citymapper, a tap opens the option, its detail showing it on the map; next to the map (wide layout),
           // hovering shows it there first
           JourneyCard(
             journey: shown,
             now: now,
-            selected: wide && index == selectedIndex,
+            selected: wide && (index == selectedIndex || later.any((other) => other.index == selectedIndex)),
             // What sets it apart from the others: nothing to say of a single option
-            tag: plan.journeys.length > 1 ? journeyTag(planned) : null,
+            tag: options.length > 1 ? journeyTag(planned) : null,
+            // The same way's next departures, when to leave for them as retimed
+            later: [for (final other in later) other.departure],
             showFare: fares,
             elevatorsOut: elevatorsOut[index] ?? const [],
             // As planned: the detail retimes it the same way
