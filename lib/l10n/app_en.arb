@@ -266,6 +266,8 @@
   "leaveIn": "Leave in {duration}",
   "departureAtTime": "Departure at {time}",
   "@departureAtTime": {"placeholders": {"time": {"type": "String"}}},
+  "journeyThenAt": "Then at {times}",
+  "@journeyThenAt": {"placeholders": {"times": {"type": "String"}}},
   "journeysByArrival": "By arrival time",
   "walkingSpeed": "Walking speed",
   "walkingSpeedKept": "Kept for your next journeys",

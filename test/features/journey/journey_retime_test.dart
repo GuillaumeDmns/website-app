@@ -215,6 +215,35 @@ void main() {
     expect(shifted.sections[3].stops.last.time, planned.sections[3].stops.last.time!.add(const Duration(minutes: 5)));
   });
 
+  group('one card per way', () {
+    JourneyOption metroAt(int minutes, {List<LineSummary> alternatives = const []}) => journey([
+          walk(at(minutes - 10), 300),
+          transit(at(minutes), 480, to: gareDeLyon).copyWith(alternatives: alternatives),
+        ]);
+
+    test('the same rides at other times go the same way, other lines or stops do not', () {
+      expect(sameWay(metroAt(10), metroAt(20)), isTrue);
+      // The same lines doing the ride, whichever is planned
+      final rerAWithMetro = journey([transit(at(14), 360, line: rerA, to: gareDeLyon).copyWith(alternatives: [metro1])]);
+      expect(sameWay(metroAt(10, alternatives: [rerA]), rerAWithMetro), isTrue);
+      expect(sameWay(metroAt(10), rerAWithMetro), isFalse);
+      expect(sameWay(metroAt(10), journey([transit(at(10), 480, to: nation)])), isFalse);
+      expect(sameWay(planned, metroAt(10)), isFalse);
+      // Nothing to wait for on a walk
+      expect(sameWay(journey([walk(at(0), 600)]), journey([walk(at(5), 600)])), isFalse);
+    });
+
+    test('keeps each way at its first arrival, with the same way\'s later options', () {
+      final options = byArrival([metroAt(20), planned, metroAt(10), metroAt(30)]);
+
+      final ways = byWay(options);
+
+      expect(ways.map((way) => way.index), [2, 1]);
+      expect(ways.first.later.map((option) => option.index), [0, 3]);
+      expect(ways.last.later, isEmpty);
+    });
+  });
+
   group('other lines doing a ride', () {
     // Walk 5 min to Châtelet, metro 1 planned at 8:10 to Gare de Lyon (8 min), the RER A doing it too
     final shared = journey([
@@ -309,17 +338,22 @@ void main() {
       expect(section.arrival, at(23));
     });
 
-    test('GO follows its line alone', () {
-      final retimed = retimeJourney(
+    test('moved to another of its lines, still the same trip: GO follows it there', () {
+      // The metro of 8:10 can't be caught from 8:08 (5 min walk): the RER A of 8:14
+      final moved = retimeJourney(
         shared,
         lookup: lookupOf({metro1.id: [ride(at(10)), ride(at(20))], rerA.id: [ride(at(14))]}),
         now: at(8),
-        alternatives: false,
-      );
+      ).journey;
 
-      expect(retimed.journey.sections[1].departure, at(20));
-      expect(retimed.journey.sections[1].line, metro1);
-      expect(retimed.rides[1]!.alternatives, isEmpty);
+      expect(moved.sections[1].line, rerA);
+      expect(sameTrip(moved, shared), isTrue);
+      expect(sameTrip(shared, moved), isTrue);
+      expect(sameTrip(shared, journey([walk(at(0), 300), transit(at(10), 480, line: bus38, to: gareDeLyon)])), isFalse);
+      // Its own line's departures now the RER A's
+      expect(onLineOf(ride(at(14)).copyWith(lineId: rerA.id), moved.sections[1]), isTrue);
+      expect(onLineOf(ride(at(20)).copyWith(lineId: metro1.id), moved.sections[1]), isFalse);
+      expect(onLineOf(ride(at(20)), moved.sections[1]), isTrue);
     });
   });
 }

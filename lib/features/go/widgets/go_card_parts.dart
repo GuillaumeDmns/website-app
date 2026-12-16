@@ -393,7 +393,8 @@ class GoStationAccess extends StatelessWidget {
   }
   final walk = Duration(seconds: (metersToGo(state) / movePace(state, tracker.steps[state.progress.step])).round());
   final reachable = now.add(walk);
-  final next = (ref.watch(rideOptionsProvider(key)).value ?? const [])
+  // Of any of its lines ([JourneySection.alternatives]): the next one to catch may be another's
+  final next = (ref.watch(rideChoicesProvider(rideChoicesKey(ride.section, key))).value ?? const [])
       .where((ride) => ride.departure.time.isAfter(reachable) && ride.departure.time.isAfter(margin.departure))
       .firstOrNull;
   if (next == null) {

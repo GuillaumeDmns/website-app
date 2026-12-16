@@ -85,8 +85,8 @@ bool goAlertFelt(GoState state, GoAlert alert) {
 }
 
 /// GO session: feeds the [GoTracker] with high-accuracy positions (the app's [PositionFeed], asked as often as the
-/// moment needs, [goLocationNeed]), a 5 s clock and the real-time departures of the next ride (`rideOptionsProvider`,
-/// every 30 s, shared with the cards showing them), gives the alerts, and keeps the session on the device so that it
+/// moment needs, [goLocationNeed]), a 5 s clock and the real-time departures of the next ride (`rideChoicesProvider`,
+/// its other lines' included, every 30 s, shared with the cards showing them), gives the alerts, and keeps the session on the device so that it
 /// survives a restart. On board, the journey follows the departure the user most likely left on, of those seen at the
 /// stop ([RideBelief], the tracker's).
 class GoController extends Notifier<GoState?> {
@@ -372,16 +372,19 @@ class GoController extends Notifier<GoState?> {
   }
 
   /// [journey] retimed from its section [from] on ([retimeJourney]), the departures of its rides fetched as the
-  /// retiming asks for them, but those of [choices], given; on the line of each ride alone (GO follows one line)
+  /// retiming asks for them, but those of [choices], given; its other lines' too ([JourneySection.alternatives]): a
+  /// departure of one of them taken, the ride goes on that line
   Future<RetimedJourney> _retimed(JourneyOption journey, {required int from, Map<int, Ride> choices = const {}}) async {
     final api = ref.read(mobilityApiProvider);
     final now = _now();
     final known = <RideKey, List<Ride>>{};
-    var retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from, alternatives: false);
+    var retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from);
     for (var round = 0; round < 6; round++) {
       final missing = [
         for (final MapEntry(key: index, value: plan) in retimed.rides.entries)
-          if (!choices.containsKey(index) && !known.containsKey(plan.key)) plan.key,
+          if (!choices.containsKey(index))
+            for (final key in [plan.key, ...plan.alternatives])
+              if (!known.containsKey(key)) key,
       ];
       if (missing.isEmpty) {
         break;
@@ -393,7 +396,7 @@ class GoController extends Notifier<GoState?> {
           known[key] = const [];
         }
       }
-      retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from, alternatives: false);
+      retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from);
     }
     return retimed;
   }
@@ -1158,9 +1161,10 @@ class GoController extends Notifier<GoState?> {
     }
     final ride = state.tracker.steps[of.step];
     final aimed = state.vehicleStep == of.step ? state.vehicle : null;
+    final own = [for (final listed in rides) if (onLineOf(listed, ride.section)) listed];
     final current = aimed == null
-        ? plannedRide(rides, state.tracker.plannedDeparture(ride, progress), arrival: ride.section.arrival)
-        : rides.where((ride) => sameVehicleDeparture(ride.departure, aimed)).firstOrNull;
+        ? plannedRide(own, state.tracker.plannedDeparture(ride, progress), arrival: ride.section.arrival)
+        : own.where((ride) => sameVehicleDeparture(ride.departure, aimed)).firstOrNull;
     final now = _now();
     final waitingHere = of.step == progress.step;
     // When the one aimed at leaves: its real time, else its planned time (gone from the departures once left)
@@ -1270,7 +1274,8 @@ class GoController extends Notifier<GoState?> {
     }
   }
 
-  /// Real-time departures of the next ride's line at its boarding stop: listened to from where the traveller gets
+  /// Real-time departures of the next ride's line at its boarding stop, and of its other lines doing the ride
+  /// ([rideChoicesProvider]: the first one of any of them may be taken): listened to from where the traveller gets
   /// there (checked every 30 s and at each step, as that time moves), the provider re-fetching them every 30 s
   void _watchDepartures() {
     final current = state;
@@ -1308,7 +1313,7 @@ class GoController extends Notifier<GoState?> {
     // Listened to before the previous listener goes: the same departures (the journey moved to another vehicle) are not
     // asked again
     _departures = ref.listen(
-      rideOptionsProvider(key),
+      rideChoicesProvider(rideChoicesKey(ride.section, key)),
       (_, departures) => _onDepartures(of, departures),
       fireImmediately: true,
     );
@@ -1332,13 +1337,15 @@ class GoController extends Notifier<GoState?> {
     // departures card picks it (its mission is the card's header)
     final ride = of.tracker.steps[of.step];
     final followed = latest.vehicleStep == of.step ? latest.vehicle : null;
+    // The vehicle followed is one of the ride's line (another line's taken, the journey moves to that line)
+    final own = [for (final listed in rides) if (onLineOf(listed, ride.section)) listed];
     // Gone from the list once it left: its last known time is still when it left, and it is no longer at the stop (the
     // 13:30 at Bécon, kept "at the stop" once gone, was never missed)
-    final vehicle = (followed == null ? null : rides.where((ride) => sameVehicleDeparture(ride.departure, followed)).firstOrNull)
+    final vehicle = (followed == null ? null : own.where((ride) => sameVehicleDeparture(ride.departure, followed)).firstOrNull)
             ?.departure ??
         (followed?.atStop == true ? followed!.copyWith(atStop: false) : followed) ??
         plannedRide(
-          rides,
+          own,
           of.tracker.plannedDeparture(ride, latest.progress),
           arrival: ride.section.arrival.add(latest.progress.shift),
         )?.departure;
@@ -1348,7 +1355,7 @@ class GoController extends Notifier<GoState?> {
       realtimeDepartures: rides.any((ride) => ride.departure.realtime),
     );
     // The departure followed, still to leave, on its times as the API now gives them
-    final followedRide = vehicle == null ? null : rides.where((ride) => sameVehicleDeparture(ride.departure, vehicle)).firstOrNull;
+    final followedRide = vehicle == null ? null : own.where((ride) => sameVehicleDeparture(ride.departure, vehicle)).firstOrNull;
     final progress = latest.progress;
     if (followedRide != null && !(of.step == progress.step && progress.phase == GoPhase.onBoard)) {
       _followTimes(of.step, followedRide, state!);
@@ -1366,9 +1373,11 @@ class GoController extends Notifier<GoState?> {
       // so)
       for (final step in [..._seen.keys]) {
         final section = step < of.tracker.steps.length ? of.tracker.steps[step].section : null;
-        final ride = (lineId: section?.line?.id, from: section?.from?.stopAreaId, to: section?.to?.stopAreaId);
+        // Moved to another of its lines ([JourneySection.alternatives]): the same ride, whose lists had them all
+        final lines = {?section?.line?.id, for (final line in section?.alternatives ?? const <LineSummary>[]) line.id};
         final known = _seenRide[step];
-        if (known == null || known.lineId != ride.lineId || known.from != ride.from || known.to != ride.to) {
+        if (known == null || !lines.contains(known.lineId) || known.from != section?.from?.stopAreaId ||
+            known.to != section?.to?.stopAreaId) {
           _seen.remove(step);
           _seenRide.remove(step);
         }
@@ -1404,7 +1413,13 @@ class GoController extends Notifier<GoState?> {
       return;
     }
     _measuredAskedAt = now;
-    ref.read(mobilityApiProvider).lineDeparted(of.key.lineId, from: of.key.from).then((departed) {
+    // Its other lines' too: the user may be on one of theirs
+    final section = of.tracker.steps[of.step].section;
+    final api = ref.read(mobilityApiProvider);
+    final lines = [of.key.lineId, for (final other in alternativeKeys(section, of.key)) other.lineId];
+    Future.wait([for (final lineId in lines) api.lineDeparted(lineId, from: of.key.from)])
+        .then((lists) => [for (final list in lists) ...list])
+        .then((departed) {
       if (!ref.mounted || state?.tracker != of.tracker) {
         return;
       }
@@ -1430,7 +1445,7 @@ class GoController extends Notifier<GoState?> {
       }
       return;
     }
-    _boarded ??= ref.listen(rideOptionsProvider(of.key), (_, departures) {
+    _boarded ??= ref.listen(rideChoicesProvider(rideChoicesKey(of.tracker.steps[of.step].section, of.key)), (_, departures) {
       final rides = departures.value;
       final latest = state;
       if (rides != null && latest != null) {

@@ -59,12 +59,15 @@ class GoDeparturesCard extends ConsumerWidget {
     // them; its real time, else GO's for the next ride (the planned vehicle followed by the controller)
     final earliest = card.step == progress.step ? now : earliestBoarding(state.journey, step.sectionIndex, now).add(progress.shift);
     final key = rideKey(section, earliest, now);
-    final options = key == null ? null : ref.watch(rideOptionsProvider(key));
+    // Its other lines' too ([JourneySection.alternatives]): the first of any of them may be taken
+    final options = key == null ? null : ref.watch(rideChoicesProvider(rideChoicesKey(section, key)));
     final rides = currentRides(options)
         .where((ride) => ride.departure.time.isAfter(now.subtract(const Duration(minutes: 1))))
         .toList();
     final planned = tracker.plannedDeparture(step, progress);
-    final selected = rides.isEmpty ? null : plannedRide(rides, planned, arrival: section.arrival.add(progress.shift));
+    // The one followed is of the ride's line: another line's taken, the journey moves to that line
+    final own = [for (final ride in rides) if (onLineOf(ride, section)) ride];
+    final selected = own.isEmpty ? null : plannedRide(own, planned, arrival: section.arrival.add(progress.shift));
     final vehicle = state.vehicleStep == card.step ? state.vehicle : selected?.departure;
     final departure = tracker.expectedDeparture(step, progress, vehicle);
     final waiting = progress.phase == GoPhase.waiting && progress.step == card.step;
@@ -420,6 +423,8 @@ class _Departures extends ConsumerWidget {
       rides: rides,
       now: now,
       mode: step.section.line?.mode,
+      // Merged with its other lines' departures: each row with its line
+      lines: step.section.alternatives.isEmpty ? const [] : [?step.section.line, ...step.section.alternatives],
       selected: selected,
       // The list fades what leaves more than a minute before
       earliest: catchable.add(const Duration(minutes: 1)),

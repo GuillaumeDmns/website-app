@@ -15,6 +15,7 @@ import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_instruction.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
+import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/go/widgets/go_departures_card.dart';
@@ -387,6 +388,44 @@ void main() {
     expect(find.textContaining(currentL10n.goIfMissed('', 0).split(':').first), findsNothing);
     // The map frames the stop where to board, the user there, not the whole ride
     expect(container.read(mapOverlaysProvider)[Routes.go]!.fit, [LatLng(chatelet.lat, chatelet.lon), LatLng(chatelet.lat, chatelet.lon)]);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('waiting for a ride other lines do too: their departures merged in the card, each with its line', (tester) async {
+    // The metro 1 to Nation, which the RER A does too
+    final shared = journey([
+      for (final section in plan.sections)
+        section.kind == SectionKind.transit ? section.copyWith(alternatives: [rerA]) : section,
+    ]);
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/lines/*/rides', (request) {
+      final segments = request.uri.pathSegments;
+      final line = segments[segments.indexOf('lines') + 1];
+      final departures = line == rerA.id ? [ride(inMinutes(9), ride: const Duration(minutes: 4))] : [ride(inMinutes(6)), ride(inMinutes(12))];
+      return FakeResponse([for (final ride in departures) ride.toJson()]);
+    });
+    await openGo(
+      tester,
+      GoState(
+        tracker: GoTracker(shared),
+        request: const JourneyRequest(),
+        progress: GoProgress(step: 1, phase: GoPhase.waiting, lastFixAt: DateTime.now()),
+        startedAt: now,
+        plannedArrival: shared.arrival,
+        position: LatLng(chatelet.lat, chatelet.lon),
+      ),
+      backend: backend,
+    );
+
+    // Both lines' departures asked, listed in the order they leave with their badges; the planned metro followed
+    expect(backend.requestsTo('/api/v2/lines/${rerA.id}/rides'), isNotEmpty);
+    final list = find.descendant(of: find.byType(GoDeparturesCard), matching: find.byType(RideDepartureList));
+    final badges = [
+      for (final badge in tester.widgetList<LineBadge>(find.descendant(of: list, matching: find.byType(LineBadge)))) badge.line,
+    ];
+    expect(badges, [metro1, rerA, metro1]);
+    expect(tester.widget<RideDepartureList>(list).selected?.departure.time, inMinutes(6));
 
     await closeApp(tester);
   });

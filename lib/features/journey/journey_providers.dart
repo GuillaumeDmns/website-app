@@ -75,9 +75,36 @@ RideLookup watchRides(WidgetRef ref, DateTime now) => (key) {
       return ref.watch(rideOptionsProvider(key)).value;
     };
 
+/// Where a ride's departures are asked, its other lines' included ([alternativeKeys]): its key and those lines' ids
+/// (joined, so that two equal ones are the same provider's)
+typedef RideChoicesKey = ({RideKey key, String others});
+
+/// The [RideChoicesKey] of [section] boarded as [key]
+RideChoicesKey rideChoicesKey(JourneySection section, RideKey key) =>
+    (key: key, others: [for (final other in alternativeKeys(section, key)) other.lineId].join(','));
+
+/// A ride's departures and those of its other lines doing it, as one list ([mergedRides], each with its line): what GO
+/// waits for. Its own line's loading and refreshes are the list's; another line still unknown is left out.
+final rideChoicesProvider = Provider.autoDispose.family<AsyncValue<List<Ride>>, RideChoicesKey>((ref, of) {
+  final key = of.key;
+  final others = [
+    for (final lineId in of.others.split(','))
+      if (lineId.isNotEmpty) (lineId: lineId, from: key.from, to: key.to, after: key.after),
+  ];
+  // All asked at once, not the others once its own are known
+  final own = ref.watch(rideOptionsProvider(key));
+  final lists = {for (final other in others) other: ref.watch(rideOptionsProvider(other)).value};
+  final merged = mergedRides(key, others, (other) => other == key ? own.value : lists[other]);
+  return merged == null ? own : own.whenData((_) => merged);
+});
+
 /// The departures of a ride's [plan] from a widget, watched: its line's merged with its other lines' ([planRides]);
 /// null while its line's are unknown
-List<Ride>? watchPlanRides(WidgetRef ref, RidePlan plan) => planRides(plan, (key) => ref.watch(rideOptionsProvider(key)).value);
+List<Ride>? watchPlanRides(WidgetRef ref, RidePlan plan) {
+  // All asked at once, not the others once its own are known
+  final lists = {for (final key in [plan.key, ...plan.alternatives]) key: ref.watch(rideOptionsProvider(key)).value};
+  return planRides(plan, (key) => lists[key]);
+}
 
 /// A journey option found again from a detail link (`Routes.journeyDetailOf`): the search run at the option's
 /// departure time, then the option with the same lines leaving closest to it. Null when none is found.
