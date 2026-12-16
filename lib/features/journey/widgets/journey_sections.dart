@@ -298,9 +298,11 @@ class _RideTile extends StatelessWidget {
                 Row(
                   children: [
                     if (line != null)
-                      InkWell(
-                        onTap: line.id.isEmpty ? null : () => context.push(Routes.line(line.id)),
-                        child: LineBadge(line, size: 26),
+                      // With the other lines doing the same ride, whose departures are listed with its own
+                      LineBadges(
+                        [line, ...section.alternatives],
+                        size: 26,
+                        onTap: (line) => context.push(Routes.line(line.id)),
                       ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -325,7 +327,13 @@ class _RideTile extends StatelessWidget {
                 if (hasLine) RideAlertsLine(section: section, padding: const EdgeInsets.only(top: 10)),
                 // The real time shows in its departures (their minutes in green, with its signal): no tag for it here
                 if (hasLine) Padding(padding: const EdgeInsets.only(top: 6), child: LastRideTag(ride: section)),
-                if (plan != null) _RideDepartures(plan: plan!, mode: section.line?.mode, onChoose: onChoose),
+                if (plan != null)
+                  _RideDepartures(
+                    plan: plan!,
+                    mode: section.line?.mode,
+                    lines: [?section.line, ...section.alternatives],
+                    onChoose: onChoose,
+                  ),
                 if (intermediate.isNotEmpty)
                   // The stops between, like Citymapper: below, on the line
                   InkWell(
@@ -400,16 +408,20 @@ class _RideTile extends StatelessWidget {
 /// Departures of the ride's line at the boarding stop that stop at the alighting one, from when the traveller can
 /// be there: the one taken is highlighted, choosing another one moves the journey to it.
 class _RideDepartures extends ConsumerWidget {
-  const _RideDepartures({required this.plan, this.mode, required this.onChoose});
+  const _RideDepartures({required this.plan, this.mode, this.lines = const [], required this.onChoose});
 
   final RidePlan plan;
   final TransportMode? mode;
+
+  /// The ride's line and its other lines, whose departures are merged: each row's badge
+  final List<LineSummary> lines;
   final ValueChanged<Ride> onChoose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(nowProvider).value ?? DateTime.now();
-    final rides = ref.watch(rideOptionsProvider(plan.key)).value ?? const <Ride>[];
+    // Its line's and its other lines' (each row with its badge then)
+    final rides = watchPlanRides(ref, plan) ?? const <Ride>[];
     if (rides.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -421,6 +433,7 @@ class _RideDepartures extends ConsumerWidget {
         rides: rides,
         now: now,
         mode: mode,
+        lines: lines,
         selected: taken,
         earliest: plan.earliest,
         compact: true,

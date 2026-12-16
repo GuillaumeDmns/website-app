@@ -372,12 +372,12 @@ class GoController extends Notifier<GoState?> {
   }
 
   /// [journey] retimed from its section [from] on ([retimeJourney]), the departures of its rides fetched as the
-  /// retiming asks for them, but those of [choices], given
+  /// retiming asks for them, but those of [choices], given; on the line of each ride alone (GO follows one line)
   Future<RetimedJourney> _retimed(JourneyOption journey, {required int from, Map<int, Ride> choices = const {}}) async {
     final api = ref.read(mobilityApiProvider);
     final now = _now();
     final known = <RideKey, List<Ride>>{};
-    var retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from);
+    var retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from, alternatives: false);
     for (var round = 0; round < 6; round++) {
       final missing = [
         for (final MapEntry(key: index, value: plan) in retimed.rides.entries)
@@ -393,7 +393,7 @@ class GoController extends Notifier<GoState?> {
           known[key] = const [];
         }
       }
-      retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from);
+      retimed = retimeJourney(journey, lookup: (key) => known[key], now: now, choices: choices, from: from, alternatives: false);
     }
     return retimed;
   }

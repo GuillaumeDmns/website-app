@@ -126,7 +126,8 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
       final step = followed.step + (followed.onBoard ? 1 : 0);
       final from = step < steps.length ? steps[step].sectionIndex : followed.journey.sections.length;
       final sections = followed.journey.sections;
-      retimed = retimeJourney(followed.journey, lookup: watchRides(ref, now), now: now, from: from, choices: {
+      // GO follows the line of its journey alone: so does its detail
+      retimed = retimeJourney(followed.journey, lookup: watchRides(ref, now), now: now, from: from, alternatives: false, choices: {
         // GO's own departures, kept (found again in the lists for their real time), not the first ones catchable
         for (var index = from; index < sections.length; index++)
           if (sections[index].kind == SectionKind.transit)

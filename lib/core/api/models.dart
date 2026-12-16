@@ -225,6 +225,10 @@ abstract class Ride with _$Ride {
 
     /// Platform it arrives at at the alighting stop, when its real time there says
     String? arrivalPlatform,
+
+    /// Its line, in the departures of a ride merged with those of its other lines ([JourneySection.alternatives]); set
+    /// by the app, null in a list of one line
+    @JsonKey(includeFromJson: false, includeToJson: false) String? lineId,
   }) = _Ride;
 
   factory Ride.fromJson(Map<String, dynamic> json) => _$RideFromJson(json);
@@ -582,6 +586,10 @@ abstract class JourneySection with _$JourneySection {
     /// Ways in and out of stations the walk goes through, in walking order: the ones Navitia's path takes (their ids
     /// are the GTFS entrances' of the stations' pages)
     @Default([]) List<StationEntrance> accesses,
+
+    /// Other lines doing the same ride (the RER A's ride from Sartrouville to Poissy: the J), worked out by the backend
+    /// from the GTFS: Navitia plans each ride on one line only
+    @Default([]) List<LineSummary> alternatives,
   }) = _JourneySection;
 
   factory JourneySection.fromJson(Map<String, dynamic> json) => _$JourneySectionFromJson(json);

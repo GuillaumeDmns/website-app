@@ -193,7 +193,7 @@ class JourneyCard extends ConsumerWidget {
   }
 }
 
-/// Walk / line badges chain: 🚶 3 › (14) › (9) › 🚶 17, disrupted lines marked
+/// Walk / line badges chain: 🚶 3 › (14) › (A)/(J) › 🚶 17, a ride's other lines joined to its own, disrupted lines marked
 class SectionsStrip extends ConsumerWidget {
   const SectionsStrip({super.key, required this.journey});
 
@@ -207,13 +207,18 @@ class SectionsStrip extends ConsumerWidget {
 
     for (final section in journey.sections) {
       final Widget? item = switch (section.kind) {
-        SectionKind.transit when section.line != null => WithSeverity(
-            severity: switch (severities[section.line!.id]) {
-              DisruptionSeverity.info => null,
-              final severity => severity,
-            },
-            dotSize: 12,
-            child: LineBadge(section.line!, size: 24),
+        // With the other lines doing the same ride: `A / J`
+        SectionKind.transit when section.line != null => LineBadges(
+            [section.line!, ...section.alternatives],
+            size: 24,
+            first: (badge) => WithSeverity(
+              severity: switch (severities[section.line!.id]) {
+                DisruptionSeverity.info => null,
+                final severity => severity,
+              },
+              dotSize: 12,
+              child: badge,
+            ),
           ),
         SectionKind.walk || SectionKind.bike when section.duration >= 60 => MoveMinutes(section: section),
         _ => null,

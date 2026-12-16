@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import '../../../core/api/models.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
+import '../../../core/widgets/line_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_retime.dart';
 import '../../../app/theme.dart';
 
 /// Next departures for a ride, like Citymapper: one row per departure with its times at both stops, mission code,
-/// destination and platform. The [selected] one is raised and scrolled into view when it changes. [compact] (the
+/// destination and platform; its line's badge first when the departures are of several lines ([lines]: the ride's
+/// line and its other lines doing it). The [selected] one is raised and scrolled into view when it changes. [compact] (the
 /// journey detail, read before leaving) says each thing once: no clock time on the right repeating the row's, the
 /// destinations only when they differ; and it never scrolls inside the page: four rows around the one taken (the one
 /// just missed above it), "Tous les départs" unfolding the others in place, the journey kept. Each row keeps its own
@@ -20,6 +22,7 @@ class RideDepartureList extends StatefulWidget {
     required this.rides,
     required this.now,
     this.mode,
+    this.lines = const [],
     this.selected,
     this.earliest,
     this.compact = false,
@@ -33,6 +36,9 @@ class RideDepartureList extends StatefulWidget {
 
   /// Of the line: whether it stops "à quai"
   final TransportMode? mode;
+
+  /// The lines of [rides] merged from several ([Ride.lineId]): each row starts with its line's badge
+  final List<LineSummary> lines;
   final Ride? selected;
 
   /// When the traveller can be at the stop: departures before are faded
@@ -134,6 +140,7 @@ class _RideDepartureListState extends State<RideDepartureList> {
         ride: ride,
         now: widget.now,
         mode: widget.mode,
+        line: ride.lineId == null ? null : widget.lines.where((line) => line.id == ride.lineId).firstOrNull,
         selected: isSelected,
         compact: widget.compact,
         destination: destinations,
@@ -267,6 +274,7 @@ class _RideRow extends StatelessWidget {
     required this.ride,
     required this.now,
     this.mode,
+    this.line,
     required this.selected,
     required this.compact,
     required this.destination,
@@ -278,6 +286,9 @@ class _RideRow extends StatelessWidget {
   final Ride ride;
   final DateTime now;
   final TransportMode? mode;
+
+  /// Its line, in departures of several lines
+  final LineSummary? line;
   final bool selected;
 
   /// See [RideDepartureList.compact]
@@ -334,6 +345,10 @@ class _RideRow extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Row(
                         children: [
+                          if (line case final line?) ...[
+                            LineBadge(line, size: 18),
+                            const SizedBox(width: 6),
+                          ],
                           if (departure.cancelled)
                             Text(
                               formatClock(departure.time),

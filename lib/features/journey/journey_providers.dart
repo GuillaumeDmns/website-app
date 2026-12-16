@@ -75,6 +75,10 @@ RideLookup watchRides(WidgetRef ref, DateTime now) => (key) {
       return ref.watch(rideOptionsProvider(key)).value;
     };
 
+/// The departures of a ride's [plan] from a widget, watched: its line's merged with its other lines' ([planRides]);
+/// null while its line's are unknown
+List<Ride>? watchPlanRides(WidgetRef ref, RidePlan plan) => planRides(plan, (key) => ref.watch(rideOptionsProvider(key)).value);
+
 /// A journey option found again from a detail link (`Routes.journeyDetailOf`): the search run at the option's
 /// departure time, then the option with the same lines leaving closest to it. Null when none is found.
 final sharedJourneyProvider = FutureProvider.autoDispose.family<JourneyOption?, String>((ref, query) async {
