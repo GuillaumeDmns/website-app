@@ -35,6 +35,9 @@ abstract final class AppConfig {
   /// home screen widget's data. macOS doesn't need it here (its bridge reads it from its Info.plist).
   static String get iosAppGroup => isDev ? 'group.com.guillaumedamiens.app.dev' : 'group.com.guillaumedamiens.app';
 
+  /// The publisher's address, for feedback ("Nous écrire") and the legal notice; also the Play Store listing's
+  static const contactEmail = 'contact@guillaumedamiens.com';
+
   static const prodApiUrl = 'https://guillaumedamiens.com';
   static const prodWebAppUrl = 'https://app.guillaumedamiens.com';
   static const devApiUrl = 'http://localhost:8080';

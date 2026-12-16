@@ -65,6 +65,7 @@ class PrivacyScreen extends ConsumerWidget {
               paragraph(l10n.privacyNoTracking),
               paragraph(l10n.privacyServices),
               heading(l10n.privacyRightsTitle),
+              paragraph(l10n.privacyLegalBases),
               paragraph(l10n.privacyRights),
             ],
           ),

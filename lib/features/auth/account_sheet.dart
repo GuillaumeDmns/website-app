@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/routes.dart';
 import '../../app/theme.dart';
 import '../../l10n/l10n.dart';
+import '../about/contact.dart';
 import 'account_photo.dart';
 import 'account_screen.dart';
 import 'auth_controller.dart';
@@ -36,6 +37,8 @@ class _AccountSheet extends ConsumerWidget {
     final theme = Theme.of(context);
     final signedIn = ref.watch(authControllerProvider) == AuthStatus.signedIn;
     final account = signedIn ? ref.watch(accountProvider).value : null;
+    // The app's, which outlives the sheet
+    final messenger = ScaffoldMessenger.of(context);
 
     /// Closes the sheet, then does [action]
     VoidCallback closing(VoidCallback action) => () {
@@ -107,6 +110,13 @@ class _AccountSheet extends ConsumerWidget {
               title: Text(l10n.about),
               trailing: const Icon(Icons.chevron_right),
               onTap: closing(() => router.push(Routes.about)),
+            ),
+            // A bug, an idea, a question: the mail app, from wherever the sheet opens
+            ListTile(
+              leading: const Icon(Icons.mail_outline),
+              title: Text(l10n.aboutContact),
+              subtitle: Text(l10n.aboutContactHint),
+              onTap: closing(() => writeToUs(ref, messenger, l10n)),
             ),
             if (signedIn)
               ListTile(

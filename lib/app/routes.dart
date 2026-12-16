@@ -21,6 +21,12 @@ abstract final class Routes {
   static const favorites = '/favorites';
   static const homeEdit = '/home-blocks';
 
+  /// The legal notice and the account deletion's steps as plain web pages (`web/legal/`, written by
+  /// `tool/legal_pages.dart`): the addresses given to the Play Store, readable without JavaScript. The Android app,
+  /// which opens app.guillaumedamiens.com's links, shows its own page for them.
+  static const legalPrivacyPage = '/legal/privacy.html';
+  static const legalAccountDeletionPage = '/legal/delete-account.html';
+
   /// Sign-in page, back to [from] (a location of the app) once signed in
   static String signIn(String from) => Uri(path: login, queryParameters: {'from': from}).toString();
 
