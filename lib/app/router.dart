@@ -86,7 +86,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         // and the sign-in pages stay reachable: the welcome pages use them; the legal notice too, for whoever opens its link.
         // Nor the widget's setup, which Android opens when it is placed.
         _ when !ref.read(onboardingDoneProvider) && location != Routes.welcome && location != Routes.search && !onAuthPage &&
-            location != Routes.privacy && !location.startsWith('/widget/') =>
+            location != Routes.privacy && !location.startsWith('/legal/') && !location.startsWith('/widget/') =>
           Uri(path: Routes.welcome, queryParameters: {'from': waiting ? (from ?? Routes.home) : state.uri.toString()}).toString(),
         _ when location == Routes.splash => from ?? Routes.home,
         // Signed in: back to the page that asked for it
@@ -98,6 +98,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route(path: Routes.splash, builder: (context, state) => const _SplashScreen()),
       _route(path: Routes.login, builder: (context, state) => const LoginScreen()),
       _route(path: Routes.welcome, builder: (context, state) => WelcomeScreen(from: state.uri.queryParameters['from'])),
+      // The web pages of the legal notice, opened in the app (Android's app links): the same, as the app's pages
+      GoRoute(path: Routes.legalPrivacyPage, redirect: (context, state) => Routes.privacy),
+      GoRoute(path: Routes.legalAccountDeletionPage, redirect: (context, state) => Routes.account),
       _route(
         path: '/widget/:widgetId',
         builder: (context, state) => WidgetSetupScreen(

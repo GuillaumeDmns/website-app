@@ -27,6 +27,7 @@ void main() {
     final noscript = RegExp(r'<noscript>(.*?)</noscript>', dotAll: true).firstMatch(page)?.group(1);
     expect(noscript, isNotNull);
     expect(noscript, contains("Nav'"));
-    expect(noscript, contains('href="/privacy"'));
+    // The plain page of the legal notice (tool/legal_pages.dart), readable without JavaScript too
+    expect(noscript, contains('href="/legal/privacy.html"'));
   });
 }

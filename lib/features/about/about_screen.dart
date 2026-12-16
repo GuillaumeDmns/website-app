@@ -8,6 +8,7 @@ import '../../app/shell.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/config.dart';
 import '../../l10n/l10n.dart';
+import 'contact.dart';
 
 /// The app, its version (for bug reports), where its data come from (with their licences) and the open source licences of its packages
 class AboutScreen extends ConsumerWidget {
@@ -50,6 +51,19 @@ class AboutScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(l10n.appTitle, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
               Text(l10n.welcomeText, style: TextStyle(color: muted)),
+              const SizedBox(height: 16),
+              // Feedback first: a bug, an idea, a question, by mail
+              Text(l10n.aboutContactHint),
+              SelectableText(AppConfig.contactEmail, style: TextStyle(color: muted)),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.mail_outline, size: 18),
+                  label: Text(l10n.aboutContact),
+                  onPressed: () => writeToUs(ref, ScaffoldMessenger.of(context), l10n),
+                ),
+              ),
               const SizedBox(height: 20),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
