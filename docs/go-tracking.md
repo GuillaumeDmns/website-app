@@ -451,7 +451,8 @@ Relocation also runs after a **restart** (the session restored, its last fix not
 Development and **beta** builds (beta = production backend, installable next to the store app: the one to take on a
 real trip) keep a trace of the last 5 GO sessions (`GoTrace`): the journey, every fix as the device gave it, the
 departures received per ride, location on/off, progress changes, vehicles followed, departures chosen (`choose`,
-`byUser` for a tap in a card), and what the user says: `flag` ("GO se trompe", the flag button beside the GPS figures,
+`byUser` for a tap in a card), the user's corrections (`walk` for "Recalculer" on foot, `here` for "Je suis ici" on a
+card, its kind, step and meters along), and what the user says: `flag` ("GO se trompe", the flag button beside the GPS figures,
 the moment marked with an optional note) and `taken` (once arrived, the arrival card asks for each ride boarded which
 departure was really taken, among those seen at its stop within 8 min of the user leaving,
 `GoController.takenOptions`; one tap, written into the session even after it ended). Never asked in the published app,
@@ -468,7 +469,7 @@ list of one session); "Tout exporter" all of them (`go-traces.json`).
 developer's own trips: never published, not even the folder's name), one file per real journey named after when it
 started (`2026-12-08_0904.json`); sessions started only to try something or to export an earlier one are left out. `test/features/go/go_traces_test.dart` plays
 every session found there again (each once, its longest copy across exports; skipped without the folder, as in the
-CI), the user's taps included, and checks it: played to its end, the departure aimed at never swapping back and forth
+CI), the user's taps and corrections included, and checks it: played to its end, the departure aimed at never swapping back and forth
 before boarding on its own, never waiting for a departure gone minutes ago without a word, the end reached when the
 trace reached it, on board within 4 min of the departure taken leaving and off no earlier than 2 min before it was due
 at the alighting stop (10 December: off at 9:07:39 on a rough fix for a train arriving at 9:09:56), and on board each

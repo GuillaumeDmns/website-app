@@ -11,7 +11,7 @@ import 'go_tracker.dart';
 
 /// What GO received during a session and what it made of it, in the development builds: the journey, every position
 /// fix as the device gave it, the departures received for each ride, the location turned off and on, the progress as
-/// it changed, the vehicles followed, the departures chosen, and what the user said (the train taken, asked once
+/// it changed, the vehicles followed, the departures chosen, the user's corrections ("Je suis ici"), and what the user said (the train taken, asked once
 /// arrived; "GO se trompe" at a moment). Exported one by one from GO's page or the settings ("Exporter une trace",
 /// `showGoTraceExport`), a session is played again in the tests (`test/support/go_replay.dart`): a journey GO got
 /// wrong becomes a test. Kept on the device only, the last [sessions] sessions, written when the app leaves the screen, when the session ends and every [_flushEvery] events
@@ -80,6 +80,10 @@ class GoTrace {
   /// "Recalculer" on foot: the move [step] walked again along [walk] from where the user was ([GoController.recalculate],
   /// played again by `replayGoTrace`)
   void walk(int step, JourneySection walk, DateTime at) => _add(at, 'walk', {'step': step, 'walk': _json(walk)});
+
+  /// "Je suis ici" on the card [card] (a [GoCardKind]'s name) of [step], [along] meters along a move
+  /// ([GoController.hereAt], played again by `replayGoTrace`): the user putting GO right
+  void here(String card, int step, double along, DateTime at) => _add(at, 'here', {'card': card, 'step': step, 'along': along});
 
   /// The session in progress, to say later what happened in it ([taken])
   String? get sessionId => _id;
