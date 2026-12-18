@@ -7,6 +7,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/go/go_cards.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_trace.dart';
@@ -28,7 +29,8 @@ typedef GoReplayed = ({DateTime at, GoState state});
 /// the departures and the location turned off and on at the times they came, through GO's own controller on a
 /// simulated clock, beating every 5 s between them like the controller's. The departures asked are answered with the last ones the trace received for that line. Gives GO's
 /// state after each of them; the trace's own `progress` and `follow` events say what the app made of them then.
-/// The departures the user chose in a card (`choose` events) are chosen again at their times; [taps]: more of what the
+/// The departures the user chose in a card (`choose` events), "Recalculer" on foot (`walk`) and "Je suis ici" (`here`)
+/// are done again at their times; [taps]: more of what the
 /// user did then, untraced (older traces), done at those times on the controller.
 Future<List<GoReplayed>> replayGoTrace(Map<String, Object?> session,
     {Map<DateTime, Future<void> Function(GoController controller)> taps = const {}}) async {
@@ -109,6 +111,13 @@ Future<List<GoReplayed>> replayGoTrace(Map<String, Object?> session,
           final walk = JourneySection.fromJson((event['walk'] as Map).cast<String, dynamic>());
           walkAgain = JourneyOption(departure: walk.departure, arrival: walk.arrival, duration: walk.duration, sections: [walk]).toJson();
           return controller.recalculate();
+        }),
+    // "Je suis ici" on a card
+    for (final event in events)
+      if (event['kind'] == 'here')
+        MapEntry<DateTime, Future<void> Function(GoController)>(DateTime.parse(event['t'] as String), (controller) async {
+          final card = GoCard(GoCardKind.values.byName(event['card'] as String), event['step'] as int);
+          controller.hereAt(card, along: (event['along'] as num?)?.toDouble() ?? 0);
         }),
   ]..sort((a, b) => a.key.compareTo(b.key));
   Future<void> tapsUntil(DateTime next) async {

@@ -289,11 +289,16 @@ class GoController extends Notifier<GoState?> {
 
   /// "Je suis ici" on [card]: GO goes on from there, on board for a ride's card, [along] meters along a move (out of
   /// the station got off at, for a walk's card after it)
-  void hereAt(GoCard card, {double along = 0}) => _setProgress((tracker, progress) => switch (card.kind) {
-        GoCardKind.ride => tracker.next(tracker.jumpTo(progress, card.step)),
-        GoCardKind.walk => tracker.jumpTo(progress, card.step, along: along),
-        _ => tracker.jumpTo(progress, card.step),
-      });
+  void hereAt(GoCard card, {double along = 0}) {
+    if (state != null) {
+      _trace?.here(card.kind.name, card.step, along, _now());
+    }
+    _setProgress((tracker, progress) => switch (card.kind) {
+          GoCardKind.ride => tracker.next(tracker.jumpTo(progress, card.step)),
+          GoCardKind.walk => tracker.jumpTo(progress, card.step, along: along),
+          _ => tracker.jumpTo(progress, card.step),
+        });
+  }
 
   /// "Alerter quand descendre" for the ride [step]: off, its getting-off alerts are not felt
   void setAlightAlert(int step, bool on) {

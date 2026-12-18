@@ -9,6 +9,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/go/go_cards.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_trace.dart';
 import 'package:website_app/features/go/go_tracker.dart';
@@ -162,5 +163,50 @@ void main() {
     final between = underground.where((replayed) => replayed.at.isAfter(at(8)) && replayed.at.isBefore(at(13)));
     expect(between, isNotEmpty);
     expect(between.every((replayed) => replayed.state.progress.step == 1 && replayed.state.progress.phase == GoPhase.onBoard), isTrue);
+  });
+
+  test('"Je suis ici" is traced and done again in the replay: arrived by hand away from the destination', () async {
+    final base = DateTime.now().toUtc();
+    DateTime at(int minutes, [int seconds = 0]) => base.add(Duration(minutes: minutes, seconds: seconds));
+    var time = at(0);
+    // A 10 min walk from home; the user says they are there while still at home, by GO's measure
+    final plan = journey([walk(at(0), 600, to: point(nation))]);
+    final store = MemoryStore();
+    final fixes = StreamController<Position>.broadcast();
+    addTearDown(fixes.close);
+    final container = testContainer(standardBackend(), store: store, overrides: [
+      positionFeedProvider.overrideWithValue(PositionFeed(open: (_) => fixes.stream, serviceEnabled: () => const Stream.empty())),
+      liveJourneyProvider.overrideWithValue(FakeLiveJourney()),
+      userLocationProvider.overrideWith((ref) => Stream.value(LatLng(address.lat, address.lon))),
+      goClockProvider.overrideWithValue(() => time),
+      goTraceProvider.overrideWith((ref) => GoTrace(store)),
+    ]);
+    container.listen(goControllerProvider, (_, _) {});
+    final controller = container.read(goControllerProvider.notifier);
+    controller.start(plan, const JourneyRequest());
+    await pumpEventQueue();
+    for (; time.isBefore(at(2)); time = time.add(const Duration(seconds: 10))) {
+      fixes.add(Position(latitude: address.lat + time.second % 7 * 1e-6, longitude: address.lon, timestamp: time, accuracy: 8,
+          altitude: 0, altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0.5));
+      await pumpEventQueue();
+    }
+    final steps = container.read(goControllerProvider)!.tracker.steps.length;
+    controller.hereAt(GoCard(GoCardKind.arrival, steps));
+    await pumpEventQueue();
+    expect(container.read(goControllerProvider)!.progress.phase, GoPhase.arrived);
+    controller.stop();
+    await pumpEventQueue();
+
+    final sessions = await GoTrace.read(store);
+    final events = sessions.single['events'] as List;
+    expect(events.where((event) => (event as Map)['kind'] == 'here').single,
+        allOf(containsPair('card', 'arrival'), containsPair('step', steps), containsPair('along', 0.0)));
+
+    // Played again: walking until the tap, arrived from it
+    final replayed = await replayGoTrace(sessions.single);
+    for (final (:at, :state) in replayed) {
+      expect(state.progress.phase, at.isBefore(base.add(const Duration(minutes: 2))) ? GoPhase.moving : GoPhase.arrived, reason: '$at');
+    }
+    expect(replayed.last.state.progress.phase, GoPhase.arrived);
   });
 }
