@@ -226,7 +226,9 @@ void main() {
       // The same lines doing the ride, whichever is planned
       final rerAWithMetro = journey([transit(at(14), 360, line: rerA, to: gareDeLyon).copyWith(alternatives: [metro1])]);
       expect(sameWay(metroAt(10, alternatives: [rerA]), rerAWithMetro), isTrue);
-      expect(sameWay(metroAt(10), rerAWithMetro), isFalse);
+      // A line in common: the same way (the RER A's other line not found for one of them)
+      expect(sameWay(metroAt(10), rerAWithMetro), isTrue);
+      expect(sameWay(metroAt(10), journey([transit(at(14), 360, line: rerA, to: gareDeLyon)])), isFalse);
       expect(sameWay(metroAt(10), journey([transit(at(10), 480, to: nation)])), isFalse);
       expect(sameWay(planned, metroAt(10)), isFalse);
       // Nothing to wait for on a walk

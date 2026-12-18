@@ -230,8 +230,8 @@ List<({int index, JourneyOption journey})> byArrival(List<JourneyOption> journey
       });
 
 /// Whether [a] and [b] go the same way, at other times: the same rides one after the other, each between the same
-/// stop areas on the same lines, its own and those doing it as well ([JourneySection.alternatives]: `L / U` and
-/// `U / L` are one way). Never for a journey without ride (a walk, a Vélib ride): there is nothing to wait for.
+/// stop areas on a line they share, its own or one doing it as well ([JourneySection.alternatives]: `L / U` and `U / L`
+/// are one way, and so are `J / L` and an `L` alone, whose J the backend didn't find: no J in the schedule then). Never for a journey without ride (a walk, a Vélib ride): there is nothing to wait for.
 bool sameWay(JourneyOption a, JourneyOption b) {
   final (first, second) = (a.rides, b.rides);
   if (first.isEmpty || first.length != second.length) {
@@ -244,7 +244,7 @@ bool sameWay(JourneyOption a, JourneyOption b) {
           : (x.lat - y.lat).abs() < 0.0005 && (x.lon - y.lon).abs() < 0.0005);
   for (final (index, ride) in first.indexed) {
     final other = second[index];
-    if (!setEquals(lines(ride), lines(other)) || !samePlace(ride.from, other.from) || !samePlace(ride.to, other.to)) {
+    if (lines(ride).intersection(lines(other)).isEmpty || !samePlace(ride.from, other.from) || !samePlace(ride.to, other.to)) {
       return false;
     }
   }
