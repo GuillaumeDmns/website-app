@@ -1,0 +1,68 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../utils/geo.dart';
+
+/// The GPS's own fixes are this precise (m): their speeds are the user's; a rougher fix's speed is partly its jumps
+const preciseAccuracy = 30.0;
+
+/// Fixes rougher than this (m) say nothing
+const uselessAccuracy = 400.0;
+
+/// A position first given longer ago than this says nothing (the system's last one given again, underground)
+const freshFixFor = Duration(seconds: 30);
+
+/// Fixes closer in time than this (s) say partly the same thing (the same reflections, the same cell tower): each one
+/// weighs its share of it ([fixWeight])
+const _independent = 5.0;
+
+/// What a position fix says of where the user is
+@immutable
+class PositionFix {
+  const PositionFix({required this.position, required this.accuracy, required this.at, this.speed});
+
+  final LatLng position;
+
+  /// Meters
+  final double accuracy;
+
+  /// When the position was first given ([positionSince]): the same one given again is no new fix
+  final DateTime at;
+
+  /// Meters per second, sure of it ([sureSpeed]); null when unknown
+  final double? speed;
+
+  bool get precise => accuracy <= preciseAccuracy;
+}
+
+/// How much a fix given at [at] weighs after the one given at [previous]
+double fixWeight(DateTime at, DateTime? previous) =>
+    previous == null ? 1.0 : (at.difference(previous).inMilliseconds / 1000 / _independent).clamp(0.2, 1.0);
+
+/// The speed [fix] is sure of (m/s): its speed less its accuracy, null when unknown. A phone lying indoors reports
+/// 2.5 ± 2.1 m/s: still for GO (no smoothed walk, no boarding seen, no pace)
+double? sureSpeed(Position fix) => fix.speed < 0 ? null : math.max(0, fix.speed - math.max(0, fix.speedAccuracy));
+
+/// When the position of [fix] was first given, [previous] being the fix before it, whose position was first given at
+/// [since]: the same position given again with a new time (the system's last one, underground) is no fresher, and no
+/// sign that the user is still there; nor is a rough one within the accuracies of the one before, less and less sure of
+/// it (the system holding its last position while the GPS is lost: 30 November, 230 m out of Saint-Lazare at 160 to
+/// 280 m for a minute and a half, the train in the Batignolles tunnel). With [rough] (waiting, on board), neither is any
+/// rough position within the accuracies of the one before (a cell tower, the GPS stuck at a station while the metro
+/// takes the user five stations away): only a rough one that moved says something.
+DateTime positionSince(Position fix, Position? previous, DateTime? since, {bool rough = false}) {
+  if (previous == null || since == null) {
+    return fix.timestamp;
+  }
+  if (previous.latitude == fix.latitude && previous.longitude == fix.longitude) {
+    return since;
+  }
+  final within = fix.accuracy > preciseAccuracy && previous.accuracy > preciseAccuracy &&
+      metersBetween(LatLng(fix.latitude, fix.longitude), LatLng(previous.latitude, previous.longitude)) <=
+          math.max(fix.accuracy, previous.accuracy);
+  final held = within && fix.accuracy > previous.accuracy;
+  return within && (rough || held) ? since : fix.timestamp;
+}

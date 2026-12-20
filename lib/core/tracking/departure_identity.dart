@@ -1,4 +1,4 @@
-import '../../core/api/models.dart';
+import '../api/models.dart';
 
 /// The same departure in two lists received at different times, like [sameRide], but two trains leaving 30 s apart
 /// (a direct one and a stopping one) stay two: same train number, else same scheduled time

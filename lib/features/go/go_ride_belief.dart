@@ -4,25 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api/models.dart';
-import 'go_departure_identity.dart';
+import '../../core/tracking/departure_hypothesis.dart';
+import '../../core/tracking/departure_identity.dart';
+import '../../core/tracking/fix_likelihood.dart';
+import '../../core/tracking/position_fix.dart';
+import '../../core/tracking/probability.dart';
+import '../../core/tracking/vehicle_profile.dart';
 import 'go_tracker.dart';
-
-/// Schedule time since a departure left its stop is followed in cells this long (s)
-const _cell = 5.0;
-
-/// How far a vehicle drifts from its times as it runs: the variance (s²) it adds per second run (45 s after 10 min)
-const _drift = 3.5;
 
 /// Waiting for a ride, the user may be this far (m) before its stop's point along its line (the point is often
 /// mid-platform); after it, a vehicle's length ([GoStep.platformLength]: seated in a train 420 m down a terminus'
 /// platform)
 const _behind = 150.0;
-
-/// A fix's place along a line is off by its accuracy and by this (m): the shapes are a little off the tracks
-const _alongError = 20.0;
-
-/// On board, the user is within this (m, the fix's accuracy added) of the line's shape
-const _trackError = 25.0;
 
 /// About a stop: its station's halls, stairs, other platforms (m, the fix's accuracy added)
 const _stationError = 60.0;
@@ -39,46 +32,6 @@ const _walkError = 35.0;
 const _aroundShare = 0.1;
 const _aroundError = 400.0;
 
-/// However far a fix is from where a hypothesis puts the user, it is at least this likely there (a density per m²: a
-/// precise one, one in 25 off by anything within 2 km; a rough one, ten times more): no GPS jump rules a hypothesis out
-/// on its own, a rough fix far from them all says little of which is right (a network position stuck stations behind
-/// the metro, principle 8)
-const _floor = 1e-8;
-const _roughFloor = 1e-7;
-
-/// A fix may be wrong by far more than its accuracy says (the network's positions underground, a jump of the GPS): this
-/// share of them (precise, rough) a few hundred meters off ([_outlierError] m, the fix's accuracy added). A fix a few
-/// hundred meters from where a hypothesis puts the user thus weighs a bounded amount against it, a rough one far less
-/// than a precise one; only one much further off rules it out (principle 8)
-const _preciseOutliers = 0.03;
-const _roughOutliers = 0.25;
-const _outlierError = 400.0;
-
-/// A wrong fix's speed is as wrong as its position: this likely fast, whatever the hypothesis
-const _outlierFast = 0.3;
-
-/// Fixes closer in time than this (s) say partly the same thing (the same reflections, the same cell tower): each one
-/// weighs its share of it
-const _independent = 5.0;
-
-/// Fixes rougher than this (m) say nothing
-const _uselessAccuracy = 400.0;
-
-/// A position first given longer ago than this says nothing (the system's last one given again, underground)
-const _freshFor = Duration(seconds: 30);
-
-/// The GPS's own fixes are this precise (m): their speeds are the user's; a rougher fix's speed is partly its jumps
-const _preciseAccuracy = 30.0;
-
-/// A user going at least this (m/s, sure of it: `sureSpeed`) is in a vehicle running
-const _fastSpeed = 4.0;
-
-/// A vehicle gets going, or brakes, this long (s) after leaving and before reaching a stop: slower then
-const _pulling = 15.0;
-
-/// A vehicle within this (m) of the alighting stop is pulling in: the user gets off
-const _arrivingMeters = 40.0;
-
 /// Before anything is seen, the departure the plan aims at is this much likelier than another one leaving at the same
 /// time, one leaving [_timeScale] s after it e times less likely than that, and none of them (a later one not listed
 /// yet, or none at all) [_noneWeight]. One leaving before it is at least [_earlierWeight] as likely: the user may be
@@ -91,64 +44,16 @@ const _earlierWeight = 0.5;
 
 /// A vehicle of the line no departure received is (the departures unknown, or one left before those listed, or one the
 /// real time never gave): this likely before anything is seen, leaving at any time, one every so often, from a little
-/// before GO first weighed the ride (GO started on the platform) ([_Hypothesis.unlisted])
+/// before GO first weighed the ride (GO started on the platform) ([DepartureHypothesis.unlisted])
 const _unlistedWeight = 0.1;
-const _unlistedEvery = 600.0;
 const _unlistedBefore = Duration(minutes: 5);
 
 /// Departures leaving this long before now or after it are no candidates
 const _pastWindow = Duration(minutes: 30);
 const _futureWindow = Duration(minutes: 40);
 
-/// A departure gone from the real time's list may not have left yet: this likely, against one that left ([_Hypothesis.goneFromList])
-const _droppedStill = 0.1;
-
-/// Gone from the list once its time came within this (a later one dropped says nothing of its leaving)
-const _missingLeeway = Duration(seconds: 60);
-
-
-/// The real time says a vehicle is at the stop a minute and more after it left (`VehicleAtStop`)
-const _atStopLag = Duration(minutes: 2);
-
-/// A departure listed leaving now or later had not left this long before (the list a little late on the vehicles)
-const _listedLeeway = Duration(seconds: 60);
-
-/// A departure measured leaving (`/lines/{id}/departed`) did a little after the time measured, within this (s): the
-/// 23:56 of 10 December was measured at 23:57:32, the user's GPS moving at 23:58:10
-const _measuredLag = Duration(seconds: 15);
-const _measuredSpread = 25.0;
-
-/// A vehicle not left yet leaves on average this long (s) after now, as far as a measure of its leaving is concerned
-const _stillToLeave = 60.0;
-
-/// How likely the real time says what it says against what happened (a vehicle said still at the stop that had left)
-const _unlikely = 0.02;
-
-/// Probabilities are never below this, to keep their logarithms
-const _tiny = 1e-12;
-
-/// How many of the clock's steps a departure's survival is kept for ([_Hypothesis.survival]): ten minutes of them
-const _survivalSteps = 600;
-
 /// At most this many departures are weighed (the likeliest kept)
 const _maxHypotheses = 16;
-
-/// What the fix taken in says
-@immutable
-class BeliefFix {
-  const BeliefFix({required this.position, required this.accuracy, required this.at, this.speed});
-
-  final LatLng position;
-
-  /// Meters
-  final double accuracy;
-
-  /// When the position was first given (`positionSince`): the same one given again is no new fix
-  final DateTime at;
-
-  /// Meters per second, sure of it (`sureSpeed`); null when unknown
-  final double? speed;
-}
 
 /// What a belief is brought up to date with: the ride and the moves around it, and what the real time says of its
 /// departures
@@ -197,12 +102,22 @@ class RideContext {
   double get boarding => ride.stopAlongs.isEmpty ? 0 : ride.stopAlongs.first;
 
   double get alighting => ride.stopAlongs.isEmpty ? ride.line.length : ride.stopAlongs.last;
+
+  /// Where the vehicle of [departure] is along the ride by its times
+  VehicleProfile profileOf(Ride departure) => VehicleProfile.of(
+        departure,
+        line: ride.line,
+        boarding: boarding,
+        alighting: alighting,
+        mode: ride.section.line?.mode,
+        planned: ride.section.arrival.difference(ride.section.departure),
+      );
 }
 
 /// What GO believes of a ride of the journey: on which of the departures seen at its stop the user left, if any, and
 /// where along it they are (`docs/go-tracking.md` §3). A Bayes filter over hypotheses, never a rule on a single fix: one
 /// per departure seen (and the journey's own one when the real time doesn't give it), one for a vehicle of the line no
-/// departure received ([_Hypothesis.unlisted]), and "on none of them yet":
+/// departure received ([DepartureHypothesis.unlisted]), and "on none of them yet":
 /// - on a departure: until it leaves its stop, the user is where someone waiting for it is (on the way, about the stop,
 ///   elsewhere about it on foot: nothing tells them apart from waiting); once it left, where its vehicle is by its
 ///   times, give or take how much it drifts from them; once at the alighting stop, there or on the way after it;
@@ -242,10 +157,10 @@ class RideBelief {
   /// When it was last brought up to date
   final DateTime time;
 
-  final List<_Hypothesis> _hypotheses;
+  final List<DepartureHypothesis> _hypotheses;
 
   /// Where each departure's vehicle is by its times, along the ride's line as last given
-  final List<_Profile> _profiles;
+  final List<VehicleProfile> _profiles;
 
   /// How likely each departure is the user's, all seen so far weighed
   final List<double> _shares;
@@ -295,7 +210,7 @@ class RideBelief {
   double get riding => math.max(0, left - alighted);
 
   /// A fix was taken in less than 30 s ago
-  bool freshFix(DateTime now) => evidenceAt != null && now.difference(evidenceAt!) <= _freshFor;
+  bool freshFix(DateTime now) => evidenceAt != null && now.difference(evidenceAt!) <= freshFixFor;
 
   /// A fix was taken in since [at]
   bool seenSince(DateTime at) => evidenceAt != null && !evidenceAt!.isBefore(at);
@@ -340,7 +255,7 @@ class RideBelief {
   double? get along => _median((index, hypothesis, add) {
         final profile = _profiles[index];
         for (final (i, mass) in hypothesis.run.indexed) {
-          add(profile.alongAt((i + 0.5) * _cell), mass);
+          add(profile.alongAt((i + 0.5) * runCell), mass);
         }
         add(profile.alighting, hypothesis.end);
       });
@@ -349,7 +264,7 @@ class RideBelief {
   DateTime? leftAt(DateTime now) {
     final tau = _median((index, hypothesis, add) {
       for (final (i, mass) in hypothesis.run.indexed) {
-        add((i + 0.5) * _cell, mass);
+        add((i + 0.5) * runCell, mass);
       }
       add(_profiles[index].end, hypothesis.end);
     });
@@ -360,13 +275,13 @@ class RideBelief {
   double? get untilArrival => _median((index, hypothesis, add) {
         final end = _profiles[index].end;
         for (final (i, mass) in hypothesis.run.indexed) {
-          add(math.max(0, end - (i + 0.5) * _cell), mass);
+          add(math.max(0, end - (i + 0.5) * runCell), mass);
         }
         add(0, hypothesis.end);
       });
 
   /// The weighted median of what [each] gives of the departures left on, by how likely
-  double? _median(void Function(int index, _Hypothesis hypothesis, void Function(double value, double mass) add) each) {
+  double? _median(void Function(int index, DepartureHypothesis hypothesis, void Function(double value, double mass) add) each) {
     final values = <(double, double)>[];
     var total = 0.0;
     for (final (index, hypothesis) in _hypotheses.indexed) {
@@ -463,11 +378,11 @@ class RideBelief {
   }
 
   /// Brought up to [now]: the departures as [context] gives them, the clock, and [fix] when it is a new one
-  RideBelief next(RideContext context, DateTime now, {BeliefFix? fix}) {
+  RideBelief next(RideContext context, DateTime now, {PositionFix? fix}) {
     final aimed = context.aimed ?? this.aimed;
     final fresh = context.rides != null && context.ridesAt != null && (ridesAt == null || context.ridesAt!.isAfter(ridesAt!));
     var hypotheses = _merged(context, now, aimed, fresh);
-    final profiles = [for (final hypothesis in hypotheses) _Profile.of(context.ride, hypothesis.ride)];
+    final profiles = [for (final hypothesis in hypotheses) context.profileOf(hypothesis.ride)];
 
     // The clock: each departure leaves as what is known of it says, each vehicle runs on
     final seconds = now.difference(time).inMilliseconds / 1000;
@@ -500,22 +415,22 @@ class RideBelief {
     var evidenceAt = this.evidenceAt;
     var preciseAt = this.preciseAt;
     final age = fix == null ? null : now.difference(fix.at);
-    if (fix != null && age != null && age <= _freshFor && fix.accuracy <= _uselessAccuracy && (fixAt == null || fix.at.isAfter(fixAt))) {
-      final weight = fixAt == null ? 1.0 : (fix.at.difference(fixAt).inMilliseconds / 1000 / _independent).clamp(0.2, 1.0);
+    if (fix != null && age != null && age <= freshFixFor && fix.accuracy <= uselessAccuracy && (fixAt == null || fix.at.isAfter(fixAt))) {
+      final weight = fixWeight(fix.at, fixAt);
       final seen = _Seen(context, fix);
       final waiting = seen.waiting(context);
       final alighted = seen.alighted(context);
       final before = _sharesOf(hypotheses, none, aimed, context.ride.section.departure);
       var leftLikelihood = 0.0;
       var leftMass = 0.0;
-      final weighed = <_Hypothesis>[];
+      final weighed = <DepartureHypothesis>[];
       for (final (index, hypothesis) in hypotheses.indexed) {
         final profile = profiles[index];
         final likelihoods = Float64List(hypothesis.run.length);
         var riding = 0.0;
         var rode = 0.0;
         for (var i = 0; i < likelihoods.length; i++) {
-          final tau = (i + 0.5) * _cell;
+          final tau = (i + 0.5) * runCell;
           final likelihood = seen.riding(context, profile.alongAt(tau), profile.motionAt(tau));
           likelihoods[i] = likelihood;
           riding += hypothesis.run[i] * likelihood;
@@ -530,7 +445,7 @@ class RideBelief {
       odds = leftMass <= 1e-9 ? 1 : leftLikelihood / leftMass / waiting;
       fixAt = fix.at;
       evidenceAt = now;
-      if (fix.accuracy <= _preciseAccuracy) {
+      if (fix.accuracy <= preciseAccuracy) {
         preciseAt = now;
       }
     }
@@ -571,7 +486,7 @@ class RideBelief {
 
   /// The departures as [context] gives them: new ones weighed from now, those received again with what the real time
   /// now says of them, cancelled ones dropped; the journey's own departure while they are unknown
-  List<_Hypothesis> _merged(RideContext context, DateTime now, Departure? aimed, bool fresh) {
+  List<DepartureHypothesis> _merged(RideContext context, DateTime now, Departure? aimed, bool fresh) {
     final rides = context.rides;
     var list = [..._hypotheses];
     if (!list.any((hypothesis) => hypothesis.unlisted)) {
@@ -583,7 +498,7 @@ class RideBelief {
         arrivalAt: from.add(section.arrival.difference(section.departure)),
         stops: section.stops,
       );
-      list.add(_Hypothesis.leaving(ride, now, none, unlisted: true));
+      list.add(DepartureHypothesis.leaving(ride, now, none, unlisted: true));
     }
     if (rides == null || rides.isEmpty) {
       final planned = list.indexWhere((hypothesis) => hypothesis.planned);
@@ -591,7 +506,7 @@ class RideBelief {
       // The departure aimed at comes with what the real time says of it now (at the stop, gone, still to leave)
       final seenAt = aimed != null && context.realtime ? now : null;
       if (list.every((hypothesis) => hypothesis.unlisted)) {
-        list.add(_Hypothesis.leaving(ride, now, none, planned: true, missingAt: context.gone ? now : null, seenAt: seenAt));
+        list.add(DepartureHypothesis.leaving(ride, now, none, planned: true, missingAt: context.gone ? now : null, seenAt: seenAt));
       } else if (planned >= 0) {
         // Another departure aimed at (one chosen): the one planned is now that one
         final same = sameVehicleDeparture(list[planned].ride.departure, ride.departure);
@@ -601,7 +516,7 @@ class RideBelief {
     }
     final plannedIndex = list.indexWhere((hypothesis) => hypothesis.planned);
     final planned = plannedIndex < 0 ? null : list.removeAt(plannedIndex);
-    final added = <_Hypothesis>[];
+    final added = <DepartureHypothesis>[];
     final seenAt = fresh ? context.ridesAt : null;
     final latest = context.latest;
     for (final ride in rides) {
@@ -623,7 +538,7 @@ class RideBelief {
       if (time.isBefore(now.subtract(_pastWindow)) || time.isAfter(now.add(_futureWindow))) {
         continue;
       }
-      final hypothesis = _Hypothesis.leaving(ride, now, none, seenAt: listedAt);
+      final hypothesis = DepartureHypothesis.leaving(ride, now, none, seenAt: listedAt);
       added.add(hypothesis);
       list.add(hypothesis);
     }
@@ -632,7 +547,7 @@ class RideBelief {
     // longer gives it (it may have left: GO started after it did)
     if (planned != null) {
       var target = added.where((hypothesis) => sameVehicleDeparture(hypothesis.ride.departure, planned.ride.departure)).firstOrNull;
-      target ??= added.fold<_Hypothesis?>(null, (best, hypothesis) {
+      target ??= added.fold<DepartureHypothesis?>(null, (best, hypothesis) {
         final gap = hypothesis.ride.departure.time.difference(planned.ride.departure.time).abs();
         if (gap > const Duration(minutes: 2)) {
           return best;
@@ -654,7 +569,7 @@ class RideBelief {
           (sameVehicleDeparture(hypothesis.ride.departure, own.departure) ||
               hypothesis.ride.departure.time.difference(own.departure.time).abs() <= const Duration(minutes: 2)));
       if (!listed && !own.departure.time.isBefore(now.subtract(_pastWindow))) {
-        list.add(_Hypothesis.leaving(own, now, none, planned: true));
+        list.add(DepartureHypothesis.leaving(own, now, none, planned: true));
       }
     }
     // Gone from the list: maybe it left (an empty list says nothing: the real time out for a moment)
@@ -690,7 +605,7 @@ class RideBelief {
   }
 
   /// The hypothesis of the departure aimed at ([aimed], else the journey's own), -1 when none
-  static int _aimedIndex(List<_Hypothesis> hypotheses, Departure? aimed) {
+  static int _aimedIndex(List<DepartureHypothesis> hypotheses, Departure? aimed) {
     final index = aimed == null
         ? -1
         : hypotheses.indexWhere((hypothesis) => !hypothesis.unlisted && sameVehicleDeparture(hypothesis.ride.departure, aimed));
@@ -705,8 +620,8 @@ class RideBelief {
   }
 
   /// How likely each hypothesis is (the rest is "none of them"): what the plan says before anything is seen, times what
-  /// the fixes said ([_Hypothesis.log], [none])
-  static List<double> _sharesOf(List<_Hypothesis> hypotheses, double none, Departure? aimed, DateTime? planned) {
+  /// the fixes said ([DepartureHypothesis.log], [none])
+  static List<double> _sharesOf(List<DepartureHypothesis> hypotheses, double none, Departure? aimed, DateTime? planned) {
     if (hypotheses.isEmpty) {
       return const [];
     }
@@ -732,548 +647,9 @@ class RideBelief {
   }
 }
 
-/// A departure the user may leave on, and what is believed of it, given that they do
-@immutable
-class _Hypothesis {
-  const _Hypothesis({
-    required this.ride,
-    required this.at,
-    required this.run,
-    required this.end,
-    required this.log,
-    this.planned = false,
-    this.arrivedAt,
-    this.departedAt,
-    this.missingAt,
-    this.measured,
-    this.arrivedWeighed,
-    this.missingWeighed = false,
-    this.survival = const [],
-    this.unlisted = false,
-  });
-
-  /// [ride] as known at [now] ([seenAt]: received then), what the fixes said so far ([log]) being what they said of none
-  /// of the departures: left as what is known of it says, nothing seen of it since
-  factory _Hypothesis.leaving(Ride ride, DateTime now, double log,
-      {bool planned = false, bool unlisted = false, DateTime? missingAt, DateTime? seenAt}) {
-    final made = _Hypothesis(
-        ride: ride, at: 1, run: Float64List(0), end: 0, log: log, planned: planned, unlisted: unlisted, missingAt: missingAt);
-    final seen = unlisted ? made : made.seen(ride, seenAt);
-    // When it was said at the stop so far is in what its time says from now on
-    final hypothesis = seen.copyWith(arrivedWeighed: seen.arrivedAt);
-    final leaving = hypothesis.leaving();
-    // An hour of its run, made as long as it is once known ([fit])
-    const cells = 720;
-    final run = Float64List(cells);
-    for (var i = 0; i < cells; i++) {
-      run[i] = math.max(0, leaving.cdf(now.subtract(_seconds(i * _cell))) - leaving.cdf(now.subtract(_seconds((i + 1) * _cell))));
-    }
-    final end = leaving.cdf(now.subtract(_seconds(cells * _cell)));
-    final at = 1 - leaving.cdf(now);
-    return hypothesis.copyWith(at: at, run: run, end: end, survival: [(now, math.log(math.max(_tiny, at)))]);
-  }
-
-  /// The departure, as last received
-  final Ride ride;
-
-  /// Not left its stop yet: the user is where someone waiting for it is
-  final double at;
-
-  /// Left: by schedule time since it did, in cells of [_cell] s
-  final Float64List run;
-
-  /// At the alighting stop
-  final double end;
-
-  /// What the fixes said of it so far (log likelihood)
-  final double log;
-
-  /// The journey's own departure, the departures unknown
-  final bool planned;
-
-  /// None of the departures received: a vehicle of the line leaving at any time from when it was made (its [ride]'s
-  /// departure time), on the journey's times; never followed, never said gone
-  final bool unlisted;
-
-  /// Not left by then, as the real time said (status `arrived`, `atStop` less its lag, listed leaving still to come);
-  /// first said gone (`departed`), or gone from the list; measured leaving
-  final DateTime? arrivedAt;
-  final DateTime? departedAt;
-  final DateTime? missingAt;
-  final DateTime? measured;
-
-  /// The [arrivedAt] the hypothesis was last weighed by ([notLeftBefore]); [missingAt] weighed ([goneFromList])
-  final DateTime? arrivedWeighed;
-  final bool missingWeighed;
-
-  /// Since then, at each step the clock brought it ([forward]), how likely it was by its time alone (as then known) not
-  /// to have left yet (log): what its being said still there later is weighed against
-  final List<(DateTime, double)> survival;
-
-  /// When it leaves, as far as what is known of it tells
-  _Leaving leaving() => unlisted
-      ? _Leaving(ride.departure.time, 1, 1, _unlistedEvery)
-      : _Leaving.of(ride.departure, measured: measured, after: arrivedAt, before: departedAt);
-
-  /// Its ride as it left: on its measured time, its stops' times and its arrival shifted as much (a late train whose
-  /// listed time was never updated)
-  Ride get asLeft {
-    final leftAt = measured;
-    if (leftAt == null) {
-      return ride;
-    }
-    final shift = leftAt.difference(ride.departure.time);
-    return ride.copyWith(
-      departure: ride.departure.copyWith(time: leftAt),
-      arrivalAt: ride.arrivalAt?.add(shift),
-      stops: [for (final stop in ride.stops) stop.copyWith(time: stop.time?.add(shift))],
-    );
-  }
-
-  _Hypothesis copyWith({Ride? ride, double? at, Float64List? run, double? end, double? log, DateTime? arrivedAt,
-          DateTime? departedAt, DateTime? Function()? missingAt, DateTime? measured, DateTime? arrivedWeighed,
-          bool? missingWeighed, List<(DateTime, double)>? survival}) =>
-      _Hypothesis(
-        ride: ride ?? this.ride,
-        at: at ?? this.at,
-        run: run ?? this.run,
-        end: end ?? this.end,
-        log: log ?? this.log,
-        planned: planned,
-        unlisted: unlisted,
-        arrivedAt: arrivedAt ?? this.arrivedAt,
-        departedAt: departedAt ?? this.departedAt,
-        missingAt: missingAt != null ? missingAt() : this.missingAt,
-        measured: measured ?? this.measured,
-        arrivedWeighed: arrivedWeighed ?? this.arrivedWeighed,
-        missingWeighed: missingWeighed ?? this.missingWeighed,
-        survival: survival ?? this.survival,
-      );
-
-  /// Received again at [at] (null: the same list as before): what the real time now says of it
-  _Hypothesis seen(Ride ride, DateTime? at) {
-    if (at == null) {
-      return identical(ride, this.ride) ? this : copyWith(ride: ride);
-    }
-    final departure = ride.departure;
-    var arrived = arrivedAt;
-    void notBefore(DateTime time) => arrived = arrived == null || time.isAfter(arrived!) ? time : arrived;
-    if (departure.status == DepartureStatus.arrived) {
-      notBefore(at);
-    } else if (departure.atStop == true) {
-      notBefore(at.subtract(_atStopLag));
-    }
-    // Still listed, leaving now or later (a late train's time put back minute after minute: the Saint-Lazare 18:20 of
-    // 30 November, said 18:21, 18:22, 18:23, left at 18:26): not gone a minute before. Not one listed as it was, its
-    // time passed: the real time keeps some a while after they left (the POVA of 13:30 on 29 November, said at the stop
-    // three minutes after it left)
-    if (!departure.departed && !departure.cancelled && !departure.time.isBefore(at.subtract(_listedLeeway))) {
-      notBefore(at.subtract(_listedLeeway));
-    }
-    return copyWith(
-      ride: ride,
-      arrivedAt: arrived,
-      departedAt: departure.departed ? departedAt ?? at : null,
-      // Listed again: it hadn't left
-      missingAt: () => null,
-      missingWeighed: false,
-    );
-  }
-
-  /// Gone from the list received at [at]: it left about then, if its time had come
-  _Hypothesis missing(DateTime at) =>
-      missingAt != null || ride.departure.time.isAfter(at.add(_missingLeeway)) ? this : copyWith(missingAt: () => at);
-
-  /// Said not left before [arrivedAt] (since it was last weighed by it): what left earlier wasn't it, and what the fixes
-  /// said of it is weighed again by it, against what its time alone said of that (no fix at the stop is held against
-  /// a train its time had gone, once it is said still there: the 18:20 of 30 November at Saint-Lazare; the user gone,
-  /// a ghost still said leaving is not theirs: the NOPE of 18:09 on 7 December)
-  _Hypothesis notLeftBefore(_Profile profile, DateTime now) {
-    final arrived = arrivedAt;
-    final weighed = arrivedWeighed;
-    if (arrived == null || weighed != null && !arrived.isAfter(weighed) || arrived.isAfter(now)) {
-      return this;
-    }
-    // How likely, by its times as known meanwhile, it was not to have left before then
-    var survived = 0.0;
-    for (final (time, log) in survival) {
-      if (time.isAfter(arrived)) {
-        break;
-      }
-      survived = log;
-    }
-    final notLeft = math.exp(survived);
-    final expected = notLeft + _unlikely * (1 - notLeft);
-    final rebased = [for (final (time, log) in survival) if (time.isAfter(arrived)) (time, log - survived)];
-    final since = now.difference(arrived).inMilliseconds / 1000;
-    final run = Float64List(this.run.length);
-    var total = at;
-    for (var i = 0; i < run.length; i++) {
-      run[i] = this.run[i] * ((i + 0.5) * _cell > since + _cell ? _unlikely : 1);
-      total += run[i];
-    }
-    final end = this.end * (profile.end > since ? _unlikely : 1);
-    total += end;
-    if (total <= 0 || !total.isFinite || expected <= 0) {
-      return copyWith(arrivedWeighed: arrived, survival: rebased);
-    }
-    for (var i = 0; i < run.length; i++) {
-      run[i] /= total;
-    }
-    final evidence = math.log(total / expected).clamp(-6.0, 6.0);
-    return copyWith(at: at / total, run: run, end: end / total, log: log + evidence, arrivedWeighed: arrived, survival: rebased);
-  }
-
-  /// Gone from the list since [missingAt]: likely left, though the real time drops a departure still to leave now and
-  /// then (the Saint-Lazare 18:20 of 30 November, dropped at 18:24, listed again at 18:25, left at 18:26; the metro 1
-  /// of 16:22 at La Défense, 6 December, dropped half a minute before it left): weighed once, never a certainty
-  _Hypothesis goneFromList(DateTime now) {
-    if (missingAt == null || missingWeighed) {
-      return this;
-    }
-    final notLeft = 1 - leaving().cdf(now);
-    final expected = notLeft * _droppedStill + 1 - notLeft;
-    final total = at * _droppedStill + 1 - at;
-    if (total <= 0 || expected <= 0) {
-      return copyWith(missingWeighed: true);
-    }
-    final run = Float64List.fromList([for (final mass in this.run) mass / total]);
-    final evidence = math.log(total / expected).clamp(-6.0, 6.0);
-    return copyWith(at: at * _droppedStill / total, run: run, end: end / total, log: log + evidence, missingWeighed: true);
-  }
-
-  /// Its cells as many as its vehicle's run takes ([profile]): beyond it, at the alighting stop
-  _Hypothesis fit(_Profile profile) {
-    final cells = profile.cells;
-    if (cells == run.length) {
-      return this;
-    }
-    final fitted = Float64List(cells);
-    var end = this.end;
-    for (var i = 0; i < run.length; i++) {
-      if (i < cells) {
-        fitted[i] = run[i];
-      } else {
-        end += run[i];
-      }
-    }
-    return copyWith(run: fitted, end: end);
-  }
-
-  /// Brought from [from] to [to]: the share of it still at its stop that leaves meanwhile, the vehicle running on
-  _Hypothesis forward(_Profile profile, DateTime from, DateTime to) {
-    final fitted = fit(profile);
-    final seconds = to.difference(from).inMilliseconds / 1000;
-    final leaving = this.leaving();
-    final before = leaving.cdf(from);
-    final hazard = before >= 1 - 1e-9 ? 1.0 : ((leaving.cdf(to) - before) / (1 - before)).clamp(0.0, 1.0);
-    final departing = fitted.at * hazard;
-    final cells = fitted.run.length;
-    final moved = Float64List(cells);
-    var end = fitted.end;
-
-    // The vehicles running: on by [seconds] of their times, give or take their drift
-    final shift = seconds / _cell;
-    final spread = math.max(0.25, math.sqrt(_drift * seconds) / _cell);
-    final low = math.max(-cells, (shift - 4 * spread).floor() - 1);
-    final high = math.min(cells + 1, (shift + 4 * spread).ceil() + 1);
-    final weights = <double>[];
-    var total = 0.0;
-    for (var k = low; k <= high; k++) {
-      final weight = _normalCdf((k + 0.5 - shift) / spread) - _normalCdf((k - 0.5 - shift) / spread);
-      weights.add(weight);
-      total += weight;
-    }
-    if (high < low || total <= 0) {
-      end += fitted.run.fold(0.0, (sum, mass) => sum + mass);
-    } else {
-      for (var i = 0; i < cells; i++) {
-        final mass = fitted.run[i];
-        if (mass <= 0) {
-          continue;
-        }
-        for (var k = low; k <= high; k++) {
-          final share = mass * weights[k - low] / total;
-          final j = i + k;
-          if (j >= cells) {
-            end += share;
-          } else {
-            moved[j < 0 ? 0 : j] += share;
-          }
-        }
-      }
-    }
-
-    // Those leaving meanwhile: anywhere in it, so run from nothing to all of it since
-    if (departing > 0) {
-      final span = math.max(seconds, 1e-3);
-      for (var j = 0; j < cells && j * _cell < span; j++) {
-        final overlap = math.min(span, (j + 1) * _cell) - j * _cell;
-        moved[j] += departing * overlap / span;
-      }
-      if (cells * _cell < span) {
-        end += departing * (span - cells * _cell) / span;
-      }
-    }
-    final survived = (survival.isEmpty ? 0.0 : survival.last.$2) + math.log(math.max(_tiny, 1 - hazard));
-    final kept = survival.length < _survivalSteps ? survival : survival.sublist(survival.length - _survivalSteps + 1);
-    return fitted.copyWith(at: fitted.at - departing, run: moved, end: end, survival: [...kept, (to, survived)]);
-  }
-
-  /// Weighed by a fix: [likelihoods] of each of its cells, [waiting] while at its stop, [alighted] once off, all to the
-  /// power [weight] (fixes close together say partly the same thing)
-  _Hypothesis weighed(Float64List likelihoods, double waiting, double alighted, double weight) {
-    double power(double likelihood) => weight == 1 ? likelihood : math.pow(likelihood, weight).toDouble();
-    final waitingWeighed = power(waiting);
-    final alightedWeighed = power(alighted);
-    final run = Float64List(this.run.length);
-    var total = at * waitingWeighed + end * alightedWeighed;
-    for (var i = 0; i < run.length; i++) {
-      run[i] = this.run[i] * power(likelihoods[i]);
-      total += run[i];
-    }
-    if (total <= 0 || !total.isFinite) {
-      return this;
-    }
-    for (var i = 0; i < run.length; i++) {
-      run[i] /= total;
-    }
-    return copyWith(at: at * waitingWeighed / total, run: run, end: end * alightedWeighed / total, log: log + math.log(total));
-  }
-
-  /// Measured leaving at [leftAt] (received at [now]): its vehicle now about that long on its way; likelier the better
-  /// the fixes had it so, less likely the worse (against what its time alone said of that measure)
-  _Hypothesis measuredLeaving(DateTime leftAt, _Profile profile, DateTime now) {
-    final expected = leaving().density(leftAt, _measuredSpread);
-    final elapsed = now.difference(leftAt).inMilliseconds / 1000;
-    final spread = math.sqrt(_measuredSpread * _measuredSpread + _drift * math.max(0, elapsed));
-    final run = Float64List(this.run.length);
-    // Not left yet: it would leave a while after now (its late leavings), not at the time measured
-    final atLikelihood = _normalDensity(elapsed + _stillToLeave, _measuredSpread);
-    final endLikelihood = _normalDensity(math.max(0, profile.end - elapsed), spread);
-    var total = at * atLikelihood + end * endLikelihood;
-    for (var i = 0; i < run.length; i++) {
-      run[i] = this.run[i] * _normalDensity((i + 0.5) * _cell - elapsed, spread);
-      total += run[i];
-    }
-    final measuredSelf = copyWith(measured: leftAt);
-    if (total <= 0 || expected <= 0 || !total.isFinite) {
-      return measuredSelf;
-    }
-    for (var i = 0; i < run.length; i++) {
-      run[i] /= total;
-    }
-    final evidence = math.log(total / expected).clamp(-6.0, 4.0);
-    return measuredSelf.copyWith(at: at * atLikelihood / total, run: run, end: end * endLikelihood / total, log: log + evidence);
-  }
-}
-
-/// When a departure leaves its stop, as far as the real time tells (a distribution over time): about its time (within
-/// half a minute with real time, more when only scheduled), with a share of late leavings (a late train whose time isn't
-/// updated: the Saint-Lazare 18:20 of 30 November left at 18:26); about when it was measured leaving, once it was; never
-/// before the real time last said it at the stop, never after it first said it gone
-@immutable
-class _Leaving {
-  const _Leaving(this.center, this.spread, this.lateShare, this.lateMean, {this.after, this.before});
-
-  factory _Leaving.of(Departure departure, {DateTime? measured, DateTime? after, DateTime? before}) {
-    if (measured != null) {
-      return _Leaving(measured.add(_measuredLag), _measuredSpread, 0.02, 60);
-    }
-    final bounds = (after: after != null && before != null && !after.isBefore(before) ? null : after, before: before);
-    return departure.realtime
-        ? _Leaving(departure.time, 25, 0.15, 120, after: bounds.after, before: bounds.before)
-        : _Leaving(departure.time, 40, 0.3, 150, after: bounds.after, before: bounds.before);
-  }
-
-  final DateTime center;
-
-  /// Seconds
-  final double spread;
-
-  /// The share of late leavings, and how late on average (s)
-  final double lateShare;
-  final double lateMean;
-
-  /// It had not left then; it had left then
-  final DateTime? after;
-  final DateTime? before;
-
-  double _raw(DateTime t) {
-    final x = t.difference(center).inMilliseconds / 1000;
-    final late = x <= 0 ? 0.0 : 1 - math.exp(-x / lateMean);
-    return (1 - lateShare) * _normalCdf(x / spread) + lateShare * late;
-  }
-
-  /// The probability it left by [t]
-  double cdf(DateTime t) {
-    final after = this.after;
-    final before = this.before;
-    if (before != null && !t.isBefore(before)) {
-      return 1;
-    }
-    if (after != null && !t.isAfter(after)) {
-      return 0;
-    }
-    final low = after == null ? 0.0 : _raw(after);
-    final high = before == null ? 1.0 : _raw(before);
-    if (high - low < 1e-9) {
-      // Its time out of what was seen of it: between the two, evenly
-      if (after != null && before != null) {
-        return t.difference(after).inMilliseconds / before.difference(after).inMilliseconds;
-      }
-      return before != null ? 0 : 1;
-    }
-    return ((_raw(t) - low) / (high - low)).clamp(0.0, 1.0);
-  }
-
-  /// About when it leaves: as likely before as after
-  DateTime get median {
-    var low = (after ?? center.subtract(const Duration(minutes: 10))).millisecondsSinceEpoch.toDouble();
-    var high = (before ?? center.add(const Duration(minutes: 30))).millisecondsSinceEpoch.toDouble();
-    for (var i = 0; i < 40 && high - low > 500; i++) {
-      final middle = (low + high) / 2;
-      cdf(DateTime.fromMillisecondsSinceEpoch(middle.round(), isUtc: center.isUtc)) < 0.5 ? low = middle : high = middle;
-    }
-    return DateTime.fromMillisecondsSinceEpoch(((low + high) / 2).round(), isUtc: center.isUtc);
-  }
-
-  /// How likely it left at [t], as measured within [blur] (s): a density per second
-  double density(DateTime t, double blur) {
-    final x = t.difference(center).inMilliseconds / 1000;
-    final late = x <= 0 ? 0.0 : math.exp(-x / lateMean) / lateMean;
-    return (1 - lateShare) * _normalDensity(x, math.sqrt(spread * spread + blur * blur)) + lateShare * late;
-  }
-}
-
-enum _Motion { running, pulling, standing }
-
-/// Where a departure's vehicle is along the ride's line by its times: schedule seconds since it left the boarding stop
-/// to meters along, standing at each stop it serves on the way. Its stops unknown (a metro's real time), from its stop
-/// to the alighting one at the same pace.
-class _Profile {
-  _Profile._(this._taus, this._alongs, this.alighting, this.arriving);
-
-  factory _Profile.of(GoStep ride, Ride candidate) {
-    final line = ride.line;
-    final boarding = ride.stopAlongs.isEmpty ? 0.0 : ride.stopAlongs.first;
-    final alighting = ride.stopAlongs.isEmpty ? line.length : ride.stopAlongs.last;
-    final stops = candidate.stops;
-    final first = stops.firstOrNull?.time;
-    final taus = <double>[];
-    final alongs = <double>[];
-    if (stops.length >= 2 && first != null && stops.every((stop) => stop.time != null)) {
-      final dwell = _dwellOf(ride.section.line?.mode);
-      final stopTaus = <double>[];
-      final stopAlongs = <double>[];
-      var minAlong = 0.0;
-      var last = 0.0;
-      for (final stop in stops) {
-        final along = line.project(LatLng(stop.lat, stop.lon), minAlong: minAlong)?.along ?? minAlong;
-        minAlong = along;
-        last = math.max(last, stop.time!.difference(first).inMilliseconds / 1000);
-        stopAlongs.add(along);
-        stopTaus.add(last);
-      }
-      taus.add(0);
-      alongs.add(stopAlongs.first);
-      for (var k = 1; k < stops.length - 1; k++) {
-        final half = [dwell / 2, (stopTaus[k] - stopTaus[k - 1]) / 3, (stopTaus[k + 1] - stopTaus[k]) / 3].reduce(math.min);
-        taus
-          ..add(stopTaus[k] - half)
-          ..add(stopTaus[k] + half);
-        alongs
-          ..add(stopAlongs[k])
-          ..add(stopAlongs[k]);
-      }
-      taus.add(math.max(stopTaus.last, taus.last + 1));
-      alongs.add(stopAlongs.last);
-    } else {
-      final section = ride.section;
-      final arrival = candidate.arrivalAt;
-      final listed = arrival == null ? 0.0 : arrival.difference(candidate.departure.time).inMilliseconds / 1000;
-      final planned = section.arrival.difference(section.departure).inMilliseconds / 1000;
-      final total = listed >= 60 ? listed : math.max(60.0, planned);
-      taus
-        ..add(0)
-        ..add(total);
-      alongs
-        ..add(boarding)
-        ..add(alighting);
-    }
-    // Pulling in to the alighting stop: within [_arrivingMeters] of it
-    final n = taus.length;
-    final from = alongs[n - 2];
-    final to = alongs[n - 1];
-    final target = to - _arrivingMeters;
-    final arriving = to - from <= 0 || target <= from
-        ? taus[n - 2]
-        : taus[n - 2] + (taus[n - 1] - taus[n - 2]) * (target - from) / (to - from);
-    return _Profile._(taus, alongs, to, arriving);
-  }
-
-  final List<double> _taus;
-  final List<double> _alongs;
-
-  /// Where the alighting stop is along the line
-  final double alighting;
-
-  /// Schedule seconds since leaving when it pulls in to the alighting stop
-  final double arriving;
-
-  /// Schedule seconds since leaving when it reaches the alighting stop
-  double get end => _taus.last;
-
-  /// The cells its run takes
-  int get cells => math.max(1, (end / _cell).ceil());
-
-  /// The first cell pulling in to the alighting stop
-  int get arrivingCell => math.max(0, (arriving / _cell).floor());
-
-  double alongAt(double tau) {
-    if (tau <= _taus.first) {
-      return _alongs.first;
-    }
-    for (var k = 1; k < _taus.length; k++) {
-      if (tau < _taus[k]) {
-        final span = _taus[k] - _taus[k - 1];
-        return span <= 0 ? _alongs[k] : _alongs[k - 1] + (_alongs[k] - _alongs[k - 1]) * (tau - _taus[k - 1]) / span;
-      }
-    }
-    return _alongs.last;
-  }
-
-  _Motion motionAt(double tau) {
-    if (tau <= 0 || tau >= _taus.last) {
-      return _Motion.standing;
-    }
-    for (var k = 1; k < _taus.length; k++) {
-      if (tau < _taus[k]) {
-        if (_alongs[k] == _alongs[k - 1]) {
-          return _Motion.standing;
-        }
-        return tau - _taus[k - 1] < _pulling || _taus[k] - tau < _pulling ? _Motion.pulling : _Motion.running;
-      }
-    }
-    return _Motion.standing;
-  }
-
-  /// How long a vehicle stands at each stop on the way (s)
-  static double _dwellOf(TransportMode? mode) => switch (mode) {
-        TransportMode.rer || TransportMode.transilien || TransportMode.ter => 40,
-        TransportMode.bus || TransportMode.noctilien => 15,
-        _ => 20,
-      };
-}
-
-/// A fix, as the hypotheses see it: where along the ride's line and how far off it, how sure
-class _Seen {
-  _Seen(RideContext context, BeliefFix fix)
-      : precise = fix.accuracy <= _preciseAccuracy,
-        outliers = fix.accuracy <= _preciseAccuracy ? _preciseOutliers : _roughOutliers,
-        floor = fix.accuracy <= _preciseAccuracy ? _floor : _roughFloor,
-        fast = fix.speed == null ? null : fix.speed! >= _fastSpeed,
-        accuracy = fix.accuracy {
+/// A fix, as the hypotheses of a ride see it: where along the ride's line and how far off it, how sure
+class _Seen extends FixLikelihood {
+  _Seen(RideContext context, PositionFix fix) : super(fix) {
     final projection = context.ride.line.project(fix.position);
     along = projection?.along ?? 0;
     off = projection?.distance ?? 1e6;
@@ -1281,24 +657,12 @@ class _Seen {
     after = _walk(context.after, fix.position);
   }
 
-  final bool precise;
-  final double outliers;
-  final double floor;
-  final bool? fast;
-  final double accuracy;
   late final double along;
   late final double off;
 
   /// How far from the move before the ride, and from the one after it, and how long it is
   late final (double, double)? before;
   late final (double, double)? after;
-
-  /// How far off a fix may be, its accuracy and the [error] of what it is compared with added: as its accuracy says,
-  /// or as a wrong one ([wide])
-  double _sigma(double error, bool wide) {
-    final sigma = accuracy * accuracy + error * error;
-    return math.sqrt(wide ? sigma + _outlierError * _outlierError : sigma);
-  }
 
   static (double, double)? _walk(GoStep? step, LatLng position) {
     if (step == null || step.line.points.isEmpty) {
@@ -1309,30 +673,7 @@ class _Seen {
 
   /// How likely on [walk] (from [_walk])
   double? _onWalk((double, double)? walk, bool wide) =>
-      walk == null ? null : _normalDensity(walk.$1, _sigma(_walkError, wide)) / walk.$2;
-
-  /// How likely the fix is where it is and at its speed, [place] saying how likely where it is by its accuracy (false)
-  /// and as a wrong one (true), the user in [motion] (null: on foot): a wrong one's speed says nothing
-  double _robust(double Function(bool wide) place, _Motion? motion) {
-    final fast = this.fast;
-    final wrongSpeed = fast == null ? 1.0 : (fast ? _outlierFast : 1 - _outlierFast);
-    return (1 - outliers) * place(false) * _speed(motion) + outliers * place(true) * wrongSpeed;
-  }
-
-  /// How likely a fix this fast is in a vehicle in [motion], or on foot (null)
-  double _speed(_Motion? motion) {
-    final fast = this.fast;
-    if (fast == null) {
-      return 1;
-    }
-    final p = switch (motion) {
-      _Motion.running => precise ? 0.8 : 0.55,
-      _Motion.pulling => precise ? 0.4 : 0.35,
-      _Motion.standing => precise ? 0.04 : 0.15,
-      null => precise ? 0.01 : 0.12,
-    };
-    return fast ? p : 1 - p;
-  }
+      walk == null ? null : normalDensity(walk.$1, sigma(_walkError, wide)) / walk.$2;
 
   /// Not left yet: on the way to the stop, or about it (its station, its platform: a vehicle's length after its point),
   /// or elsewhere about it on foot
@@ -1340,19 +681,19 @@ class _Seen {
     final stop = context.boarding;
     final share = context.walking ? 0.7 : 0.2;
     double place(bool wide) {
-      final station = _box(along, stop - _behind, stop + context.ride.platformLength, _sigma(_alongError, wide)) *
-          (_platformShare * _normalDensity(off, _sigma(_trackError, wide)) +
-              (1 - _platformShare) * _normalDensity(off, _sigma(_stationError, wide)));
+      final station = boxDensity(along, stop - _behind, stop + context.ride.platformLength, sigma(alongError, wide)) *
+          (_platformShare * normalDensity(off, sigma(trackError, wide)) +
+              (1 - _platformShare) * normalDensity(off, sigma(_stationError, wide)));
       final walk = _onWalk(before, wide);
       final near = walk == null ? station : (1 - share) * station + share * walk;
       // Anywhere about the stop: a disc of [_aroundError] m (the fix's accuracy added)
-      final around = _sigma(_aroundError, wide);
+      final around = sigma(_aroundError, wide);
       final distance = math.sqrt(math.pow(along - stop, 2) + off * off);
       final about = math.exp(-distance * distance / (2 * around * around)) / (2 * math.pi * around * around);
       return (1 - _aroundShare) * near + _aroundShare * about;
     }
 
-    return _robust(place, null) + floor;
+    return robust(place, null) + floor;
   }
 
   /// On board a vehicle whose stop's point is [vehicle] meters along the line, in [motion]: the user anywhere in it, as
@@ -1360,12 +701,8 @@ class _Seen {
   /// platforms isn't known (a terminus' at its head, another's about its middle): about the middle fits the stops
   /// along the way, where the user gets off, best; at a terminus, a user seated at its head is in it only once it moved
   /// a little
-  double riding(RideContext context, double vehicle, _Motion motion) {
-    final half = (context.ride.platformLength + _behind) / 2;
-    double place(bool wide) =>
-        _box(along, vehicle - half, vehicle + half, _sigma(_alongError, wide)) * _normalDensity(off, _sigma(_trackError, wide));
-    return _robust(place, motion) + floor;
-  }
+  double riding(RideContext context, double vehicle, VehicleMotion motion) =>
+      inVehicle(motion, along: along, off: off, vehicle: vehicle, length: context.ride.platformLength + _behind);
 
   /// Off at the alighting stop: about it (wherever along the platform the vehicle stopped), or on the way after it
   double alighted(RideContext context) {
@@ -1373,37 +710,11 @@ class _Seen {
     final length = context.ride.platformLength;
     double place(bool wide) {
       final station =
-          _box(along, stop - length, stop + length, _sigma(_alongError, wide)) * _normalDensity(off, _sigma(_stationError, wide));
+          boxDensity(along, stop - length, stop + length, sigma(alongError, wide)) * normalDensity(off, sigma(_stationError, wide));
       final walk = _onWalk(after, wide);
       return walk == null ? station : 0.5 * station + 0.5 * walk;
     }
 
-    return _robust(place, null) + floor;
+    return robust(place, null) + floor;
   }
-}
-
-Duration _seconds(double seconds) => Duration(milliseconds: (seconds * 1000).round());
-
-/// The standard normal distribution function (Abramowitz and Stegun 26.2.17, within 7.5e-8)
-double _normalCdf(double z) {
-  if (z < -8) {
-    return 0;
-  }
-  if (z > 8) {
-    return 1;
-  }
-  final t = 1 / (1 + 0.2316419 * z.abs());
-  final density = 0.3989422804014327 * math.exp(-z * z / 2);
-  final tail = density * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-  return z > 0 ? 1 - tail : tail;
-}
-
-double _normalDensity(double x, double sigma) => math.exp(-x * x / (2 * sigma * sigma)) / (sigma * 2.5066282746310002);
-
-/// The density of a point evenly anywhere between [from] and [to], seen at [x] within [sigma]
-double _box(double x, double from, double to, double sigma) {
-  if (to <= from) {
-    return _normalDensity(x - from, sigma);
-  }
-  return (_normalCdf((to - x) / sigma) - _normalCdf((from - x) / sigma)) / (to - from);
 }

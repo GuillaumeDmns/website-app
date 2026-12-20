@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api/models.dart';
+import '../../core/tracking/position_fix.dart';
+import '../../core/tracking/vehicle_profile.dart';
 import '../../core/utils/geo.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
@@ -72,12 +74,7 @@ class GoStep {
     return (from: at - 150, to: at + platformLength);
   }
 
-  double get platformLength => switch (section.line?.mode) {
-        TransportMode.rer || TransportMode.transilien || TransportMode.ter => 450,
-        TransportMode.metro => 150,
-        TransportMode.tram => 80,
-        _ => 40,
-      };
+  double get platformLength => vehicleLengthOf(section.line?.mode);
 
   /// Ride: the fastest its vehicle goes (m/s), to bound how far the clock may take the user from where the GPS last saw
   /// them
@@ -844,12 +841,12 @@ class GoTracker {
   }
 
   /// [input]'s fix as [RideBelief] takes it in
-  static BeliefFix? _beliefFix(GoInput input) {
+  static PositionFix? _beliefFix(GoInput input) {
     final position = input.position;
     final accuracy = input.accuracy;
     return position == null || accuracy == null
         ? null
-        : BeliefFix(position: position, accuracy: accuracy, at: input.fixAt ?? input.now, speed: input.speed);
+        : PositionFix(position: position, accuracy: accuracy, at: input.fixAt ?? input.now, speed: input.speed);
   }
 
   /// [belief] says the user surely left on one of its departures, by the last fix (not by the clock alone)
