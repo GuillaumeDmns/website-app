@@ -401,7 +401,7 @@ class RideBelief {
     if (measured != null && measured.isNotEmpty) {
       hypotheses = [
         for (final (index, hypothesis) in hypotheses.indexed)
-          switch (hypothesis.unlisted ? null : _measuredOf(hypothesis.ride.departure, measured)) {
+          switch (hypothesis.unlisted ? null : measuredLeaving(hypothesis.ride.departure, measured)) {
             final leftAt? when hypothesis.measured != leftAt => hypothesis.measuredLeaving(leftAt, profiles[index], now),
             _ => hypothesis,
           },
@@ -589,19 +589,6 @@ class RideBelief {
     final duration = section.arrival.difference(section.departure);
     final departure = aimed ?? Departure(time: section.departure, aimedTime: section.departure, realtime: context.realtime);
     return Ride(departure: departure, destination: section.to?.name ?? '', arrivalAt: departure.time.add(duration), stops: section.stops);
-  }
-
-  /// When [departure] was measured leaving, if it was: found by its train number, else its scheduled time
-  static DateTime? _measuredOf(Departure departure, List<DepartedRide> measured) {
-    for (final ride in measured) {
-      final same = departure.trainNumber != null && ride.trainNumber != null
-          ? ride.trainNumber == departure.trainNumber
-          : ride.aimedTime != null && ride.aimedTime == departure.aimedTime;
-      if (same) {
-        return ride.leftAt;
-      }
-    }
-    return null;
   }
 
   /// The hypothesis of the departure aimed at ([aimed], else the journey's own), -1 when none

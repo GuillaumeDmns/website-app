@@ -78,6 +78,10 @@ class FixLikelihood {
     return fast ? p : 1 - p;
   }
 
+  /// How likely [off] m from the line the user is on, wherever along it
+  double offLine(double off) =>
+      (1 - outliers) * normalDensity(off, sigma(trackError, false)) + outliers * normalDensity(off, sigma(trackError, true));
+
   /// In a vehicle in [motion], anywhere within [length] m about [vehicle] m along its line, the fix being [along] it and
   /// [off] it
   double inVehicle(VehicleMotion motion, {required double along, required double off, required double vehicle, required double length}) {
