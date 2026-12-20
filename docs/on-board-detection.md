@@ -14,7 +14,7 @@ Finding the vehicle is the same model over other hypotheses, so what both need i
 
 | File | What it says |
 |---|---|
-| `position_fix.dart` | what a fix of the device is worth: a position given again is no new one (`positionSince`), a speed counts for what it is sure of (`sureSpeed`), fixes close together say partly the same thing (`fixWeight`); `FixReader` reads them when the line isn't known |
+| `position_fix.dart` | what a fix of the device is worth: a position given again is no new one (`positionSince`), a speed counts for what it is sure of (`sureSpeed`), fixes close together say partly the same thing (`fixWeight`); `FixReader` reads them when the line isn't known (a speed of 0 sure to 0 m/s is none: the network's positions come so in a train at full speed) |
 | `fix_likelihood.dart` | how likely a fix is where a hypothesis puts the user: its accuracy, its speed, the share of fixes taken as wrong ones |
 | `departure_hypothesis.dart` | when a departure leaves (its time, late, measured leaving), then where its vehicle has got to |
 | `vehicle_profile.dart` | where a vehicle is along its line by its stops' times; **all that depends on the mode**: its length, its time at a stop, its usual speed |
@@ -48,8 +48,8 @@ them late costs nothing in certainty.
 in is missing from every station behind them, and a direct one from every station ahead.
 
 **Rough positions** (over 30 m): one is new once out of reach of the last one taken as new (`FixReader`), not of the one
-just before it, or a train seen every 3 s at 100 m would never move; and those within 15 s of each other say partly the same
-thing (the same cell tower), where the GPS's do within 5 s.
+just before it, or a train seen every 3 s at 100 m would never move; or when it comes with a vehicle's speed. Those within
+15 s of each other say partly the same thing (the same cell tower), where the GPS's do within 5 s.
 
 ## What comes out
 
@@ -67,25 +67,38 @@ nobody asked (the suggestion, which then needs more to be convinced).
 Two trains together on the same tracks, or a real time that is wrong, are told apart by nothing: both stay in
 `guesses`, and `sure` says nothing.
 
-## The search (`OnBoardSearchController`)
+## The search (`OnBoardSeeker`)
 
-Runs while its page is on top and the app on screen, a fix every 3 s (`PositionFeed.shownNeed`: GO's need goes first), and
-stops with it: the GPS and the real time are no longer asked.
+Pure, played as it is by the trace test; `OnBoardSearchController` is the app's side: the positions (every 2 s,
+`PositionFeed.shownNeed`: GO's need goes first), what the server is asked, the screen kept on (10 min at most: the system
+turns it off after half a minute, and the search with it). It runs while its page is on top and the app on screen.
+
+**It starts as the user starts moving**, not when they open the page:
+
+- **still**, only the last 30 s count, worked out again when something new comes: the vehicles standing where the user is are
+  shown at once (a page opened with the train at a station), over the station's next departures;
+- **moving** (a fix sure of 4 m/s; without speeds, 150 m beyond the accuracies within a minute), the search is made anew from
+  the first fast fix and goes on from there. Again if the user was thought on foot and goes fast;
+- still again once likely on foot (90 %) and not seen fast for a minute.
+
+What was seen of them waiting says nothing of which vehicle they get on, and minutes of it had them on foot whatever came
+next: on 20 December 2026 a trip played again on a phone, the page opened at the platform, still said "waiting" seven
+minutes after the train left. The measures of then all started on board.
 
 | Stage | When | What the page shows |
 |---|---|---|
 | `locating` | no position under 400 m of accuracy yet | it is looking for the position, or that it is too rough |
-| `still` | not seen moving, or on foot | the next departures of the station within 450 m, to pick the train still at the platform |
+| `still` | not moving, or on foot, no vehicle standing here | the next departures of the station within 450 m, to pick the train still at the platform |
+| `found` | a vehicle from 3 % (still: from 20 %, standing here) | up to four to choose from, or the one the user surely is in with "C'est le mien" |
 | `searching` | moving, nothing to show | that it looks |
-| `found` | a vehicle from 3 % | up to four to choose from, or the one the user surely is in with "C'est le mien" |
-| `unsupported` | the metro likelier than the rest | that it isn't recognized yet |
-| `notFound` | nothing after 2 min moving | the lines around, and searching again |
+| `unsupported` | the metro likelier than all the rest | that it isn't recognized yet |
+| `notFound` | nothing 30 s after moving with a fair GPS (5 fixes under 100 m), 2 min without | the lines around, and searching again |
 
 - **What is looked for**: `onBoardModes`, trains, RER and trams. The metro's lines are weighed too, without their vehicles,
   so that a user in the metro isn't said to be in the RER beside it.
 - **Quota**: the vehicles come from the estimated-timetable, 1 500 requests a day for everyone (website-back's "PRIM
-  quotas"). They are asked of the three likeliest lines only, and only once the user moved (150 m beyond the accuracies, or
-  fast): one search costs two or three requests, shared with whoever watches these lines, and the backend paces them.
+  quotas"). They are asked of the three likeliest lines only: all along while moving, once every 2 min while still. One
+  search costs a few requests, shared with whoever watches these lines, and the backend paces them.
 - **The order** of the list only changes for a vehicle 1.5 times likelier than the first: rows swapping under the finger
   would have the wrong one chosen.
 - A line whose vehicles aren't followed in real time is shown by its direction alone, and opens its page.
@@ -94,18 +107,25 @@ stops with it: the GPS and the real time are no longer asked.
 
 ## Measured on the traces (20 December 2026)
 
-95 cold starts on the rides of the GO traces: at boarding, then 1, 2, 3 and 5 min later, the 49 rail lines as candidates.
-The traces hold no vehicles: they are made from the departures GO had, on their measured leaving when known, and from the
-line J's timetable as rivals on the L's tracks (trains that may not have run that day). 84 of the starts are in trains of the
-L and the J, 11 in the metro; RER and tram: none.
+The aim, set by the owner: the vehicle shown **within 30 s with a fair GPS**, counted from when the train rolls (as the GPS
+first sees it: the real time's measured departure comes up to a minute sooner), or from when the page opens on board.
 
-| | |
-|---|---|
-| The right line first, after a minute | 78 of 95 |
-| The vehicle taken among the first three, after a minute | 81 |
-| Said for sure (`sure`), right | 71, after 31 s (median) |
-| Said for sure at a moment, wrong | 5, four of them for a train of the timetable |
-| Boarding nothing (at home, on foot), said on board | never, in 62 windows of 3 min |
+The whole search played on the 20 train rides of the GO traces whose train is known (all of the lines L and J), opened 90 s
+before the train rolls, then 1 min and 2 min 30 after. The traces hold no vehicles: they are made from the departures GO
+had, on their measured leaving when known. With the line J's timetable as rivals on the L's tracks, trains that may not have
+run that day, and without it:
+
+| Within 30 s | with | without |
+|---|---|---|
+| From the platform: the train taken shown | 19 of 20 | 19 |
+| ... first in the list | 16 | 18 |
+| ... said for sure | 11 | 11 |
+| Opened on board: shown | 33 of 39 | 35 |
+| ... first in the list | 23 | 24 |
+| ... said for sure | 9 | 11 |
+| Said for sure at a moment, wrong (of 59) | 7 | 4 |
+
+Boarding nothing (at home, on foot), more than two hours: never said for sure. RER, tram and metro: not measured.
 
 Tried and left out, no gain on the whole: keeping a vehicle the real time no longer gives.
 
@@ -121,6 +141,7 @@ its length, time at a stop and speed are in `vehicle_profile.dart`. What is left
 ## Tests
 
 - `test/features/on_board/on_board_belief_test.dart`: a small made-up network, every mode.
+- `test/features/on_board/on_board_traces_test.dart`: the whole search on the rides of the GO traces (`seekOnBoard`).
 - `test/flows/on_board_flow_test.dart`: the page, from the pill to the vehicle's page, on a simulated ride (`OnBoardRide`).
-- `test/features/on_board/on_board_traces_test.dart`: the rides of the GO traces looked for from a cold start at several
-  moments. Needs `traces/` and `traces/network/` (both out of git): nothing runs without them, as in the CI.
+
+The traces need `traces/` and `traces/network/` (both out of git): nothing runs without them, as in the CI.

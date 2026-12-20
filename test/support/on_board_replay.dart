@@ -5,11 +5,11 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/tracking/departure_identity.dart';
-import 'package:website_app/core/tracking/position_fix.dart';
 import 'package:website_app/core/utils/geo.dart';
 import 'package:website_app/features/on_board/line_finder.dart';
 import 'package:website_app/features/on_board/line_way.dart';
 import 'package:website_app/features/on_board/on_board_belief.dart';
+import 'package:website_app/features/on_board/on_board_seeker.dart';
 
 /// The network the vehicles are looked for on, as the backend gave it: `line-paths.json` (`/api/v2/line-paths`), a
 /// `line-<id>.json` per line (`/api/v2/lines/{id}`) and, for rivals the traces know nothing of, `timetable-<id>.json`
@@ -109,7 +109,9 @@ String vehicleIdOf(Departure departure) => departure.trainNumber ?? (departure.a
 (LineWay, List<(int, DateTime)>)? _onWay(Ride ride, List<LineWay> ways, LatLng from, LatLng to) {
   final known = ride.stops.length >= 2 && ride.stops.every((stop) => stop.time != null);
   final places = known ? [for (final stop in ride.stops) LatLng(stop.lat, stop.lon)] : [from, to];
-  for (final way in ways) {
+  // The branch to its destination first
+  bool goes(LineWay way) => way.branch.stops.any((stop) => stop.name.startsWith(ride.destination) || ride.destination.startsWith(stop.name));
+  for (final way in [...ways.where(goes), ...ways.where((way) => !goes(way))]) {
     final indices = <int>[];
     for (final place in places) {
       final index = way.branch.stops.indexWhere((stop) => metersBetween(LatLng(stop.lat, stop.lon), place) < 350, (indices.lastOrNull ?? -1) + 1);
@@ -121,10 +123,16 @@ String vehicleIdOf(Departure departure) => departure.trainNumber ?? (departure.a
     if (indices.length < places.length) {
       continue;
     }
-    if (known) {
-      return (way, [for (final (position, index) in indices.indexed) (index, ride.stops[position].time!)]);
-    }
     final usual = [for (final stop in way.usualRide.stops) stop.time!];
+    if (known) {
+      final last = ride.stops.last.time!;
+      final end = way.branch.stops.lastIndexWhere((stop) => stop.name.startsWith(ride.destination) || ride.destination.startsWith(stop.name));
+      return (way, [
+        for (final (position, index) in indices.indexed) (index, ride.stops[position].time!),
+        // On to its destination at the usual pace
+        for (var index = indices.last + 1; index <= (end < 0 ? usual.length - 1 : end); index++) (index, last.add(usual[index].difference(usual[indices.last]))),
+      ]);
+    }
     final leaves = ride.departure.time;
     final whole = usual[indices.last].difference(usual[indices.first]);
     final arrives = ride.arrivalAt ?? leaves.add(whole);
@@ -136,74 +144,114 @@ String vehicleIdOf(Departure departure) => departure.trainNumber ?? (departure.a
   return null;
 }
 
-typedef OnBoardReplayed = ({DateTime at, OnBoardBelief belief});
+/// The real time of a GO trace, as the app would be told it: the vehicles of the lines around, made from what the trace
+/// knows of them by then. For the journey's [rides] (their line and stops, by step) the departures GO had, on the time they
+/// were measured leaving; the other lines only have their timetable. The real time would also have moved them since they
+/// left: here they keep to it.
+class TraceRealTime {
+  TraceRealTime(this.events, this.network, this.rides);
 
-/// Looks for the vehicle the user of a GO trace was in, knowing nothing at [from], until [to]: the trace's [events] give
-/// the fixes as the device did. The vehicles of the lines around, asked every 31 s as the app would, are made from what the
-/// trace knows of them by then: for the journey's [rides] (their line and stops, by step) their departures as GO had them,
-/// on the time they were measured leaving; the other lines only have their timetable. The real time would also have moved
-/// them since they left: here they keep to it.
-List<OnBoardReplayed> replayOnBoard(
+  final List<Map<String, dynamic>> events;
+  final TraceNetwork network;
+  final Map<int, JourneySection> rides;
+  final _seen = <int, List<Ride>>{};
+  final _measured = <int, List<DepartedRide>>{};
+  final _scheduled = <String, List<Ride>>{};
+  var _next = 0;
+
+  /// The vehicles of [lines] at [at], never before the last call's
+  List<LineVehicles> vehicles(Iterable<String> lines, DateTime at) {
+    for (; _next < events.length && !DateTime.parse(events[_next]['t'] as String).isAfter(at); _next++) {
+      final event = events[_next];
+      final step = event['step'];
+      if (event['kind'] == 'rides' && rides.containsKey(step)) {
+        final kept = _seen.putIfAbsent(step as int, () => []);
+        for (final json in event['rides'] as List) {
+          final ride = Ride.fromJson((json as Map).cast<String, dynamic>());
+          final known = kept.indexWhere((other) => sameDeparture(other, ride));
+          known >= 0 ? kept[known] = ride : kept.add(ride);
+        }
+      } else if (event['kind'] == 'departed' && rides.containsKey(step)) {
+        _measured[step as int] = [for (final json in event['departed'] as List) DepartedRide.fromJson((json as Map).cast<String, dynamic>())];
+      }
+    }
+    return [
+      for (final line in lines)
+        LineVehicles(lineId: line, fetchedAt: at, vehicles: [
+          for (final MapEntry(key: step, value: ride) in rides.entries)
+            if (ride.line!.id == line)
+              for (final departure in _seen[step] ?? const <Ride>[])
+                if (!departure.departure.cancelled)
+                  ?() {
+                    final leftAt = measuredLeaving(departure.departure, _measured[step] ?? const []);
+                    final late = leftAt?.difference(departure.departure.time) ?? Duration.zero;
+                    final on = _onWay(departure, network.waysOf(line), LatLng(ride.from!.lat, ride.from!.lon), LatLng(ride.to!.lat, ride.to!.lon));
+                    return on == null
+                        ? null
+                        : vehicleOn(on.$1, [for (final (index, time) in on.$2) (index, time.add(late))], at, id: vehicleIdOf(departure.departure), leftAt: leftAt);
+                  }(),
+          if (rides.values.every((ride) => ride.line!.id != line))
+            for (final trip in _scheduled[line] ??= network.scheduled(line, DateTime.parse(events.first['t'] as String), DateTime.parse(events.last['t'] as String)))
+              if (_onWay(trip, network.waysOf(line), _nowhere, _nowhere) case (final way, final times))
+                ?vehicleOn(way, times, at, id: vehicleIdOf(trip.departure)),
+        ]),
+    ];
+  }
+}
+
+/// How long the server takes to answer, and how often the vehicles are asked again
+const _answersIn = Duration(seconds: 1);
+const _askedEvery = Duration(seconds: 31);
+
+typedef OnBoardSought = ({DateTime at, OnBoardSearch search, OnBoardBelief belief});
+
+/// The search as the app does it ([OnBoardSeeker]), the page opened at [from] until [to] during a GO trace: its positions as
+/// the device gave them, the stops and vehicles wanted answered a second later, each second gone through
+List<OnBoardSought> seekOnBoard(
   List<Map<String, dynamic>> events,
   TraceNetwork network, {
   required DateTime from,
   required DateTime to,
-  required double prior,
   Map<int, JourneySection> rides = const {},
 }) {
-  var belief = OnBoardBelief.start(prior: prior);
-  final states = <OnBoardReplayed>[];
-  final reader = FixReader();
-  var lines = const <String>{};
-  var ways = <LineWay>[];
-  final seen = <int, List<Ride>>{};
-  final measured = <int, List<DepartedRide>>{};
-  final scheduled = <String, List<Ride>>{};
-  DateTime? asked;
-  var changed = true;
-
-  List<LineVehicles> vehiclesAt(DateTime at) => [
-        for (final line in lines)
-          LineVehicles(lineId: line, fetchedAt: at, vehicles: [
-            for (final MapEntry(key: step, value: ride) in rides.entries)
-              if (ride.line!.id == line)
-                for (final departure in seen[step] ?? const <Ride>[])
-                  if (!departure.departure.cancelled)
-                    ?() {
-                      final leftAt = measuredLeaving(departure.departure, measured[step] ?? const []);
-                      final late = leftAt?.difference(departure.departure.time) ?? Duration.zero;
-                      final on = _onWay(departure, network.waysOf(line), LatLng(ride.from!.lat, ride.from!.lon), LatLng(ride.to!.lat, ride.to!.lon));
-                      return on == null
-                          ? null
-                          : vehicleOn(on.$1, [for (final (index, time) in on.$2) (index, time.add(late))], at, id: vehicleIdOf(departure.departure), leftAt: leftAt);
-                    }(),
-            if (rides.values.every((ride) => ride.line!.id != line))
-              for (final trip in scheduled[line] ??= network.scheduled(line, from, to))
-                if (_onWay(trip, network.waysOf(line), _nowhere, _nowhere) case (final way, final times))
-                  ?vehicleOn(way, times, at, id: vehicleIdOf(trip.departure)),
-          ]),
-      ];
-
-  for (final event in events) {
-    final at = DateTime.parse(event['t'] as String);
-    if (at.isAfter(to)) {
-      break;
+  final seeker = OnBoardSeeker()..finder = network.finder;
+  final realTime = TraceRealTime(events, network, rides);
+  final fixes = [for (final event in events) if (event['kind'] == 'fix') event];
+  var next = fixes.indexWhere((fix) => !DateTime.parse(fix['t'] as String).isBefore(from));
+  final states = <OnBoardSought>[];
+  final detailsAt = <String, DateTime>{};
+  final askedAt = <String, DateTime>{};
+  final given = <String, LineVehicles>{};
+  for (var at = from; next >= 0 && !at.isAfter(to); at = at.add(const Duration(seconds: 1))) {
+    for (; next < fixes.length && !DateTime.parse(fixes[next]['t'] as String).isAfter(at); next++) {
+      seeker.fix(positionOf(fixes[next]), at);
     }
-    final step = event['step'];
-    if (event['kind'] == 'rides' && rides.containsKey(step)) {
-      final list = [for (final ride in event['rides'] as List) Ride.fromJson((ride as Map).cast<String, dynamic>())];
-      final kept = seen.putIfAbsent(step as int, () => []);
-      for (final ride in list) {
-        final known = kept.indexWhere((other) => sameDeparture(other, ride));
-        known >= 0 ? kept[known] = ride : kept.add(ride);
+    for (final line in seeker.linesWanted) {
+      detailsAt[line] ??= at.add(_answersIn);
+    }
+    final wanted = seeker.vehiclesWanted(at);
+    given.removeWhere((_, line) => at.difference(line.fetchedAt) > const Duration(minutes: 3));
+    askedAt.removeWhere((line, _) => !wanted.contains(line));
+    for (final line in wanted) {
+      final asked = askedAt[line] ??= at;
+      if (!at.isBefore(asked.add(_answersIn)) && (given[line] == null || given[line]!.fetchedAt.isBefore(asked))) {
+        given[line] = realTime.vehicles([line], at).single;
       }
-    } else if (event['kind'] == 'departed' && rides.containsKey(step)) {
-      measured[step as int] = [for (final ride in event['departed'] as List) DepartedRide.fromJson((ride as Map).cast<String, dynamic>())];
+      if (at.difference(asked) >= _askedEvery) {
+        askedAt[line] = at;
+      }
     }
-    if (event['kind'] != 'fix' || at.isBefore(from)) {
-      continue;
-    }
-    final position = Position(
+    seeker
+      ..know(at,
+          ways: [for (final line in seeker.linesWanted) if (!at.isBefore(detailsAt[line]!)) ...network.waysOf(line)], vehicles: given.values.toList())
+      ..tick(at);
+    states.add((at: at, search: seeker.search, belief: seeker.belief));
+  }
+  return states;
+}
+
+/// A position of a trace as the device gave it
+Position positionOf(Map<String, dynamic> event) => Position(
       latitude: (event['lat'] as num).toDouble(),
       longitude: (event['lon'] as num).toDouble(),
       timestamp: DateTime.parse(event['timestamp'] as String),
@@ -215,25 +263,6 @@ List<OnBoardReplayed> replayOnBoard(
       speed: (event['speed'] as num).toDouble(),
       speedAccuracy: (event['speedAccuracy'] as num).toDouble(),
     );
-    final fix = reader.read(position);
-    final near = network.finder.near([...belief.fixes, fix]);
-    final ids = {for (final line in near) line.id};
-    if (ids.length != lines.length || !ids.containsAll(lines)) {
-      lines = ids;
-      ways = [for (final line in near) ...network.waysOf(line.id)];
-      changed = true;
-    }
-    if (changed || at.difference(asked!) >= const Duration(seconds: 31)) {
-      belief = belief.next(at, fix: fix, ways: ways, vehicles: vehiclesAt(at));
-      asked = at;
-      changed = false;
-    } else {
-      belief = belief.next(at, fix: fix);
-    }
-    states.add((at: at, belief: belief));
-  }
-  return states;
-}
 
 /// Scheduled trips have all their stops: where they were asked from says nothing
 const _nowhere = LatLng(0, 0);

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/on_board/on_board_search.dart';
+import 'package:website_app/features/on_board/on_board_seeker.dart';
 import 'package:website_app/features/on_board/on_board_trace.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/features/vehicle/vehicle_screen.dart';
@@ -30,6 +31,8 @@ void main() {
     final store = await open(tester, ride);
     expect(find.text(currentL10n.onBoardLocating), findsOneWidget);
     expect(ride.feed.opened?.need, isNotNull);
+    // The system would turn it off after half a minute, and the search with it
+    expect(ride.live.screenOn, isTrue);
 
     await ride.through(tester, 20, 140);
     expect(search(tester).stage, OnBoardStage.found);
@@ -41,6 +44,7 @@ void main() {
     expect((page.lineId, page.vehicle), ('C01742', 'QAHA'));
     // The search is over, the GPS back to what the rest of the app asks
     expect(ride.feed.opened?.need, isNull);
+    expect(ride.live.screenOn, isFalse);
 
     // What was seen and what the user said, kept to look for it again in a test
     final traces = await OnBoardTrace.read(store);
@@ -54,7 +58,7 @@ void main() {
   testWidgets('two trains close together and rough positions: both to choose from, neither said for sure', (tester) async {
     final ride = OnBoardRide(accuracy: 120, trains: const {'QAHA': 0, 'NEGE': 45});
     await open(tester, ride);
-    await ride.through(tester, 30, 110);
+    await ride.through(tester, 60, 130);
     expect(find.text(currentL10n.onBoardWhich), findsOneWidget);
     expect(find.text('QAHA · Vincennes'), findsOneWidget);
     expect(find.text('NEGE · Vincennes'), findsOneWidget);
@@ -67,7 +71,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('at the platform: the next departures of the station, no vehicle asked until the train leaves', (tester) async {
+  testWidgets('at the platform: the next departures of the station, the vehicles asked once only until the train leaves', (tester) async {
     final ride = OnBoardRide();
     await open(tester, ride);
     await ride.through(tester, -60, -12, at: (_) => LatLng(chatelet.lat, chatelet.lon));
@@ -77,10 +81,22 @@ void main() {
     // The RER's alone: the metro and the buses aren't looked for yet
     final rows = tester.widgetList<TrainDepartureRow>(find.byType(TrainDepartureRow));
     expect([for (final row in rows) row.line.id], ['C01742']);
-    expect(ride.backend.requestsTo('/api/v2/lines/C01742/vehicles'), isEmpty);
+    expect(ride.backend.requestsTo('/api/v2/lines/C01742/vehicles'), hasLength(1));
 
     await tapOn(tester, find.byType(TrainDepartureRow));
     expect(tester.widget<VehicleScreen>(find.byType(VehicleScreen)).trainNumber, '154101');
+    await closeApp(tester);
+  });
+
+  testWidgets('minutes at the platform, then the train leaves: found within 30 s, no longer the station\'s departures', (tester) async {
+    final ride = OnBoardRide(accuracy: 60, trains: const {'QAHA': 0, 'NEGE': -300});
+    await open(tester, ride);
+    await ride.through(tester, -240, -3, at: (_) => LatLng(chatelet.lat, chatelet.lon));
+    expect(find.text(currentL10n.onBoardStill), findsOneWidget);
+    await ride.through(tester, 0, 30);
+    expect(search(tester).guesses.first.vehicle?.id, 'QAHA');
+    expect(find.text('QAHA · Vincennes'), findsOneWidget);
+    expect(find.byType(TrainDepartureRow), findsNothing);
     await closeApp(tester);
   });
 

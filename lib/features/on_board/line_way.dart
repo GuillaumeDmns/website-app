@@ -81,6 +81,29 @@ class LineWay {
     return stops.length < 2 ? null : _ride(stops, destination: vehicle.destination);
   }
 
+  /// Whether [run] ([runOf]) is within [reach] m of [along] at any time between [from] and [to], by its times
+  bool passes(Ride run, double along, DateTime from, DateTime to, double reach) {
+    double at(DateTime time) {
+      var before = run.stops.first;
+      for (final stop in run.stops) {
+        if (stop.time!.isAfter(time)) {
+          final span = stop.time!.difference(before.time!).inMilliseconds;
+          final start = _alongOf(before);
+          return span <= 0 ? start : start + (_alongOf(stop) - start) * (time.difference(before.time!).inMilliseconds / span).clamp(0.0, 1.0);
+        }
+        before = stop;
+      }
+      return _alongOf(run.stops.last);
+    }
+
+    return along >= at(from) - reach && along <= at(to) + reach;
+  }
+
+  double _alongOf(JourneyStop stop) {
+    final index = branch.stops.indexWhere((other) => other.lat == stop.lat && other.lon == stop.lon);
+    return index < 0 ? 0 : path.stopAlongs[index];
+  }
+
   /// When [vehicle] left its stop [from]: as measured, else from how far it had got when it was fetched, else as long
   /// before its next stop as that usually takes
   DateTime _leftAt(Vehicle vehicle, int from, DateTime fetchedAt) {

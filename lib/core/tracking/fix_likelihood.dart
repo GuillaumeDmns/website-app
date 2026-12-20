@@ -28,9 +28,6 @@ const _outlierError = 400.0;
 /// A wrong fix's speed is as wrong as its position: this likely fast, whatever the hypothesis
 const _outlierFast = 0.3;
 
-/// A user going at least this (m/s, sure of it: [sureSpeed]) is in a vehicle running
-const _fastSpeed = 4.0;
-
 /// How likely a fix is where a hypothesis puts the user, as far as its accuracy tells, and at its speed: the same for
 /// every mode and for everything that follows a vehicle (GO's belief of a ride, `RideBelief`; finding which vehicle the
 /// user is in, `OnBoardBelief`). `docs/go-tracking.md` §3, principle 8
@@ -39,7 +36,7 @@ class FixLikelihood {
       : precise = fix.precise,
         outliers = fix.precise ? _preciseOutliers : _roughOutliers,
         floor = fix.precise ? _floor : _roughFloor,
-        fast = fix.speed == null ? null : fix.speed! >= _fastSpeed,
+        fast = fix.speed == null ? null : fix.speed! >= vehicleSpeed,
         accuracy = fix.accuracy;
 
   final bool precise;

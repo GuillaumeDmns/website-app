@@ -38,6 +38,11 @@ const _roadSpeed = 10.0;
 /// from 10 to 25 s)
 const _roughIndependent = 15.0;
 
+/// A vehicle is weighed when its times have it within this (m) of the user, as late or early as it may be
+const _reach = 2500.0;
+const _lateAtMost = Duration(minutes: 5);
+const _aheadAtMost = Duration(minutes: 1);
+
 /// The fixes kept to weigh a vehicle received later by all that was seen
 const _maxFixes = 120;
 
@@ -218,7 +223,7 @@ class OnBoardBelief {
     }
 
     // The vehicles as before, brought up to now; those just given (or given again) by every fix since the start
-    final wanted = identical(nextWays, _ways) && identical(nextGiven, _given) ? _vehicles : _wanted(nextWays, nextGiven, fixes.first.at);
+    final wanted = identical(nextWays, _ways) && identical(nextGiven, _given) ? _vehicles : _wanted(nextWays, nextGiven, fixes, now);
     final places = _Places(fixes);
     final weighed = [
       for (final vehicle in wanted)
@@ -248,15 +253,21 @@ class OnBoardBelief {
   }
 
   /// The vehicles of [ways], those [given] by the real time and the ones it doesn't, those known kept as they are
-  List<_Vehicle> _wanted(List<LineWay> ways, List<LineVehicles> given, DateTime since) {
+  List<_Vehicle> _wanted(List<LineWay> ways, List<LineVehicles> given, List<PositionFix> fixes, DateTime now) {
+    final since = fixes.first.at;
+    final here = {for (final way in ways) way: way.path.line.project(fixes.last.position)?.along ?? 0};
     final vehicles = <_Vehicle>[];
     final known = <String>{};
     for (final line in given) {
       for (final vehicle in line.vehicles) {
         for (final way in ways) {
           final run = way.line.id == line.lineId ? way.runOf(vehicle, line.fetchedAt) : null;
-          if (run != null) {
-            known.add(line.lineId);
+          if (run == null) {
+            continue;
+          }
+          known.add(line.lineId);
+          // Most of a line's vehicles are nowhere near: not weighed at all
+          if (way.passes(run, here[way]!, since.subtract(_lateAtMost), now.add(_aheadAtMost), _reach)) {
             for (final seat in _seatsOf(way.line.mode)) {
               vehicles.add(_vehicles.where((other) => identical(other.way, way) && other.seat == seat && identical(other.given, vehicle)).firstOrNull ??
                   _Vehicle.of(way, run, seat: seat, given: vehicle, fetchedAt: line.fetchedAt, weight: 1, since: since));

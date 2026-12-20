@@ -26,6 +26,7 @@ import '../stops/widgets/stop_departures_card.dart';
 import '../vehicle/vehicle_ride.dart';
 import 'on_board_belief.dart';
 import 'on_board_search.dart';
+import 'on_board_seeker.dart';
 
 /// A station this far (m) at most may be the one the user is at: a train's platform is up to 400 m long
 const _atStation = 450.0;
@@ -100,7 +101,7 @@ class OnBoardScreen extends ConsumerWidget {
           _Message(title: l10n.onBoardStill, text: l10n.onBoardStillHint),
           if (search.position != null) _StationDepartures(position: search.position!),
         ],
-      OnBoardStage.found => _found(context, ref, search),
+      OnBoardStage.found => [..._found(context, ref, search), if (!search.moving && search.position != null) _StationDepartures(position: search.position!)],
       OnBoardStage.unsupported => [
           _Message(title: l10n.onBoardUnsupported, text: l10n.onBoardUnsupportedHint),
         ],
