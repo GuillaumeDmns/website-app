@@ -70,9 +70,13 @@ KindLine networkLine(LinePaths paths) {
 /// Every metro, RER, train, tram and cable car line of the network: asked once (from the GTFS: no real-time quota),
 /// kept while the app runs
 final guidedLinePathsProvider = FutureProvider<List<KindLine>>((ref) async {
-  final paths = await ref.mobilityApi.guidedLinePaths();
+  final paths = await ref.watch(linePathsProvider.future);
   return [for (final line in paths) networkLine(line)];
 });
+
+/// The same as the backend gives them, asked once: where the lines run, to find the one the user is on
+/// (`lineFinderProvider`)
+final linePathsProvider = FutureProvider<List<LinePaths>>((ref) => ref.mobilityApi.guidedLinePaths());
 
 /// The bus lines of the part of the map shown, close up only ([busPathsQuery]); the previous ones stay while the next
 /// are fetched

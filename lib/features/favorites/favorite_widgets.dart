@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -73,6 +74,17 @@ class FavoriteShortcuts extends ConsumerWidget {
           _PlaceShortcut(kind: FavoriteKind.home, icon: Icons.home_rounded, title: context.l10n.home, favorite: find(FavoriteKind.home)),
           const SizedBox(width: 8),
           _PlaceShortcut(kind: FavoriteKind.work, icon: Icons.work_rounded, title: context.l10n.work, favorite: find(FavoriteKind.work)),
+          // Where a phone goes along with its user
+          if (kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) ...[
+            const SizedBox(width: 8),
+            _ShortcutPill(
+              icon: Icons.train_rounded,
+              title: context.l10n.onBoardTitle,
+              color: Theme.of(context).colorScheme.onSurface,
+              tooltip: context.l10n.onBoardPillHint,
+              onTap: () => context.push(Routes.onBoard),
+            ),
+          ],
           for (final place in places) ...[
             const SizedBox(width: 8),
             _PlaceShortcut(kind: FavoriteKind.place, icon: Icons.star_rounded, title: place.label ?? '', favorite: place),

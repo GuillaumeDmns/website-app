@@ -60,13 +60,11 @@ class DepartureHypothesis {
   });
 
   /// [ride] as known at [now] ([seenAt]: received then), what the fixes said so far ([log]) being what they said of none
-  /// of the departures: left as what is known of it says ([measured]: when it was measured leaving, known already),
-  /// nothing seen of it since
+  /// of the departures: left as what is known of it says, nothing seen of it since
   factory DepartureHypothesis.leaving(Ride ride, DateTime now, double log,
-      {bool planned = false, bool unlisted = false, DateTime? missingAt, DateTime? seenAt, DateTime? measured}) {
+      {bool planned = false, bool unlisted = false, DateTime? missingAt, DateTime? seenAt}) {
     final made = DepartureHypothesis(
-        ride: ride, at: 1, run: Float64List(0), end: 0, log: log, planned: planned, unlisted: unlisted, missingAt: missingAt,
-        measured: measured);
+        ride: ride, at: 1, run: Float64List(0), end: 0, log: log, planned: planned, unlisted: unlisted, missingAt: missingAt);
     final seen = unlisted ? made : made.seen(ride, seenAt);
     // When it was said at the stop so far is in what its time says from now on
     final hypothesis = seen.copyWith(arrivedWeighed: seen.arrivedAt);
@@ -354,8 +352,19 @@ class DepartureHypothesis {
     final alightedWeighed = power(alighted);
     final run = Float64List(this.run.length);
     var total = at * waitingWeighed + end * alightedWeighed;
+    // Most cells hold nothing, or as little as the floor's likelihood: its power worked out once
+    var likelihood = double.nan;
+    var powered = 0.0;
     for (var i = 0; i < run.length; i++) {
-      run[i] = this.run[i] * power(likelihoods[i]);
+      final mass = this.run[i];
+      if (mass == 0) {
+        continue;
+      }
+      if (likelihoods[i] != likelihood) {
+        likelihood = likelihoods[i];
+        powered = power(likelihood);
+      }
+      run[i] = mass * powered;
       total += run[i];
     }
     if (total <= 0 || !total.isFinite) {

@@ -11,6 +11,7 @@ import '../../core/telemetry/statistics.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../go/go_trace_export.dart';
+import '../on_board/on_board_trace.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_request.dart';
 
@@ -138,6 +139,12 @@ class SettingsScreen extends ConsumerWidget {
             title: Text(l10n.goTracesTitle),
             trailing: Icon(Icons.chevron_right, color: muted),
             onTap: () => showGoTraceExport(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.train_outlined),
+            title: Text(l10n.onBoardTracesTitle),
+            trailing: Icon(Icons.chevron_right, color: muted),
+            onTap: () => exportOnBoardTraces(context, ref),
           ),
         ],
       ],

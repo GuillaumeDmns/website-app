@@ -24,6 +24,7 @@ import '../features/journey/journey_request.dart';
 import '../features/journey/journey_screen.dart';
 import '../features/lines/line_screen.dart';
 import '../features/vehicle/vehicle_screen.dart';
+import '../features/on_board/on_board_screen.dart';
 import '../features/onboarding/onboarding.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/search/search_screen.dart';
@@ -135,6 +136,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           _route(path: Routes.account, builder: (context, state) => const AccountScreen()),
           _route(path: Routes.favorites, builder: (context, state) => const FavoritesScreen()),
           _route(path: Routes.homeEdit, builder: (context, state) => const HomeEditScreen()),
+          _route(path: Routes.onBoard, builder: (context, state) => const OnBoardScreen()),
           _route(path: Routes.go, builder: (context, state) => const GoScreen()),
           _route(
             path: Routes.aroundPath,
