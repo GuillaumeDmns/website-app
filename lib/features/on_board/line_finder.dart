@@ -20,8 +20,9 @@ class LineFinder {
 
   final List<_Line> _lines;
 
-  /// The lines running where the last of [fixes] are, the likeliest first, at most [count]; none when no line does
-  List<LineSummary> near(List<PositionFix> fixes, {int count = 8}) {
+  /// The lines running where the last of [fixes] are, the likeliest first, at most [count]; none when no line does.
+  /// [within]: this far (m) is as good as there (at a station: its platforms go on beyond where the tracks are drawn to)
+  List<LineSummary> near(List<PositionFix> fixes, {int count = 8, double within = 0}) {
     final useful = [for (final fix in fixes.skip(math.max(0, fixes.length - _recent))) if (fix.accuracy <= uselessAccuracy) fix];
     if (useful.isEmpty) {
       return const [];
@@ -34,7 +35,7 @@ class LineFinder {
       for (final fix in useful) {
         final seen = FixLikelihood(fix);
         final reach = 3 * seen.sigma(trackError, false);
-        final off = line.distanceTo(fix.position, math.max(1500, reach));
+        final off = math.max(0.0, line.distanceTo(fix.position, math.max(1500, reach)) - within);
         if (off <= reach) {
           on++;
         }

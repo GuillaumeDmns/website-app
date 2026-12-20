@@ -27,7 +27,10 @@ class FakeLiveJourney implements LiveJourney {
   Future<void> stop() async => stops++;
 
   @override
-  Future<void> keepScreenOn(bool on) async {}
+  Future<void> keepScreenOn(bool on) async => screenOn = on;
+
+  /// The screen is kept on
+  bool screenOn = false;
 
   @override
   void onStop(VoidCallback stop) => _stop = stop;

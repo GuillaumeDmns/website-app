@@ -6,11 +6,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/position_feed.dart';
+import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/tracking/vehicle_profile.dart';
 import 'package:website_app/features/on_board/line_way.dart';
 import 'package:website_app/features/on_board/on_board_search.dart';
 
 import 'fake_backend.dart';
+import 'fake_live_journey.dart';
 import 'on_board_replay.dart';
 import 'samples.dart';
 import 'standard_backend.dart';
@@ -62,7 +64,9 @@ class OnBoardRide {
   /// What the app last asked the device
   late final feed = PositionFeed(open: (_) => _fixes.stream, serviceEnabled: () => const Stream.empty());
 
-  List<Override> get overrides => [onBoardClockProvider.overrideWithValue(() => now)];
+  final live = FakeLiveJourney();
+
+  List<Override> get overrides => [onBoardClockProvider.overrideWithValue(() => now), liveJourneyProvider.overrideWithValue(live)];
 
   /// What the phone gives, [from] to [to] seconds after the train left, every 3 s: in the train, or [at] a place, still or
   /// on foot
