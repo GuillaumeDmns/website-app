@@ -38,9 +38,10 @@ class PositionFix {
   bool get precise => accuracy <= preciseAccuracy;
 }
 
-/// How much a fix given at [at] weighs after the one given at [previous]
-double fixWeight(DateTime at, DateTime? previous) =>
-    previous == null ? 1.0 : (at.difference(previous).inMilliseconds / 1000 / _independent).clamp(0.2, 1.0);
+/// How much a fix given at [at] weighs after the one given at [previous], two fixes [independent] s apart saying each
+/// their own thing
+double fixWeight(DateTime at, DateTime? previous, {double independent = _independent}) =>
+    previous == null ? 1.0 : (at.difference(previous).inMilliseconds / 1000 / independent).clamp(1 / independent, 1.0);
 
 /// The speed [fix] is sure of (m/s): its speed less its accuracy, null when unknown. A phone lying indoors reports
 /// 2.5 ± 2.1 m/s: still for GO (no smoothed walk, no boarding seen, no pace)
@@ -65,4 +66,22 @@ DateTime positionSince(Position fix, Position? previous, DateTime? since, {bool 
           math.max(fix.accuracy, previous.accuracy);
   final held = within && fix.accuracy > previous.accuracy;
   return within && (rough || held) ? since : fix.timestamp;
+}
+
+/// Reads the device's positions as fixes when nothing says which line the user may be on, underground or not: a rough
+/// position is new once it is out of reach of the last one taken as new, not of the one just before it. A train seen
+/// every 3 s at 100 m moves less than that each time: from one to the next, it would never have moved.
+class FixReader {
+  Position? _taken;
+  DateTime? _since;
+
+  PositionFix read(Position position) {
+    final since = positionSince(position, _taken, _since, rough: true);
+    if (since != _since) {
+      _taken = position;
+      _since = since;
+    }
+    return PositionFix(
+        position: LatLng(position.latitude, position.longitude), accuracy: position.accuracy, at: since, speed: sureSpeed(position));
+  }
 }

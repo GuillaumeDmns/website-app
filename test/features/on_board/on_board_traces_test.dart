@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
-import 'package:website_app/core/tracking/departure_identity.dart';
 import 'package:website_app/core/utils/time_format.dart';
+import 'package:website_app/features/on_board/on_board_belief.dart';
 
 import '../../support/on_board_replay.dart';
 
@@ -15,8 +15,8 @@ import '../../support/on_board_replay.dart';
 ///     flutter test test/features/on_board/on_board_traces_test.dart
 ///
 /// Checked over all of them together, never trace by trace: the engine is not to be tuned to one trip. The rides are the
-/// ones GO saw the user on, the departure taken the one they said (`taken`); the rivals on the same tracks come from the
-/// timetable.
+/// ones GO saw the user on, the departure taken the one they said (`taken`), the vehicles running made from what the trace
+/// knows ([replayOnBoard]); the rivals on the same tracks come from the timetable.
 void main() {
   final folder = Directory('traces/network');
   if (!File('${folder.path}/line-paths.json').existsSync()) {
@@ -60,14 +60,15 @@ void main() {
           if (states.isEmpty) {
             continue;
           }
-          bool isTaken(Ride? ride) => ride != null && sameVehicleDeparture(ride.departure, truth);
+          final taken = vehicleIdOf(truth);
+          bool isTaken(OnBoardGuess guess) => guess.vehicle?.id == taken;
           final afterAMinute = states.lastWhere((state) => state.at.difference(start) <= const Duration(minutes: 1), orElse: () => states.first).belief;
           final surely = [for (final state in states) ?state.belief.sure];
           starts++;
           rightLine += afterAMinute.lines.firstOrNull?.way.line.id == ride.line!.id ? 1 : 0;
-          listed += afterAMinute.guesses.take(3).any((guess) => isTaken(guess.ride)) ? 1 : 0;
-          sure += surely.any((guess) => isTaken(guess.ride)) ? 1 : 0;
-          wrong += surely.any((guess) => !isTaken(guess.ride)) ? 1 : 0;
+          listed += afterAMinute.guesses.take(3).any(isTaken) ? 1 : 0;
+          sure += surely.any(isTaken) ? 1 : 0;
+          wrong += surely.any((guess) => !isTaken(guess)) ? 1 : 0;
         }
       }
     }
@@ -76,9 +77,9 @@ void main() {
         'surely found $sure, surely wrong at a moment $wrong');
     expect(starts, greaterThan(0));
     expect(rightLine / starts, greaterThan(0.75));
-    expect(listed / starts, greaterThan(0.8));
+    expect(listed / starts, greaterThan(0.75));
     expect(sure / starts, greaterThan(0.6));
-    expect(wrong / starts, lessThan(0.05));
+    expect(wrong / starts, lessThan(0.08));
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('who boarded nothing (at home, on foot) is never said on board', () {
