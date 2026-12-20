@@ -54,6 +54,7 @@ Future<MemoryStore> pumpApp(
   BrowserSignIn? googleBrowserSignIn,
   List<Override> overrides = const [],
   TextScaler? textScaler,
+  PositionFeed? positionFeed,
 }) async {
   FlutterSecureStorage.setMockInitialValues({refreshTokenKey: ?refreshToken});
   useLocale(locale);
@@ -86,7 +87,7 @@ Future<MemoryStore> pumpApp(
       // No home_widget native side
       widgetClicksProvider.overrideWithValue(const Stream.empty()),
       // The device's fixes, but no status of its location service (a platform stream the tests have no side for)
-      positionFeedProvider.overrideWithValue(PositionFeed(serviceEnabled: () => const Stream.empty())),
+      positionFeedProvider.overrideWithValue(positionFeed ?? PositionFeed(serviceEnabled: () => const Stream.empty())),
       ...overrides,
     ],
     // [textScaler]: the system's (the app's MediaQuery takes it from the one above it)

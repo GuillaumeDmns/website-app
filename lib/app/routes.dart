@@ -112,6 +112,9 @@ abstract final class Routes {
 
   static const vehiclesPath = '/vehicles';
 
+  /// "Je suis à bord" ([OnBoardScreen]): which vehicle the user is in, without a journey
+  static const onBoard = '/on-board';
+
   /// A Vélib station's page; its place and name in the address, so that it opens from a link (its live counts asked
   /// around that place)
   static String bikeStation(BikeStation station) => Uri(

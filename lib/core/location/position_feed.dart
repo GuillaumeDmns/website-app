@@ -87,6 +87,7 @@ class PositionFeed {
   Timer? _standing;
   final Duration _standingFor;
   LocationNeed? _need;
+  LocationNeed? _shownNeed;
   bool _shown = true;
   bool _disposed = false;
 
@@ -106,6 +107,18 @@ class PositionFeed {
       _update();
     }
   }
+
+  /// What the page shown needs, with the app on screen only (looking for the vehicle the user is in): GO's goes first
+  set shownNeed(LocationNeed? need) {
+    if (need != _shownNeed) {
+      _shownNeed = need;
+      _restart();
+      _update();
+    }
+  }
+
+  /// What the device is asked now: GO's need, else the page's while it shows
+  LocationNeed? get _asked => _need ?? (_shown ? _shownNeed : null);
 
   /// The app is on screen
   set shown(bool shown) {
@@ -127,7 +140,7 @@ class PositionFeed {
   void _onFix(Position fix) {
     _fixes.add(fix);
     // Android only: the others' settings have no interval, their distance alone saves the battery
-    if (_need != null || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (_asked != null || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return;
     }
     final stood = _stood;
@@ -154,7 +167,7 @@ class PositionFeed {
       };
 
   void _update() {
-    final wanted = !_disposed && _fixes.hasListener && (_shown || _need != null) ? (need: _need, still: _need == null && _still) : null;
+    final wanted = !_disposed && _fixes.hasListener && (_shown || _need != null) ? (need: _asked, still: _asked == null && _still) : null;
     if (wanted == _opened) {
       return;
     }
