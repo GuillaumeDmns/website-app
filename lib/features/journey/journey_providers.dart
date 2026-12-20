@@ -41,8 +41,8 @@ final journeyPlanProvider = FutureProvider.autoDispose.family<JourneyPlan, Journ
     bikeShare: request.bikeShare,
   );
   telemetry.timing('journey', watch.elapsed);
-  // Its ends named as the user chose them ("Travail", "Ma position")
-  return plan.copyWith(journeys: [for (final journey in plan.journeys) request.namesOf(journey)]);
+  // Its ends named as the user chose them ("Travail", "Ma position"), the options of one way on the same lines
+  return plan.copyWith(journeys: [for (final journey in withWayLines(plan.journeys)) request.namesOf(journey)]);
 });
 
 /// Next departures of a ride's line from its boarding stop that stop at its alighting stop, with their arrival there,

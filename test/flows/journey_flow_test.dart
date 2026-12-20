@@ -297,6 +297,36 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('one way whose first option has fewer lines: every line on its card, their departures in its detail', (tester) async {
+    final backend = standardBackend();
+    DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(JourneyPlan(journeys: [
+          // The metro 1 alone, then the RER A which the metro does too
+          journey([transit(inMinutes(9), 480, to: gareDeLyon)]),
+          journey([transit(inMinutes(23), 180, line: rerA, to: gareDeLyon).copyWith(alternatives: [metro1])]),
+        ]).toJson()));
+    backend.on('GET', '/api/v2/lines/*/rides', (request) {
+      final segments = request.uri.pathSegments;
+      final departures = segments[segments.indexOf('lines') + 1] == rerA.id
+          ? [ride(inMinutes(23), ride: const Duration(minutes: 3))]
+          : [ride(inMinutes(9))];
+      return FakeResponse([for (final ride in departures) ride.toJson()]);
+    });
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    List<LineSummary> badges(Finder within) =>
+        [for (final badge in tester.widgetList<LineBadge>(find.descendant(of: within, matching: find.byType(LineBadge)))) badge.line];
+    expect(find.byType(JourneyCard), findsOneWidget);
+    expect(badges(find.byType(JourneyCard)), [metro1, rerA]);
+
+    await tapOn(tester, find.byType(JourneyCard));
+    expect(badges(find.byType(RideDepartureList)), [metro1, rerA]);
+
+    await closeApp(tester);
+  });
+
   testWidgets('a transfer is always said, without a walk too; the platform a ride gets in at where it gets off', (tester) async {
     final backend = standardBackend();
     DateTime inMinutes(int minutes) => DateTime.now().toUtc().add(Duration(minutes: minutes));

@@ -226,11 +226,60 @@ void main() {
       // The same lines doing the ride, whichever is planned
       final rerAWithMetro = journey([transit(at(14), 360, line: rerA, to: gareDeLyon).copyWith(alternatives: [metro1])]);
       expect(sameWay(metroAt(10, alternatives: [rerA]), rerAWithMetro), isTrue);
-      expect(sameWay(metroAt(10), rerAWithMetro), isFalse);
+      // A line in common: the same way (the RER A's other line not found for one of them)
+      expect(sameWay(metroAt(10), rerAWithMetro), isTrue);
+      expect(sameWay(metroAt(10), journey([transit(at(14), 360, line: rerA, to: gareDeLyon)])), isFalse);
       expect(sameWay(metroAt(10), journey([transit(at(10), 480, to: nation)])), isFalse);
       expect(sameWay(planned, metroAt(10)), isFalse);
       // Nothing to wait for on a walk
       expect(sameWay(journey([walk(at(0), 600)]), journey([walk(at(5), 600)])), isFalse);
+    });
+
+    // Châtelet → Gare de Lyon on [line], [alternatives] doing it too
+    JourneyOption on(LineSummary line, int minutes, {List<LineSummary> alternatives = const []}) =>
+        journey([transit(at(minutes), 360, line: line, to: gareDeLyon).copyWith(alternatives: alternatives)]);
+    List<String> linesOf(JourneyOption journey) =>
+        [for (final line in [journey.rides.first.line!, ...journey.rides.first.alternatives]) line.id];
+
+    test('the options of one way share all their lines, whichever arrives first', () {
+      // The first one without the other line: on its card too
+      final ways = byWay(byArrival(withWayLines([on(metro1, 10), on(rerA, 20, alternatives: [metro1])])));
+
+      expect(ways, hasLength(1));
+      expect(linesOf(ways.first.journey), [metro1.id, rerA.id]);
+      expect(linesOf(ways.first.later.single.journey), [rerA.id, metro1.id]);
+    });
+
+    test('an option on two lines joins those on each of them, in any order', () {
+      final metro = on(metro1, 10);
+      final rer = on(rerA, 20);
+      final both = on(bus38, 30, alternatives: [metro1, rerA]);
+
+      for (final options in [[metro, rer, both], [both, metro, rer], [rer, both, metro]]) {
+        final shared = withWayLines(options);
+        expect(byWay(byArrival(shared)), hasLength(1));
+        for (final option in shared) {
+          expect(linesOf(option).toSet(), {metro1.id, rerA.id, bus38.id});
+          expect(linesOf(option), hasLength(3));
+        }
+      }
+    });
+
+    test('a ride\'s lines only go to the same ride, other ways and walks are left as they are', () {
+      final transfer = journey([
+        transit(at(10), 480, to: gareDeLyon),
+        transit(at(25), 360, line: rerA, from: gareDeLyon, to: nation),
+      ]);
+      final later = journey([
+        transit(at(20), 480, to: gareDeLyon).copyWith(alternatives: [bus38]),
+        transit(at(35), 360, line: rerA, from: gareDeLyon, to: nation),
+      ]);
+      final others = [on(rerA, 5), journey([walk(at(0), 600)])];
+
+      final shared = withWayLines([transfer, later, ...others]);
+
+      expect([for (final ride in shared.first.rides) [for (final line in ride.alternatives) line.id]], [[bus38.id], isEmpty]);
+      expect(shared.sublist(1), [later, ...others]);
     });
 
     test('keeps each way at its first arrival, with the same way\'s later options', () {

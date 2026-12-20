@@ -229,26 +229,66 @@ List<({int index, JourneyOption journey})> byArrival(List<JourneyOption> journey
         return arrival != 0 ? arrival : a.index.compareTo(b.index);
       });
 
+/// The lines doing [ride]: its own and the others ([JourneySection.alternatives])
+Set<String> _linesOf(JourneySection ride) => {?ride.line?.id, for (final line in ride.alternatives) line.id};
+
 /// Whether [a] and [b] go the same way, at other times: the same rides one after the other, each between the same
-/// stop areas on the same lines, its own and those doing it as well ([JourneySection.alternatives]: `L / U` and
-/// `U / L` are one way). Never for a journey without ride (a walk, a Vélib ride): there is nothing to wait for.
+/// stop areas on a line they share, its own or one doing it as well ([JourneySection.alternatives]): `L / U` and
+/// `U / L` are one way, `J / L` and an `L` the backend gave no other line too. Never for a journey without ride (a
+/// walk, a Vélib ride): there is nothing to wait for.
 bool sameWay(JourneyOption a, JourneyOption b) {
   final (first, second) = (a.rides, b.rides);
   if (first.isEmpty || first.length != second.length) {
     return false;
   }
-  Set<String> lines(JourneySection ride) => {?ride.line?.id, for (final line in ride.alternatives) line.id};
   bool samePlace(JourneyPoint? x, JourneyPoint? y) => x != null && y != null &&
       (x.stopAreaId != null && y.stopAreaId != null
           ? x.stopAreaId == y.stopAreaId
           : (x.lat - y.lat).abs() < 0.0005 && (x.lon - y.lon).abs() < 0.0005);
   for (final (index, ride) in first.indexed) {
     final other = second[index];
-    if (!setEquals(lines(ride), lines(other)) || !samePlace(ride.from, other.from) || !samePlace(ride.to, other.to)) {
+    if (_linesOf(ride).intersection(_linesOf(other)).isEmpty ||
+        !samePlace(ride.from, other.from) ||
+        !samePlace(ride.to, other.to)) {
       return false;
     }
   }
   return true;
+}
+
+/// [journeys] with, on each ride, every line of the options going the same way ([sameWay]): an `L` beside a `J / L`
+/// becomes `L / J`. The backend looks for a ride's other lines around its own departure, so the options of one way may
+/// not have the same ones; sharing them all, a way is the same one whichever of its options arrives first, and its
+/// card, its detail and GO miss none of its lines.
+List<JourneyOption> withWayLines(List<JourneyOption> journeys) {
+  var shared = journeys;
+  // An option linking two others (`J / L` between an `L` and a `J`) joins them at the next round
+  while (true) {
+    final next = [
+      for (final journey in shared)
+        shared.where((other) => sameWay(journey, other)).fold(journey, _withLinesOf),
+    ];
+    if (listEquals(next, shared)) {
+      return next;
+    }
+    shared = next;
+  }
+}
+
+/// [journey] with the lines of [other]'s rides, the same way, added to its own rides' other lines
+JourneyOption _withLinesOf(JourneyOption journey, JourneyOption other) {
+  final rides = other.rides.iterator;
+  return journey.copyWith(sections: [
+    for (final section in journey.sections)
+      if (section.kind == SectionKind.transit && rides.moveNext())
+        section.copyWith(alternatives: [
+          ...section.alternatives,
+          for (final line in [?rides.current.line, ...rides.current.alternatives])
+            if (!_linesOf(section).contains(line.id)) line,
+        ])
+      else
+        section,
+  ]);
 }
 
 /// [options] (in the order they arrive, [byArrival]) with each way once ([sameWay]), at its first arrival, and the
