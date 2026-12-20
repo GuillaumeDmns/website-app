@@ -56,14 +56,17 @@ class DepartureHypothesis {
     this.missingWeighed = false,
     this.survival = const [],
     this.unlisted = false,
+    this.drift = _drift,
   });
 
   /// [ride] as known at [now] ([seenAt]: received then), what the fixes said so far ([log]) being what they said of none
-  /// of the departures: left as what is known of it says, nothing seen of it since
+  /// of the departures: left as what is known of it says ([measured]: when it was measured leaving, known already),
+  /// nothing seen of it since
   factory DepartureHypothesis.leaving(Ride ride, DateTime now, double log,
-      {bool planned = false, bool unlisted = false, DateTime? missingAt, DateTime? seenAt}) {
+      {bool planned = false, bool unlisted = false, DateTime? missingAt, DateTime? seenAt, DateTime? measured}) {
     final made = DepartureHypothesis(
-        ride: ride, at: 1, run: Float64List(0), end: 0, log: log, planned: planned, unlisted: unlisted, missingAt: missingAt);
+        ride: ride, at: 1, run: Float64List(0), end: 0, log: log, planned: planned, unlisted: unlisted, missingAt: missingAt,
+        measured: measured);
     final seen = unlisted ? made : made.seen(ride, seenAt);
     // When it was said at the stop so far is in what its time says from now on
     final hypothesis = seen.copyWith(arrivedWeighed: seen.arrivedAt);
@@ -78,6 +81,19 @@ class DepartureHypothesis {
     final at = 1 - leaving.cdf(now);
     return hypothesis.copyWith(at: at, run: run, end: end, survival: [(now, math.log(math.max(tinyProbability, at)))]);
   }
+
+  /// A vehicle running [ride]'s way at any moment of it, one every [every] s: how likely it is in each cell of its run
+  /// [profile], whenever it left. Its times being a usual pace only, it keeps to them loosely ([drift])
+  factory DepartureHypothesis.running(Ride ride, VehicleProfile profile, {required double every, required double drift}) =>
+      DepartureHypothesis(
+        ride: ride,
+        at: 0,
+        run: Float64List(profile.cells)..fillRange(0, profile.cells, runCell / every),
+        end: 0,
+        log: 0,
+        unlisted: true,
+        drift: drift,
+      );
 
   /// The departure, as last received
   final Ride ride;
@@ -111,6 +127,9 @@ class DepartureHypothesis {
   /// The [arrivedAt] the hypothesis was last weighed by ([notLeftBefore]); [missingAt] weighed ([goneFromList])
   final DateTime? arrivedWeighed;
   final bool missingWeighed;
+
+  /// How far its vehicle drifts from its times: the variance (s²) it adds per second run
+  final double drift;
 
   /// Since then, at each step the clock brought it ([forward]), how likely it was by its time alone (as then known) not
   /// to have left yet (log): what its being said still there later is weighed against
@@ -147,6 +166,7 @@ class DepartureHypothesis {
         log: log ?? this.log,
         planned: planned,
         unlisted: unlisted,
+        drift: drift,
         arrivedAt: arrivedAt ?? this.arrivedAt,
         departedAt: departedAt ?? this.departedAt,
         missingAt: missingAt != null ? missingAt() : this.missingAt,
@@ -280,7 +300,7 @@ class DepartureHypothesis {
 
     // The vehicles running: on by [seconds] of their times, give or take their drift
     final shift = seconds / runCell;
-    final spread = math.max(0.25, math.sqrt(_drift * seconds) / runCell);
+    final spread = math.max(0.25, math.sqrt(drift * seconds) / runCell);
     final low = math.max(-cells, (shift - 4 * spread).floor() - 1);
     final high = math.min(cells + 1, (shift + 4 * spread).ceil() + 1);
     final weights = <double>[];
@@ -352,7 +372,7 @@ class DepartureHypothesis {
   DepartureHypothesis measuredLeaving(DateTime leftAt, VehicleProfile profile, DateTime now) {
     final expected = leaving().density(leftAt, _measuredSpread);
     final elapsed = now.difference(leftAt).inMilliseconds / 1000;
-    final spread = math.sqrt(_measuredSpread * _measuredSpread + _drift * math.max(0, elapsed));
+    final spread = math.sqrt(_measuredSpread * _measuredSpread + drift * math.max(0, elapsed));
     final run = Float64List(this.run.length);
     // Not left yet: it would leave a while after now (its late leavings), not at the time measured
     final atLikelihood = normalDensity(elapsed + _stillToLeave, _measuredSpread);

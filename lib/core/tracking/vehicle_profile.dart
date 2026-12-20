@@ -22,6 +22,22 @@ double vehicleLengthOf(TransportMode? mode) => switch (mode) {
       _ => 40,
     };
 
+/// The speed (m/s) a vehicle of [mode] usually runs at between two stops, once going
+double cruisingSpeedOf(TransportMode? mode) => switch (mode) {
+      TransportMode.rer || TransportMode.transilien || TransportMode.ter => 24,
+      TransportMode.metro => 14,
+      TransportMode.tram => 10,
+      _ => 9,
+    };
+
+/// About how long (s) a vehicle of [mode] takes over [meters] from a stop to the next one: speeding up, running, braking
+double usualRunTime(double meters, TransportMode? mode) {
+  const acceleration = 0.8;
+  final speed = cruisingSpeedOf(mode);
+  final m = math.max(0.0, meters);
+  return m >= speed * speed / acceleration ? m / speed + speed / acceleration : 2 * math.sqrt(m / acceleration);
+}
+
 /// What a vehicle does where it is
 enum VehicleMotion { running, pulling, standing }
 

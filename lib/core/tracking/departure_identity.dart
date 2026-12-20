@@ -19,3 +19,17 @@ bool sameVehicleDeparture(Departure x, Departure y) {
   }
   return (x.aimedTime ?? x.time).difference(y.aimedTime ?? y.time).abs() < const Duration(seconds: 60);
 }
+
+/// When [departure] was measured leaving, if it was (`/lines/{id}/departed`): found by its train number, else its
+/// scheduled time
+DateTime? measuredLeaving(Departure departure, List<DepartedRide> measured) {
+  for (final ride in measured) {
+    final same = departure.trainNumber != null && ride.trainNumber != null
+        ? ride.trainNumber == departure.trainNumber
+        : ride.aimedTime != null && ride.aimedTime == departure.aimedTime;
+    if (same) {
+      return ride.leftAt;
+    }
+  }
+  return null;
+}
