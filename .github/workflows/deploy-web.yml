@@ -70,11 +70,13 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name.tar.gz" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "$name.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      # Secrets (same as website-back): DEPLOY_HOST, DEPLOY_SSH_KEY (private key of the deploy user), DEPLOY_KNOWN_HOSTS
+      # Secrets (same as website-back): DEPLOY_HOST, DEPLOY_PORT, DEPLOY_SSH_KEY (private key of the deploy user),
+      # DEPLOY_KNOWN_HOSTS
       # The deploy user owns /var/www/guillaumedamiens-app (website-back/deploy/migrate-server.sh)
       - name: Download on the VPS and activate
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           NAME: ${{ steps.release.outputs.name }}
@@ -86,7 +88,7 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # Download, check, unpack, switch the "current" link atomically, keep the 5 latest releases
-          ssh -o ConnectTimeout=20 -i ~/.ssh/deploy_key "deploy@$DEPLOY_HOST" bash -s -- "$NAME" "$URL" "$SHA256" <<'SCRIPT'
+          ssh -p "$DEPLOY_PORT" -o ConnectTimeout=20 -i ~/.ssh/deploy_key "deploy@$DEPLOY_HOST" bash -s -- "$NAME" "$URL" "$SHA256" <<'SCRIPT'
           set -euo pipefail
           cd /var/www/guillaumedamiens-app
           curl -fsSL --retry 3 --max-time 300 -o "releases/$1.tar.gz" "$2"
