@@ -1,9 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/app/routes.dart';
+import 'package:website_app/features/go/go_controller.dart';
+import 'package:website_app/features/go/go_screen.dart';
+import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/on_board/on_board_search.dart';
 import 'package:website_app/features/on_board/on_board_seeker.dart';
 import 'package:website_app/features/on_board/on_board_trace.dart';
@@ -52,6 +57,40 @@ void main() {
     expect(events.where((event) => event['kind'] == 'fix').length, greaterThan(20));
     expect(events.where((event) => event['kind'] == 'vehicles'), isNotEmpty);
     expect(events.singleWhere((event) => event['kind'] == 'chosen')['vehicle'], 'QAHA');
+    await closeApp(tester);
+  });
+
+  testWidgets('found, then told when to get off: the stop chosen among its next ones, GO on board to it', (tester) async {
+    final ride = OnBoardRide(trains: const {'QAHA': 0, 'NEGE': -420});
+    await open(tester, ride);
+    await ride.through(tester, 20, 140);
+    await tapOn(tester, find.text(currentL10n.onBoardMine));
+    expect(tester.widget<VehicleScreen>(find.byType(VehicleScreen)).aboard, isTrue);
+
+    await tapOn(tester, find.text(currentL10n.onBoardGetOff));
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.text(currentL10n.onBoardGetOffTitle)), findsOneWidget);
+    // Its next stops only: it left Châtelet
+    expect(find.descendant(of: sheet, matching: find.text('Châtelet')), findsNothing);
+    expect(find.descendant(of: sheet, matching: find.text('Gare de Lyon')), findsOneWidget);
+    await tapOn(tester, find.descendant(of: sheet, matching: find.text('Vincennes')));
+
+    expect(find.byType(GoScreen), findsOneWidget);
+    final go = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(goControllerProvider)!;
+    expect(go.progress.phase, GoPhase.onBoard);
+    expect(go.tracker.journey.sections.single.from!.name, 'Châtelet');
+    expect(go.tracker.journey.sections.single.to!.name, 'Vincennes');
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(goControllerProvider.notifier).stop();
+    await closeApp(tester);
+  });
+
+  testWidgets('a vehicle\'s page opened otherwise: nothing said of getting off', (tester) async {
+    final ride = OnBoardRide();
+    await pumpApp(tester, ride.backend, overrides: ride.overrides, positionFeed: ride.feed);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push(Routes.vehicle('C01742', vehicle: 'QAHA'));
+    await settle(tester);
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    expect(find.text(currentL10n.onBoardGetOff), findsNothing);
     await closeApp(tester);
   });
 

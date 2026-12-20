@@ -1584,5 +1584,8 @@
   "onBoardAgain": "Chercher encore",
   "onBoardLines": "Les lignes autour de vous",
   "onBoardTracesTitle": "Exporter les recherches « Je suis à bord »",
-  "onBoardTracesNone": "Aucune recherche « Je suis à bord » pour l'instant"
+  "onBoardTracesNone": "Aucune recherche « Je suis à bord » pour l'instant",
+  "onBoardGetOff": "Me prévenir de descendre",
+  "onBoardGetOffTitle": "Où descendez-vous ?",
+  "onBoardGetOffHint": "GO vous prévient à l'approche de votre arrêt, puis quand descendre, même l'écran éteint."
 }

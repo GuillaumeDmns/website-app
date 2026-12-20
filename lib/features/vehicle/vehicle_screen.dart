@@ -24,12 +24,15 @@ import '../../core/platform/go_system.dart';
 import '../../core/widgets/ui.dart';
 import '../follow/departure_follow.dart';
 import '../go/go_controller.dart';
+import '../go/widgets/go_top_bar.dart';
 import '../journey/journey_labels.dart';
 import '../lines/line_screen.dart';
 import '../lines/line_vehicles.dart';
 import '../lines/vehicle_sheet.dart';
 import '../lines/vehicle_track.dart';
 import '../lines/widgets/vehicle_follow_card.dart';
+import '../on_board/get_off.dart';
+import '../on_board/get_off_sheet.dart';
 import 'vehicle_ride.dart';
 
 /// A vehicle's page, a page of the panel like a stop's (Q1): the map above framed on it and its next stops, its ride
@@ -47,6 +50,7 @@ class VehicleScreen extends ConsumerStatefulWidget {
     this.aimed,
     this.towards,
     this.follow = false,
+    this.aboard = false,
     this.line,
   });
 
@@ -61,6 +65,9 @@ class VehicleScreen extends ConsumerStatefulWidget {
   /// The departure's destination, until its journey is found
   final String? towards;
   final bool follow;
+
+  /// The user said they are in it ("Je suis à bord"): they may be told when to get off
+  final bool aboard;
   final LineSummary? line;
 
   @override
@@ -122,6 +129,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       aimed: widget.aimed,
       towards: widget.towards,
       follow: following,
+      aboard: widget.aboard,
     ), extra: widget.line);
   }
 
@@ -163,6 +171,11 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         : track?.stateAt(now) ??
             vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
     final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
+    // In it ("Je suis à bord"): told when to get off at one of its next stops
+    final boarded = !widget.aboard || detail == null ? null : getOffRide(ride, placed?.vehicle ?? vehicle, detail);
+    final getOff = boarded != null && branch != null && getOffStops(boarded).isNotEmpty
+        ? () => _getOff(detail!, branch, boarded, (placed?.vehicle ?? vehicle)?.destination ?? run?.destination)
+        : null;
     // Its journey looked for, or the line's vehicles
     final waiting = vehicle == null && run == null && (runAsync.isLoading || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
 
@@ -189,9 +202,26 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
               )
             : _following && !_allStops && placed != null
                 ? _followContent(context, line, placed, ride, fetched?.fetchedAt, now)
-                : _content(context, line, run, placed?.vehicle ?? vehicle, ride, color, now, waiting: waiting, placed: placed != null),
+                : _content(context, line, run, placed?.vehicle ?? vehicle, ride, color, now, waiting: waiting, placed: placed != null, getOff: getOff),
       ),
     );
+  }
+
+  /// "Me prévenir de descendre": the stop chosen among its next ones, then GO on board to it (after asking, when GO
+  /// follows another trip)
+  Future<void> _getOff(LineDetail detail, LineBranch branch, RideData ride, String? destination) async {
+    final alighting = await chooseGetOff(context, ride: ride);
+    if (alighting == null || !mounted) {
+      return;
+    }
+    final journey = getOffJourney(
+        detail: detail, branch: branch, path: _pathOf(branch), ride: ride, alighting: alighting, destination: destination, now: DateTime.now());
+    if (journey == null || ref.read(goControllerProvider) != null && !await confirmGoReplace(context) || !mounted) {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    ref.read(goControllerProvider.notifier).startAboard(journey);
+    context.push(Routes.go);
   }
 
   /// The vehicle of [vehicles] expected at the stop the page was opened from about when its departure was (within
@@ -395,6 +425,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     DateTime now, {
     required bool waiting,
     required bool placed,
+    VoidCallback? getOff,
   }) {
     final theme = Theme.of(context);
     final mode = line.mode;
@@ -467,6 +498,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 0, 4),
           child: _Actions(
+            getOff: getOff,
             following: _following,
             // Followed only once it is on the map
             onFollow: placed ? () => _setFollowing(true) : null,
@@ -586,9 +618,11 @@ IconData modeIcon(TransportMode mode) => switch (mode) {
     };
 
 /// What can be done with a vehicle, the same wherever it was opened from: follow it on the map (stop following it once
-/// it is), be notified of its departure from the user's stop, its line
+/// it is), be notified of its departure from the user's stop, its line; in it ("Je suis à bord"), be told when to get
+/// off, first
 class _Actions extends ConsumerWidget {
   const _Actions({
+    this.getOff,
     required this.following,
     required this.onFollow,
     required this.onStopFollowing,
@@ -596,6 +630,8 @@ class _Actions extends ConsumerWidget {
     required this.onLine,
   });
 
+  /// "Me prévenir de descendre", null when not in it
+  final VoidCallback? getOff;
   final bool following;
   final VoidCallback? onFollow;
   final VoidCallback onStopFollowing;
@@ -620,8 +656,12 @@ class _Actions extends ConsumerWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
+        if (getOff != null) FilledButton.icon(style: compact, icon: const Icon(Icons.alarm), label: Text(l10n.onBoardGetOff), onPressed: getOff),
         if (following)
           FilledButton.tonalIcon(style: compact, icon: const Icon(Icons.location_disabled), label: Text(l10n.vehicleFollowStop), onPressed: onStopFollowing)
+        // One green action: getting off's, when it is there
+        else if (onFollow != null && getOff != null)
+          OutlinedButton.icon(style: compact, icon: const Icon(Icons.my_location), label: Text(l10n.vehicleFollow), onPressed: onFollow)
         else if (onFollow != null)
           FilledButton.tonalIcon(style: compact, icon: const Icon(Icons.my_location), label: Text(l10n.vehicleFollow), onPressed: onFollow),
         if (notified)

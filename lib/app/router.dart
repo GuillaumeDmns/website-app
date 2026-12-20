@@ -196,6 +196,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 aimed: DateTime.tryParse(query['aimed'] ?? ''),
                 towards: query['to'],
                 follow: query['follow'] == '1',
+                aboard: query['aboard'] == '1',
                 line: state.extra is LineSummary ? state.extra! as LineSummary : null,
               );
             },

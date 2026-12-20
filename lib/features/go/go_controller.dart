@@ -242,6 +242,19 @@ class GoController extends Notifier<GoState?> {
     _checkStart = true;
   }
 
+  /// Starts following [journey], a single ride the user is already on ("Je suis à bord", getting off where they chose,
+  /// `features/on_board/get_off.dart`): on board at once, as after "Je suis ici" on its card, nothing waited for
+  void startAboard(JourneyOption journey) {
+    ref.read(goEndedProvider.notifier).set(null);
+    _begin(journey, _requestFor(journey, null), muted: state?.muted ?? false, keepAwake: state?.keepAwake ?? false);
+    final step = state?.tracker.steps.indexWhere((step) => step.isRide) ?? -1;
+    if (step < 0) {
+      return;
+    }
+    _trace?.here(GoCardKind.ride.name, step, 0, _now());
+    _setProgress((tracker, progress) => tracker.next(tracker.jumpTo(progress, step)));
+  }
+
   void stop() {
     if (state != null) {
       _trace?.stop(_now());
