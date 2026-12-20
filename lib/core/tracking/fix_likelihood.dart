@@ -81,10 +81,36 @@ class FixLikelihood {
 
   /// In a vehicle in [motion], anywhere within [length] m about [vehicle] m along its line, the fix being [along] it and
   /// [off] it
-  double inVehicle(VehicleMotion motion, {required double along, required double off, required double vehicle, required double length}) {
-    final half = length / 2;
-    double place(bool wide) =>
-        boxDensity(along, vehicle - half, vehicle + half, sigma(alongError, wide)) * normalDensity(off, sigma(trackError, wide));
-    return robust(place, motion) + floor;
-  }
+  double inVehicle(VehicleMotion motion, {required double along, required double off, required double vehicle, required double length}) =>
+      inVehicles(off: off, length: length).at(motion, along: along, vehicle: vehicle);
+
+  /// [inVehicle] at many places along the same line: what depends on the fix and the line alone worked out once
+  InVehicle inVehicles({required double off, required double length}) => InVehicle._(this, off, length);
+}
+
+/// How likely a fix [off] a line is in a vehicle [length] m long anywhere along it ([FixLikelihood.inVehicle]), weighed
+/// at every place a vehicle may be: once per fix and line, not per place
+class InVehicle {
+  InVehicle._(this._seen, double off, double length)
+      : _half = length / 2,
+        _alongSigma = _seen.sigma(alongError, false),
+        _alongWide = _seen.sigma(alongError, true),
+        _offDensity = normalDensity(off, _seen.sigma(trackError, false)),
+        _offWide = normalDensity(off, _seen.sigma(trackError, true));
+
+  final FixLikelihood _seen;
+  final double _half;
+  final double _alongSigma;
+  final double _alongWide;
+  final double _offDensity;
+  final double _offWide;
+
+  /// The fix [along] the line, the vehicle's middle [vehicle] m along it, in [motion]
+  double at(VehicleMotion motion, {required double along, required double vehicle}) =>
+      _seen.robust(
+          (wide) => wide
+              ? boxDensity(along, vehicle - _half, vehicle + _half, _alongWide) * _offWide
+              : boxDensity(along, vehicle - _half, vehicle + _half, _alongSigma) * _offDensity,
+          motion) +
+      _seen.floor;
 }

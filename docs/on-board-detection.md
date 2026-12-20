@@ -75,8 +75,10 @@ turns it off after half a minute, and the search with it). It runs while its pag
 
 **It starts as the user starts moving**, not when they open the page:
 
-- **still**, only the last 30 s count, worked out again when something new comes: the vehicles standing where the user is are
-  shown at once (a page opened with the train at a station), over the station's next departures;
+- **still**, only the last 15 to 30 s count: two searches go on side by side, the second started once the first has seen
+  15 s, and taking over from it once it has seen 30 s (nothing is worked out again from the fixes kept). The vehicles
+  standing where the user is are shown at once (a page opened with the train at a station), over the station's next
+  departures;
 - **moving** (a fix sure of 4 m/s; without speeds, 150 m beyond the accuracies within a minute), the search is made anew from
   the first fast fix and goes on from there. Again if the user was thought on foot and goes fast;
 - still again once likely on foot (90 %) and not seen fast for a minute.
@@ -96,14 +98,50 @@ minutes after the train left. The measures of then all started on board.
 
 - **What is looked for**: `onBoardModes`, trains, RER and trams. The metro's lines are weighed too, without their vehicles,
   so that a user in the metro isn't said to be in the RER beside it.
-- **Quota**: the vehicles come from the estimated-timetable, 1 500 requests a day for everyone (website-back's "PRIM
-  quotas"). They are asked of the three likeliest lines only: all along while moving, once every 2 min while still. One
-  search costs a few requests, shared with whoever watches these lines, and the backend paces them.
+- **Quota**: the vehicles are those of the lines' pages, `/lines/{id}/vehicles`, from the estimated-timetable (1 500
+  requests a day for everyone, website-back's "PRIM quotas"). In production the backend reads them all from its one
+  request for the whole network every minute, shared by every user: a search costs no request of its own, at most it keeps
+  that one going while it lasts. A line watched alone is asked alone (31 s at best), and always on the development
+  machine. They are asked of the three likeliest lines only (each one's vehicles cost the phone too): all along while
+  moving, once every 2 min while still.
 - **The order** of the list only changes for a vehicle 1.5 times likelier than the first: rows swapping under the finger
   would have the wrong one chosen.
 - A line whose vehicles aren't followed in real time is shown by its direction alone, and opens its page.
 - **Traces** (`OnBoardTrace`, development and beta builds): the last 10 searches, positions, vehicles received and the one
   the user chose, exported from the settings ("Développement"). For the RER and the trams, which no GO trace has.
+
+## What it costs the phone
+
+Each fix weighs about a hundred hypotheses (vehicles times seats, the vehicles not given, on six lines' ways), each a few
+hundred cells of 5 s. What keeps it within a few milliseconds:
+
+- the belief is brought up to date by what comes, a fix or the server's lists, never by the clock alone: running the
+  vehicles on changes no probability;
+- a vehicle's run (its profile, where it is in each cell) is made once, shared by its seats, and kept from one belief to the
+  next as long as it is wanted (`_Run`), a search made anew included;
+- a vehicle given again keeps what was believed of it, on the run it was weighed on, while its times moved by less than
+  15 s at every stop it still has (as much as it drifts from them in a minute) and that run goes on for 3 min more; else
+  every fix since the search started weighs it again;
+- the cells a vehicle is surely not in (under 10⁻¹²) are forgotten: the clock and the fixes then only go through the few
+  dozen it may be in;
+- still, the two searches side by side instead of the last half minute worked out again at each fix;
+- what a fix says of a line (its distance to it, its accuracy) is worked out once per line, not once per cell
+  (`FixLikelihood.inVehicles`, shared with GO, whose states stay the same to the last digit).
+
+None of this changed what is found on the traces (the measures below, the same rides found in the same time). The whole
+search played on the GO traces (4 h 30 of searching), on the user's Pixel 10 (a release build, 21 December 2026):
+
+| A step (a fix, or what the server said) | Before | After |
+|---|---|---|
+| a fix, median | 5.4 ms | 3.0 ms |
+| a fix, 95 % | 34 ms | 9.8 ms |
+| the slowest | 198 ms | 142 ms |
+| longer than a frame (16 ms) | 780 | 109 |
+| longer than 50 ms | 180 | 8 |
+| all of it | 77 s | 20 s |
+
+What is left at worst, a few times in those hours: a line's vehicles newly asked, or whose times moved, each weighed by
+every fix since the search started (up to 4 min of them).
 
 ## Measured on the traces (20 December 2026)
 

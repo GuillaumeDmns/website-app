@@ -17,7 +17,8 @@ const onBoardModes = {TransportMode.rer, TransportMode.transilien, TransportMode
 /// The user pressed "Je suis à bord": they most likely are
 const _prior = 0.9;
 
-/// Their vehicles asked (the small estimated-timetable quota) of the likeliest lines only, and only once the user moved
+/// Their vehicles asked of the likeliest lines only, and all along only once the user moved: each line's are a request
+/// (served from the backend's one request for the whole network in production), and hypotheses the phone weighs at each fix
 const _linesAsked = 3;
 
 /// Their stops asked (GTFS) of a few more: the metro's count against the trains
@@ -41,7 +42,9 @@ const _movedWithin = Duration(minutes: 1);
 /// Back to still: likely on foot, and not seen going fast for this long (a train stands at a station less)
 const _stoppedAfter = Duration(minutes: 1);
 
-/// Still, what was seen longer ago says nothing more: the user may get on at any moment
+/// Still, what was seen longer ago says nothing more: the user may get on at any moment. Two searches go on side by side,
+/// the second started when the first has seen half of it, which it takes over from once the first has seen all of it: the
+/// one shown has seen the last 15 to 30 s, and nothing is ever worked out again from the fixes kept
 const _stillWindow = Duration(seconds: 30);
 
 /// Still, the vehicles are asked again this often only: enough to know those standing here (they say when they leave)
@@ -116,14 +119,17 @@ class OnBoardSearch {
 /// Looks for the vehicle the user is in, from the device's positions and what the server says of the lines around: pure,
 /// the app's side being `OnBoardSearchController`, the tests' `seekOnBoard`.
 ///
-/// While they are still, only the last half minute counts: the vehicles standing where they are, if any. It starts for good
+/// While they are still, only the last 15 to 30 s count: the vehicles standing where they are, if any. It starts for good
 /// as they start moving: what was seen before says nothing of which vehicle they got on, and minutes of it had them on foot
 /// whatever came next (a ride of 12 December played again on a phone: still "waiting" seven minutes after the train left).
 class OnBoardSeeker {
   /// The network's lines, once known
   LineFinder? finder;
 
-  var _belief = const OnBoardBelief.start(prior: _prior);
+  var _belief = OnBoardBelief.start(prior: _prior);
+
+  /// Still, the search that takes over from [_belief] once it has seen the whole [_stillWindow]
+  OnBoardBelief? _younger;
   final _reader = FixReader();
 
   /// The fixes of the last minute, moving or not
@@ -137,9 +143,6 @@ class OnBoardSeeker {
   List<LineWay> _ways = const [];
   List<LineVehicles> _given = const [];
 
-  /// Still, something new came since it was last worked out
-  bool _fresh = false;
-
   OnBoardSearch get search => _search;
   var _search = const OnBoardSearch();
 
@@ -149,8 +152,7 @@ class OnBoardSeeker {
   /// The lines whose stops are worth knowing: around the user, still or not (GTFS: nothing but a request)
   Set<String> get linesWanted => {for (final line in _weighed) line.id};
 
-  /// The lines whose vehicles are (the small estimated-timetable quota), of the likeliest ones: all along while moving, now
-  /// and then while still
+  /// The lines whose vehicles are, of the likeliest ones: all along while moving, now and then while still
   Set<String> vehiclesWanted(DateTime now) => {
         for (final line in _weighed.where((line) => onBoardModes.contains(line.mode)).take(_linesAsked))
           if (_movedAt != null || !_given.any((given) => given.lineId == line.id && now.difference(given.fetchedAt) < _askedStill)) line.id,
@@ -168,7 +170,6 @@ class OnBoardSeeker {
     }
     _ways = ways;
     _given = vehicles;
-    _fresh = true;
     tick(now);
   }
 
@@ -177,14 +178,12 @@ class OnBoardSeeker {
     final fix = _reader.read(position);
     if (fix.accuracy <= uselessAccuracy && (_recent.isEmpty || fix.at.isAfter(_recent.last.at))) {
       _recent.add(fix);
-      _fresh = true;
       _recent.removeWhere((other) => fix.at.difference(other.at) > _movedWithin);
       final fast = (fix.speed ?? 0) >= vehicleSpeed;
       if (_movedAt != null && !(fast && _belief.onFoot > 0.5)) {
         _belief = _belief.next(now, fix: fix, ways: _ways, vehicles: _given);
-      } else {
-        // Still so far, or thought on foot: moving from now on
-        _startIfMoving(now);
+      } else if (!_startIfMoving(now)) {
+        _still(fix, now);
       }
       if (fast) {
         _fastAt = fix.at;
@@ -196,16 +195,18 @@ class OnBoardSeeker {
 
   /// The clock: the vehicles run on, and the search with them
   void tick(DateTime now) {
-    if (_movedAt != null) {
+    // Running the vehicles on changes no probability: only what the server said anew is taken in, the fixes do the rest
+    if (_belief.fixes.isNotEmpty && !_belief.knows(_ways, _given)) {
       _belief = _belief.next(now, ways: _ways, vehicles: _given);
-      final fastAt = _fastAt;
-      if (_belief.onFoot > 0.9 && (fastAt == null || now.difference(fastAt) > _stoppedAfter)) {
-        _movedAt = null;
-        _fresh = true;
-      }
     }
-    if (_movedAt == null && _fresh && _recent.isNotEmpty) {
-      _fresh = false;
+    final younger = _younger;
+    if (younger != null && !younger.knows(_ways, _given)) {
+      _younger = younger.next(now, ways: _ways, vehicles: _given);
+    }
+    final fastAt = _fastAt;
+    if (_movedAt != null && _belief.onFoot > 0.9 && (fastAt == null || now.difference(fastAt) > _stoppedAfter)) {
+      // Still again: from the last half minute
+      _movedAt = null;
       _seen(_recent.where((fix) => _recent.last.at.difference(fix.at) <= _stillWindow), now);
     }
     final guesses = _shown(_search.guesses);
@@ -220,8 +221,8 @@ class OnBoardSeeker {
     );
   }
 
-  /// The user starts moving: the search from the first fix that shows it
-  void _startIfMoving(DateTime now) {
+  /// The user starts moving: the search from the first fix that shows it. False when they don't
+  bool _startIfMoving(DateTime now) {
     final last = _recent.last;
     var from = -1;
     if ((last.speed ?? 0) >= vehicleSpeed) {
@@ -233,16 +234,32 @@ class OnBoardSeeker {
       from = _recent.lastIndexWhere((fix) =>
           metersBetween(fix.position, last.position) > _movedMeters + (fix.accuracy > last.accuracy ? fix.accuracy : last.accuracy));
     }
-    if (from >= 0) {
-      _movedAt = now;
-      _fastAt = last.at;
-      _seen(_recent.sublist(from), now);
+    if (from < 0) {
+      return false;
+    }
+    _movedAt = now;
+    _fastAt = last.at;
+    _seen(_recent.sublist(from), now);
+    return true;
+  }
+
+  /// Still, [fix] taken in by the search shown and the one that takes over from it
+  void _still(PositionFix fix, DateTime now) {
+    _belief = _belief.next(now, fix: fix, ways: _ways, vehicles: _given);
+    final seen = fix.at.difference(_belief.fixes.first.at);
+    if (seen >= _stillWindow ~/ 2) {
+      _younger = (_younger ?? _belief.anew()).next(now, fix: fix, ways: _ways, vehicles: _given);
+    }
+    if (seen >= _stillWindow && _younger != null) {
+      _belief = _younger!;
+      _younger = null;
     }
   }
 
   /// The search anew, from [fixes] alone
   void _seen(Iterable<PositionFix> fixes, DateTime now) {
-    _belief = const OnBoardBelief.start(prior: _prior);
+    _younger = null;
+    _belief = _belief.anew();
     for (final fix in fixes) {
       _belief = _belief.next(fix.at, fix: fix, ways: _ways, vehicles: _given);
     }
