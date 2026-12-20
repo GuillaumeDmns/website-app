@@ -5,7 +5,6 @@ import 'package:latlong2/latlong.dart';
 
 import '../../core/api/models.dart';
 import '../../core/tracking/departure_hypothesis.dart';
-import '../../core/tracking/departure_identity.dart';
 import '../../core/tracking/fix_likelihood.dart';
 import '../../core/tracking/position_fix.dart';
 import '../../core/tracking/probability.dart';
@@ -13,16 +12,15 @@ import '../../core/tracking/vehicle_profile.dart';
 import '../../core/utils/geo.dart';
 import 'line_way.dart';
 
-/// A vehicle no departure received is (the departures not asked yet, or one they don't give): one every so often (s) on
-/// each way, keeping loosely to the usual pace of its mode (a direct one runs through stops): this many times further
-/// from it than a listed one from its times
+/// A vehicle the real time doesn't give (not asked yet, or missing from it): one every so often (s) on each way, keeping
+/// loosely to the usual pace of its mode (a direct one runs through stops), its variance growing this much per second
 const _unlistedEvery = 600.0;
 const _unlistedDrift = 14.0;
 
-/// Once a line's departures are known, a vehicle they don't give is this much less likely
+/// Once a line's vehicles are known, one they don't give is this much less likely
 const _unlistedWeight = 0.1;
 
-/// Not left yet, a departure leaving this long (s) after the search started is e times less likely the user's than one
+/// Not left yet, a vehicle leaving this long (s) after the search started is e times less likely the user's than one
 /// leaving then: seated in a train, it is seldom one for later
 const _timeScale = 300.0;
 
@@ -35,77 +33,79 @@ const _seatSpan = 1.3;
 const _footSpeed = 1.4;
 const _roadSpeed = 10.0;
 
-/// The fixes kept to weigh a departure received later by all that was seen
+/// Rough fixes closer in time than this (s) say partly the same thing: the same cell tower, the same error. Longer than for
+/// the GPS's: with no journey to go by, a few of them in a row had the train beside said for sure (on the traces, the same
+/// from 10 to 25 s)
+const _roughIndependent = 15.0;
+
+/// The fixes kept to weigh a vehicle received later by all that was seen
 const _maxFixes = 120;
 
 /// Said without asking the user: at least this likely. More than GO needs to follow a departure (it has the user's
 /// journey to go by, and the next fixes set it right silently): here a wrong one is the answer given
 const _sure = 0.9;
 
-/// The departures of a line from a stop to a further one, as `/lines/{id}/rides` gives them
+/// The vehicles of a line and when they were fetched, as `/lines/{id}/vehicles` gives them
 @immutable
-class LineRides {
-  const LineRides({required this.lineId, required this.from, required this.to, required this.rides, this.receivedAt, this.measured = const []});
+class LineVehicles {
+  const LineVehicles({required this.lineId, required this.vehicles, required this.fetchedAt});
 
   final String lineId;
-  final LatLng from;
-  final LatLng to;
-  final List<Ride> rides;
-
-  /// When the real time gave them; null for departures only kept since, no longer said
-  final DateTime? receivedAt;
-
-  /// Those of the line measured leaving [from] (`/lines/{id}/departed`), when asked
-  final List<DepartedRide> measured;
+  final List<Vehicle> vehicles;
+  final DateTime fetchedAt;
 }
 
 /// A vehicle the user may be in
 @immutable
 class OnBoardGuess {
-  const OnBoardGuess({required this.way, required this.probability, this.ride, this.along, this.waiting = false});
+  const OnBoardGuess({required this.way, required this.probability, this.vehicle, this.fetchedAt, this.along, this.waiting = false});
 
   /// The line, its direction and where it goes
   final LineWay way;
 
-  /// The departure it is; null: a vehicle of the line, which one not known
-  final Ride? ride;
+  /// Which one, as last given by the real time; null: a vehicle of the line, which one not known
+  final Vehicle? vehicle;
+
+  /// When [vehicle] was where it says
+  final DateTime? fetchedAt;
   final double probability;
 
   /// Where the user is along [way]'s path (m), about
   final double? along;
 
-  /// It has most likely not left the first stop of [ride] yet
+  /// It has most likely not left the stop its trip starts at yet
   final bool waiting;
 }
 
 /// Which vehicle the user is in, found from the fixes without a journey: no line, no stop, no departure known at first.
-/// The same model as GO's belief of a ride (`RideBelief`, `docs/go-tracking.md` §3; what a fix says, when a departure
-/// leaves and where its vehicle is are shared, `core/tracking`), over other hypotheses:
-/// - one per departure received of the lines around, on the way it runs;
-/// - on each way of these lines, a vehicle no departure received is, anywhere along it at the usual pace of its mode:
-///   alone, they tell the line and its direction before any departure is known;
+/// The same model as GO's belief of a ride (`RideBelief`, `docs/go-tracking.md` §3; what a fix says, when a vehicle
+/// leaves and where it has got to are shared, `core/tracking`), over other hypotheses:
+/// - one per vehicle the real time gives on the lines around, on the way it runs;
+/// - on each way of these lines, a vehicle it doesn't give, anywhere along it at the usual pace of its mode: alone, they
+///   tell the line and its direction before any vehicle is known;
 /// - none of them: on foot, or on the road.
 /// Nothing in it knows a mode but by what `core/tracking` says of it (length, pace, time at a stop), so any line with a
-/// path can be looked for: which modes are is the caller's choice. Nothing is decided on a single fix, and a departure
+/// path can be looked for: which modes are is the caller's choice. Nothing is decided on a single fix, and a vehicle
 /// received late is weighed by every fix since the search started.
 @immutable
 class OnBoardBelief {
   const OnBoardBelief._({
     required this.prior,
     required this._ways,
-    required this._rides,
+    required this._given,
     required this._fixes,
     required this._vehicles,
     required this._foot,
     required this._road,
     required this._shares,
+    required this.onFoot,
     this.time,
   });
 
   /// Nothing seen yet. [prior]: how likely the user is in a vehicle where a line passes, before they are seen moving
   /// (high when they say so, low when nobody asked)
   const OnBoardBelief.start({required double prior})
-      : this._(prior: prior, ways: const [], rides: const [], fixes: const [], vehicles: const [], foot: 0, road: 0, shares: const []);
+      : this._(prior: prior, ways: const [], given: const [], fixes: const [], vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1);
 
   final double prior;
 
@@ -113,7 +113,7 @@ class OnBoardBelief {
   final DateTime? time;
 
   final List<LineWay> _ways;
-  final List<LineRides> _rides;
+  final List<LineVehicles> _given;
 
   /// The fixes taken in, the first one when the search started
   final List<PositionFix> _fixes;
@@ -125,6 +125,9 @@ class OnBoardBelief {
 
   /// How likely each vehicle is the user's
   final List<double> _shares;
+
+  /// How likely the user is on foot, or staying put (the rest of [elsewhere]: on the road)
+  final double onFoot;
 
   /// The fixes taken in so far
   List<PositionFix> get fixes => _fixes;
@@ -147,8 +150,8 @@ class OnBoardBelief {
     return sum.clamp(0.0, 1.0);
   }
 
-  /// The vehicles the user may be in, the likeliest first, each once: its departure when known, else its line and
-  /// direction
+  /// The vehicles the user may be in, the likeliest first, each once: which one when the real time gives it, else its
+  /// line and direction
   List<OnBoardGuess> get guesses {
     final groups = <List<int>>[];
     for (var i = 0; i < _vehicles.length; i++) {
@@ -172,7 +175,8 @@ class OnBoardBelief {
     final vehicle = _vehicles[best];
     return OnBoardGuess(
       way: vehicle.way,
-      ride: vehicle.ride,
+      vehicle: vehicle.given,
+      fetchedAt: vehicle.fetchedAt,
       probability: probability,
       along: vehicle.along,
       waiting: probability > 0 && waiting > probability / 2,
@@ -195,28 +199,28 @@ class OnBoardBelief {
     return found.values.toList()..sort((a, b) => b.probability.compareTo(a.probability));
   }
 
-  /// The departure the user is surely on, null while another one (or none) may well be it
+  /// The vehicle the user is surely in, null while another one (or none) may well be it
   OnBoardGuess? get sure {
     final first = guesses.firstOrNull;
-    return first != null && first.ride != null && first.probability >= _sure ? first : null;
+    return first != null && first.vehicle != null && first.probability >= _sure ? first : null;
   }
 
-  /// Brought up to [now] with [fix] when it is a new one, the [ways] of the lines around and the departures received of
-  /// them ([rides]); the same lists given again are the same ways and departures
-  OnBoardBelief next(DateTime now, {PositionFix? fix, List<LineWay>? ways, List<LineRides>? rides}) {
+  /// Brought up to [now] with [fix] when it is a new one, the [ways] of the lines around and their [vehicles] as the real
+  /// time last gave them; the same lists given again are the same ways and vehicles
+  OnBoardBelief next(DateTime now, {PositionFix? fix, List<LineWay>? ways, List<LineVehicles>? vehicles}) {
     final last = _fixes.lastOrNull;
     final fresh = fix != null && now.difference(fix.at) <= freshFixFor && fix.accuracy <= uselessAccuracy && (last == null || fix.at.isAfter(last.at));
     final fixes = !fresh ? _fixes : [..._fixes.skip(_fixes.length >= _maxFixes ? 1 : 0), fix];
     final nextWays = ways ?? _ways;
-    final nextRides = rides ?? _rides;
+    final nextGiven = vehicles ?? _given;
     if (fixes.isEmpty) {
-      return OnBoardBelief._(prior: prior, time: now, ways: nextWays, rides: nextRides, fixes: fixes, vehicles: const [], foot: 0, road: 0, shares: const []);
+      return OnBoardBelief._(prior: prior, time: now, ways: nextWays, given: nextGiven, fixes: fixes, vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1);
     }
 
-    // The vehicles as before, brought up to now; those new (or whose departure changed) by every fix since the start
-    final wanted = identical(nextWays, _ways) && identical(nextRides, _rides) ? _vehicles : _wanted(nextWays, nextRides, fixes.first.at);
+    // The vehicles as before, brought up to now; those just given (or given again) by every fix since the start
+    final wanted = identical(nextWays, _ways) && identical(nextGiven, _given) ? _vehicles : _wanted(nextWays, nextGiven, fixes.first.at);
     final places = _Places(fixes);
-    final vehicles = [
+    final weighed = [
       for (final vehicle in wanted)
         vehicle.upTo(now, places, vehicle.seen == 0 ? 0 : fixes.length - (fresh ? 1 : 0)),
     ];
@@ -228,61 +232,46 @@ class OnBoardBelief {
       foot += onFoot;
       road += onRoad;
     }
+    final (shares, onFoot) = _sharesOf(weighed, foot, road, fixes.first.at);
     return OnBoardBelief._(
       prior: prior,
       time: now,
       ways: nextWays,
-      rides: nextRides,
+      given: nextGiven,
       fixes: fixes,
-      vehicles: vehicles,
+      vehicles: weighed,
       foot: foot,
       road: road,
-      shares: _sharesOf(vehicles, foot, road, fixes.first.at),
+      shares: shares,
+      onFoot: onFoot,
     );
   }
 
-  /// The vehicles [ways] and [rides] give, those known kept as they are
-  List<_Vehicle> _wanted(List<LineWay> ways, List<LineRides> rides, DateTime since) {
+  /// The vehicles of [ways], those [given] by the real time and the ones it doesn't, those known kept as they are
+  List<_Vehicle> _wanted(List<LineWay> ways, List<LineVehicles> given, DateTime since) {
     final vehicles = <_Vehicle>[];
-    void add(LineWay way, Ride ride, {required bool listed, required double weight, DateTime? receivedAt, DateTime? measured}) {
-      for (final seat in _seatsOf(way.line.mode)) {
-        final known = _vehicles.where((vehicle) =>
-            identical(vehicle.way, way) && vehicle.seat == seat && (listed ? vehicle.ride == ride && vehicle.state.measured == measured : vehicle.ride == null)).firstOrNull;
-        vehicles.add(known?.weighing(weight) ?? _Vehicle.of(way, ride, seat: seat, listed: listed, weight: weight, since: since, receivedAt: receivedAt, measured: measured));
-      }
-    }
-
-    final listed = <String, List<Ride>>{};
-    for (final received in rides) {
-      for (final ride in received.rides) {
-        // The same vehicle from another stop's departures
-        final others = listed.putIfAbsent(received.lineId, () => []);
-        if (ride.departure.cancelled) {
-          continue;
-        }
-        LineWay? best;
-        Ride? on;
-        var bestOffset = double.infinity;
-        for (final way in ways.where((way) => way.line.id == received.lineId)) {
-          final run = way.rideOn(ride, from: received.from, to: received.to);
-          final offset = run == null ? null : way.offsetOf([for (final stop in run.stops) LatLng(stop.lat, stop.lon)]);
-          // The busiest way of those it may run (they come first), all sharing its stops
-          if (offset != null && offset < bestOffset - 1) {
-            best = way;
-            on = run;
-            bestOffset = offset;
+    final known = <String>{};
+    for (final line in given) {
+      for (final vehicle in line.vehicles) {
+        for (final way in ways) {
+          final run = way.line.id == line.lineId ? way.runOf(vehicle, line.fetchedAt) : null;
+          if (run != null) {
+            known.add(line.lineId);
+            for (final seat in _seatsOf(way.line.mode)) {
+              vehicles.add(_vehicles.where((other) => identical(other.way, way) && other.seat == seat && identical(other.given, vehicle)).firstOrNull ??
+                  _Vehicle.of(way, run, seat: seat, given: vehicle, fetchedAt: line.fetchedAt, weight: 1, since: since));
+            }
           }
         }
-        if (best == null || on == null || others.any((other) => _sameVehicle(other, on!))) {
-          continue;
-        }
-        others.add(on);
-        add(best, on, listed: true, weight: 1, receivedAt: received.receivedAt, measured: measuredLeaving(on.departure, received.measured));
       }
     }
     for (final way in ways) {
       final branches = ways.where((other) => other.line.id == way.line.id && other.direction == way.direction).length;
-      add(way, way.usualRide, listed: false, weight: (listed[way.line.id]?.isNotEmpty ?? false ? _unlistedWeight : 1) / branches);
+      final weight = (known.contains(way.line.id) ? _unlistedWeight : 1) / branches;
+      for (final seat in _seatsOf(way.line.mode)) {
+        vehicles.add(_vehicles.where((other) => identical(other.way, way) && other.seat == seat && other.given == null).firstOrNull?.weighing(weight) ??
+            _Vehicle.of(way, way.usualRide, seat: seat, weight: weight, since: since));
+      }
     }
     return vehicles;
   }
@@ -293,7 +282,7 @@ class OnBoardBelief {
       return (0, 0);
     }
     final seen = FixLikelihood(fix);
-    final weight = fixWeight(fix.at, before.at);
+    final weight = _weightOf(fix, before.at);
     final seconds = fix.at.difference(before.at).inMilliseconds / 1000;
     final moved = metersBetween(before.position, fix.position);
     double place(double speed, bool wide) {
@@ -309,9 +298,11 @@ class OnBoardBelief {
     return (weight * math.log(foot), weight * math.log(road));
   }
 
-  List<double> _sharesOf(List<_Vehicle> vehicles, double foot, double road, DateTime since) {
+  /// How likely each of [vehicles] is the user's, and that they are on foot
+  (List<double>, double) _sharesOf(List<_Vehicle> vehicles, double foot, double road, DateTime since) {
     if (vehicles.isEmpty) {
-      return const [];
+      final top = math.max(foot, road);
+      return (const [], math.exp(foot - top) / (math.exp(foot - top) + math.exp(road - top)));
     }
     // Where a line passes right by the first fix, one of its vehicles is as likely as [prior] says, against being there
     // by any other means
@@ -324,7 +315,7 @@ class OnBoardBelief {
     for (final weight in weights) {
       total += weight;
     }
-    return [for (final weight in weights) weight / total];
+    return ([for (final weight in weights) weight / total], math.exp(none + foot - top) / total);
   }
 
   static PositionFix _first(List<_Vehicle> vehicles) => vehicles.first.first!;
@@ -342,25 +333,14 @@ class OnBoardBelief {
   String toString() => 'elsewhere ${(elsewhere * 100).round()}% ${[
         for (final guess in guesses)
           if (guess.probability >= 0.01)
-            '${guess.way.line.name}>${guess.way.branch.headsign} ${guess.ride == null ? 'any' : guess.ride!.departure.trainNumber ?? guess.ride!.departure.time.toIso8601String().substring(11, 19)}'
+            '${guess.way.line.name}>${guess.way.branch.headsign} ${guess.vehicle == null ? 'any' : guess.vehicle!.name ?? guess.vehicle!.id}'
                 ':${(guess.probability * 100).round()}%',
       ].join(' ')}';
 }
 
-/// The same vehicle in the departures of two stops: what it is, else at a stop both give at the same time
-bool _sameVehicle(Ride a, Ride b) {
-  if (a.departure.trainNumber != null && b.departure.trainNumber != null) {
-    return sameDeparture(a, b);
-  }
-  for (final stop in a.stops) {
-    for (final other in b.stops) {
-      if (stop.name == other.name && stop.time != null && other.time != null) {
-        return stop.time!.difference(other.time!).abs() < const Duration(seconds: 45);
-      }
-    }
-  }
-  return false;
-}
+/// How much [fix] weighs after the one given at [previous]
+double _weightOf(PositionFix fix, DateTime? previous) =>
+    fix.precise ? fixWeight(fix.at, previous) : fixWeight(fix.at, previous, independent: _roughIndependent);
 
 /// Where each fix falls on each way, worked out once for all its vehicles
 class _Places {
@@ -383,7 +363,9 @@ class _Places {
 class _Vehicle {
   const _Vehicle._({
     required this.way,
-    required this.ride,
+    required this.given,
+    required this.fetchedAt,
+    required this.departs,
     required this.seat,
     required this.weight,
     required this.state,
@@ -395,18 +377,19 @@ class _Vehicle {
     this.first,
   });
 
-  factory _Vehicle.of(LineWay way, Ride run, {required double seat, required bool listed, required double weight, required DateTime since,
-      DateTime? receivedAt, DateTime? measured}) {
+  factory _Vehicle.of(LineWay way, Ride run, {required double seat, Vehicle? given, DateTime? fetchedAt, required double weight, required DateTime since}) {
     final alongs = [for (final stop in [run.stops.first, run.stops.last]) way.path.line.project(LatLng(stop.lat, stop.lon))?.along ?? 0];
     final profile = VehicleProfile.of(run, line: way.path.line, boarding: alongs.first, alighting: alongs.last, mode: way.line.mode,
         planned: run.arrivalAt?.difference(run.departure.time) ?? Duration.zero);
     return _Vehicle._(
       way: way,
-      ride: listed ? run : null,
+      given: given,
+      fetchedAt: fetchedAt,
+      departs: given == null ? null : run.departure.time,
       seat: seat,
       weight: weight,
-      state: listed
-          ? DepartureHypothesis.leaving(run, since, 0, seenAt: receivedAt, measured: measured).fit(profile)
+      state: given != null
+          ? DepartureHypothesis.leaving(run, since, 0).fit(profile)
           : DepartureHypothesis.running(run, profile, every: _unlistedEvery, drift: _unlistedDrift),
       time: since,
       alongs: [for (var i = 0; i < profile.cells; i++) profile.alongAt((i + 0.5) * runCell)],
@@ -417,8 +400,12 @@ class _Vehicle {
 
   final LineWay way;
 
-  /// The departure it is, with its stops on [way]; null for one no departure received is
-  final Ride? ride;
+  /// Which one, as the real time gave it; null for one it doesn't give
+  final Vehicle? given;
+  final DateTime? fetchedAt;
+
+  /// When it left the first stop of its run ([LineWay.runOf])
+  final DateTime? departs;
   final double seat;
 
   /// How much likelier than another vehicle it is the user's before anything is seen
@@ -437,13 +424,12 @@ class _Vehicle {
 
   bool sameAs(_Vehicle other) =>
       way.line.id == other.way.line.id &&
-      (ride == null || other.ride == null
-          ? ride == null && other.ride == null && (way.direction == other.way.direction || way.branch.headsign == other.way.branch.headsign)
-          : identical(ride, other.ride) || ride == other.ride);
+      (given == null || other.given == null
+          ? given == null && other.given == null && (way.direction == other.way.direction || way.branch.headsign == other.way.branch.headsign)
+          : given!.id == other.given!.id);
 
   double logWeight(DateTime since) {
-    final departs = ride?.departure.time;
-    final wait = departs == null ? 0.0 : math.max(0.0, departs.difference(since).inSeconds.toDouble());
+    final wait = departs == null ? 0.0 : math.max(0.0, departs!.difference(since).inSeconds.toDouble());
     return math.log(weight / OnBoardBelief._seatsOf(way.line.mode).length) - wait / _timeScale;
   }
 
@@ -451,7 +437,9 @@ class _Vehicle {
 
   _Vehicle _with(DepartureHypothesis state, DateTime time, int seen, PositionFix? first, [double? weight]) => _Vehicle._(
         way: way,
-        ride: ride,
+        given: given,
+        fetchedAt: fetchedAt,
+        departs: departs,
         seat: seat,
         weight: weight ?? this.weight,
         state: state,
@@ -478,7 +466,7 @@ class _Vehicle {
     for (var i = from; i < places.fixes.length; i++) {
       final fix = places.fixes[i];
       run(fix.at);
-      state = _weighed(state, places, i, seen == 0 ? 1 : fixWeight(fix.at, places.fixes[i - 1].at));
+      state = _weighed(state, places, i, seen == 0 ? 1 : _weightOf(fix, places.fixes[i - 1].at));
       seen++;
     }
     run(now);

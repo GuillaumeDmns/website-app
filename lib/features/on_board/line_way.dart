@@ -1,35 +1,34 @@
 import 'dart:math' as math;
 
-import 'package:latlong2/latlong.dart';
-
 import '../../core/api/models.dart';
 import '../../core/tracking/vehicle_profile.dart';
 import '../lines/line_vehicles.dart';
 
-/// A stop of a ride further than this (m) from a way's path is not on that way
-const _offWay = 250.0;
-
-/// Nor one further back than this (m) from the stop before it: the ride runs the other direction
-const _back = 50.0;
+/// How long before it was fetched, and after, a vehicle's run is worked out: the fixes seen so far, and the next ones
+const _before = Duration(minutes: 12);
+const _after = Duration(minutes: 15);
 
 /// A way the vehicles of a line run: a branch of one of its directions, whatever its mode
 class LineWay {
-  LineWay(this.line, this.direction, this.branch) : path = BranchPath(branch);
+  LineWay(this.line, this.direction, this.branchIndex, this.branch) : path = BranchPath(branch);
 
   /// The ways of [detail] with a path to follow
   static List<LineWay> of(LineDetail detail) => [
-        for (final direction in detail.directions)
-          for (final branch in direction.branches)
-            if (branch.stops.length >= 2) LineWay(detail.line, direction.directionId, branch),
+        for (final (direction, ways) in detail.directions.indexed)
+          for (final (index, branch) in ways.branches.indexed)
+            if (branch.stops.length >= 2) LineWay(detail.line, direction, index, branch),
       ];
 
   final LineSummary line;
+
+  /// Its direction among the line's, and its branch among that direction's, as [Vehicle] counts them
   final int direction;
+  final int branchIndex;
   final LineBranch branch;
   final BranchPath path;
 
-  /// A vehicle running the whole way at its mode's usual pace, stopping everywhere: its stops' times from any start
-  late final Ride usualRide = _ride(0, branch.stops.length - 1, null);
+  /// A vehicle running the whole way at its mode's usual pace, stopping everywhere, from any start
+  late final Ride usualRide = _ride([for (final (index, seconds) in _usualTimes.indexed) (index, DateTime.utc(2000).add(_seconds(seconds)))]);
 
   /// When that vehicle is at each stop (s)
   late final List<double> _usualTimes = () {
@@ -40,59 +39,69 @@ class LineWay {
     return times;
   }();
 
-  /// [ride] with the stops it makes on this way from [from] to [to] and their times: its own when it has them, else (the
-  /// metro's and the buses' real time) every stop between the two, its time shared between them as a vehicle of the line
-  /// usually takes it. Null when it doesn't run this way.
-  Ride? rideOn(Ride ride, {required LatLng from, required LatLng to}) {
-    if (ride.stops.length >= 2 && ride.stops.every((stop) => stop.time != null)) {
-      return offsetOf([for (final stop in ride.stops) LatLng(stop.lat, stop.lon)]) == null ? null : ride;
-    }
-    if (offsetOf([from, to]) == null) {
+  /// The run of [vehicle] on this way around when it was [fetchedAt]: the stop it left and its next ones at the real
+  /// time's times, the stops before that one at the usual pace (the real time gives where it is, not where it was, and
+  /// the user was in it before it was asked). Null when it isn't on this way.
+  Ride? runOf(Vehicle vehicle, DateTime fetchedAt) {
+    if (vehicle.direction != direction || vehicle.branch != branchIndex) {
       return null;
     }
-    final first = _closestStop(from);
-    final last = _closestStop(to);
-    return first >= last ? null : _ride(first, last, ride);
-  }
-
-  /// How far [points] are from this way on average (m), in its order; null when they don't follow it
-  double? offsetOf(List<LatLng> points) {
-    var minAlong = 0.0;
-    var sum = 0.0;
-    for (final point in points) {
-      final projection = path.line.project(point, minAlong: minAlong);
-      if (projection == null || projection.distance > _offWay || projection.along < minAlong - _back) {
-        return null;
-      }
-      minAlong = math.max(minAlong, projection.along);
-      sum += projection.distance;
-    }
-    return sum / points.length;
-  }
-
-  int _closestStop(LatLng point) {
-    final along = path.line.project(point)?.along ?? 0;
-    var best = 0;
-    for (var i = 1; i < path.stopAlongs.length; i++) {
-      if ((path.stopAlongs[i] - along).abs() < (path.stopAlongs[best] - along).abs()) {
-        best = i;
+    final stops = <(int, DateTime)>[];
+    var last = -1;
+    void add(int index, DateTime time) {
+      if (index > last && (stops.isEmpty || time.isAfter(stops.last.$2))) {
+        stops.add((index, time));
+        last = index;
       }
     }
-    return best;
+
+    final from = vehicle.fromStopId == null ? -1 : path.stopIds.indexOf(vehicle.fromStopId!);
+    if (from >= 0) {
+      final left = _leftAt(vehicle, from, fetchedAt);
+      for (var index = 0; index < from; index++) {
+        final time = left.subtract(_seconds(_usualTimes[from] - _usualTimes[index]));
+        if (!time.isBefore(fetchedAt.subtract(_before))) {
+          add(index, time);
+        }
+      }
+      add(from, left);
+    }
+    for (final (position, call) in vehicle.calls.indexed) {
+      if (stops.length >= 2 && call.expectedAt.isAfter(fetchedAt.add(_after))) {
+        break;
+      }
+      final index = path.stopIds.indexOf(call.stopId, last + 1);
+      if (index >= 0) {
+        // Standing there from its arrival to its departure: the middle of it, as a run's stops are timed; where its
+        // trip starts, its departure
+        final leaves = leavesAt(vehicle, position, line.mode);
+        add(index, from < 0 && position == 0 ? leaves : call.expectedAt.add(leaves.difference(call.expectedAt) ~/ 2));
+      }
+    }
+    return stops.length < 2 ? null : _ride(stops, destination: vehicle.destination);
   }
 
-  /// The stops [first] to [last] at the usual pace, on [ride]'s departure and arrival when given
-  Ride _ride(int first, int last, Ride? ride) {
-    final departs = ride?.departure.time ?? DateTime.utc(2000);
-    final usual = math.max(1.0, _usualTimes[last] - _usualTimes[first]);
-    final listed = ride?.arrivalAt?.difference(departs).inSeconds ?? 0;
-    final pace = listed >= 60 ? listed / usual : 1.0;
-    DateTime at(int index) => departs.add(Duration(milliseconds: ((_usualTimes[index] - _usualTimes[first]) * pace * 1000).round()));
-    final stops = [
-      for (final (index, stop) in branch.stops.indexed)
-        if (index >= first && index <= last) JourneyStop(name: stop.name, lat: stop.lat, lon: stop.lon, time: at(index)),
-    ];
-    return ride?.copyWith(stops: stops) ??
-        Ride(departure: Departure(time: departs, realtime: false), destination: branch.headsign, arrivalAt: at(last), stops: stops);
+  /// When [vehicle] left its stop [from]: as measured, else from how far it had got when it was fetched, else as long
+  /// before its next stop as that usually takes
+  DateTime _leftAt(Vehicle vehicle, int from, DateTime fetchedAt) {
+    final next = path.stopIds.indexOf(vehicle.toStopId, from + 1);
+    final usual = next < 0 ? 60.0 : usualRunTime(path.stopAlongs[next] - path.stopAlongs[from], line.mode);
+    final left = vehicle.leftAt ??
+        (vehicle.progress < 1 && vehicle.expectedAt.isAfter(fetchedAt)
+            ? fetchedAt.subtract(vehicle.expectedAt.difference(fetchedAt) * (vehicle.progress / (1 - vehicle.progress)))
+            : vehicle.expectedAt.subtract(_seconds(usual)));
+    return left.isBefore(vehicle.expectedAt) ? left : vehicle.expectedAt.subtract(_seconds(math.max(1, usual)));
   }
+
+  Ride _ride(List<(int, DateTime)> stops, {String? destination}) => Ride(
+        departure: Departure(time: stops.first.$2, realtime: true),
+        destination: destination ?? branch.headsign,
+        arrivalAt: stops.last.$2,
+        stops: [
+          for (final (index, time) in stops)
+            JourneyStop(name: branch.stops[index].name, lat: branch.stops[index].lat, lon: branch.stops[index].lon, time: time),
+        ],
+      );
 }
+
+Duration _seconds(double seconds) => Duration(milliseconds: (seconds * 1000).round());
