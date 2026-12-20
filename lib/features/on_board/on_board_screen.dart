@@ -128,7 +128,7 @@ class OnBoardScreen extends ConsumerWidget {
       context.push(
         guess.vehicle == null
             ? Routes.line(line.id, towards: guess.way.branch.headsign)
-            : Routes.vehicle(line.id, vehicle: guess.vehicle!.id, towards: guess.vehicle!.destination),
+            : Routes.vehicle(line.id, vehicle: guess.vehicle!.id, towards: guess.vehicle!.destination, aboard: true),
         extra: line,
       );
     }

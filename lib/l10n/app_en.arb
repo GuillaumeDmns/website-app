@@ -728,5 +728,8 @@
   "onBoardAgain": "Search again",
   "onBoardLines": "Lines around you",
   "onBoardTracesTitle": "Export the \"I'm on board\" searches",
-  "onBoardTracesNone": "No \"I'm on board\" search yet"
+  "onBoardTracesNone": "No \"I'm on board\" search yet",
+  "onBoardGetOff": "Tell me when to get off",
+  "onBoardGetOffTitle": "Where are you getting off?",
+  "onBoardGetOffHint": "GO tells you as your stop comes up, then when to get off, even with the screen off."
 }
