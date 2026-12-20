@@ -167,6 +167,22 @@ Boarding nothing (at home, on foot), more than two hours: never said for sure. R
 
 Tried and left out, no gain on the whole: keeping a vehicle the real time no longer gives.
 
+## Getting off (`get_off.dart`)
+
+Once the user has opened their vehicle from the page (its address says `aboard=1`), its page offers "Me prévenir de
+descendre" first, the one green action (decided on 21 December 2026: a button then the list, GO's screen, from "Je suis à
+bord" only). A sheet lists its next stops with when it gets there (`chooseGetOff`); the one chosen starts GO:
+
+- **The journey** (`getOffJourney`): a single ride on the vehicle, from the stop it last left (or stands at, or its first
+  one while it hasn't left it) to the one chosen, at the real time's times, on its branch's path. When the ride lacks the
+  stop it left (its journey not found, or the RATP's, which give no stops served), the vehicle's `fromStopId` is put in
+  front (`getOffRide`).
+- **GO on board at once** (`GoController.startAboard`): as after "Je suis ici" on the ride's card, nothing waited for,
+  and without "Vous n'êtes pas au départ" (the user is past the stop the ride starts at). GO's belief of the ride starts
+  on board as after a restart: the vehicle is the journey's own departure, the line's others unknown. From there it is any
+  journey: "get ready" once the stop before is left and the arrival within 4 min, "get off" as the user pulls in, the
+  notification, the screen off. GO following another trip is replaced once the user says so.
+
 ## Another mode
 
 The engine names no mode. To look for one more, add it to `onBoardModes` (a bus's paths come from `/api/v2/line-paths/bus`);
@@ -180,6 +196,8 @@ its length, time at a stop and speed are in `vehicle_profile.dart`. What is left
 
 - `test/features/on_board/on_board_belief_test.dart`: a small made-up network, every mode.
 - `test/features/on_board/on_board_traces_test.dart`: the whole search on the rides of the GO traces (`seekOnBoard`).
-- `test/flows/on_board_flow_test.dart`: the page, from the pill to the vehicle's page, on a simulated ride (`OnBoardRide`).
+- `test/flows/on_board_flow_test.dart`: the page, from the pill to the vehicle's page and GO on board to the stop chosen,
+  on a simulated ride (`OnBoardRide`).
+- `test/features/on_board/get_off_test.dart`: the journey GO follows to get the user off, GO started on board.
 
 The traces need `traces/` and `traces/network/` (both out of git): nothing runs without them, as in the CI.
