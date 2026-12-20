@@ -7,7 +7,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
-import 'package:website_app/features/go/go_departure_identity.dart';
+import 'package:website_app/core/tracking/departure_identity.dart';
 
 import '../../support/go_replay.dart';
 
