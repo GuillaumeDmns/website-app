@@ -181,6 +181,23 @@ void main() {
     expect(belief.guesses.where((guess) => guess.vehicle?.id == 'x1'), hasLength(1));
   });
 
+  test('given again, its times barely moved: what was believed of it kept; moved by a minute: weighed again by every fix', () {
+    final fixes = seated(way(trainX), 0, 20, 200);
+    final lines = ways([trainX, trainY]);
+    final rival = running(way(trainY), 100, {'y1': -240});
+    final before = seen(fixes, lines, vehicles: [running(way(trainX), 100, {'x1': 0}), rival]);
+    double x1(OnBoardBelief belief) => belief.guesses.firstWhere((guess) => guess.vehicle?.id == 'x1').probability;
+
+    final barely = before.next(fixes.last.at, vehicles: [running(way(trainX), 130, {'x1': 5}), rival]);
+    expect(x1(barely), x1(before));
+    expect(barely.guesses.firstWhere((guess) => guess.vehicle?.id == 'x1').fetchedAt, at(130), reason: 'as the real time last gave it');
+
+    final later = [running(way(trainX), 130, {'x1': 60}), rival];
+    final moved = before.next(fixes.last.at, vehicles: later);
+    expect(x1(moved), isNot(x1(before)));
+    expect(x1(moved), closeTo(x1(seen(fixes, lines, vehicles: later)), 0.02));
+  });
+
   test('a metro and a bus, with nothing said of their modes: the same way', () {
     for (final detail in [metro, bus]) {
       final on = way(detail);
@@ -215,7 +232,7 @@ void main() {
     expect(belief.next(at(70), fix: last).fixes, hasLength(fixes.length));
     expect(belief.next(at(70), fix: PositionFix(position: last.position, accuracy: 900, at: at(70))).fixes, hasLength(fixes.length));
     expect(belief.next(at(200), fix: PositionFix(position: last.position, accuracy: 10, at: at(120))).fixes, hasLength(fixes.length));
-    expect(const OnBoardBelief.start(prior: 0.9).elsewhere, 1);
-    expect(const OnBoardBelief.start(prior: 0.9).guesses, isEmpty);
+    expect(OnBoardBelief.start(prior: 0.9).elsewhere, 1);
+    expect(OnBoardBelief.start(prior: 0.9).guesses, isEmpty);
   });
 }

@@ -46,6 +46,12 @@ const _aheadAtMost = Duration(minutes: 1);
 /// The fixes kept to weigh a vehicle received later by all that was seen
 const _maxFixes = 120;
 
+/// A vehicle given again keeps what was believed of it, on the run it was weighed on, while its times there moved by less
+/// than this (s) at every stop it still has (a vehicle drifts as much from its times in a minute, `departure_hypothesis`),
+/// and while that run goes on for at least [_keptAhead]: else every fix since the search started weighs it again
+const _keptWithin = 15.0;
+const _keptAhead = Duration(minutes: 3);
+
 /// Said without asking the user: at least this likely. More than GO needs to follow a departure (it has the user's
 /// journey to go by, and the next fixes set it right silently): here a wrong one is the answer given
 const _sure = 0.9;
@@ -94,7 +100,7 @@ class OnBoardGuess {
 /// received late is weighed by every fix since the search started.
 @immutable
 class OnBoardBelief {
-  const OnBoardBelief._({
+  OnBoardBelief._({
     required this.prior,
     required this._ways,
     required this._given,
@@ -104,13 +110,18 @@ class OnBoardBelief {
     required this._road,
     required this._shares,
     required this.onFoot,
+    required this._runs,
     this.time,
   });
 
   /// Nothing seen yet. [prior]: how likely the user is in a vehicle where a line passes, before they are seen moving
   /// (high when they say so, low when nobody asked)
-  const OnBoardBelief.start({required double prior})
-      : this._(prior: prior, ways: const [], given: const [], fixes: const [], vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1);
+  OnBoardBelief.start({required double prior})
+      : this._(prior: prior, ways: const [], given: const [], fixes: const [], vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1, runs: const {});
+
+  /// Nothing seen yet, as [start]: the runs of the vehicles kept to be made again (a search made anew from the last fixes)
+  OnBoardBelief anew() =>
+      OnBoardBelief._(prior: prior, ways: const [], given: const [], fixes: const [], vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1, runs: _runs);
 
   final double prior;
 
@@ -124,6 +135,9 @@ class OnBoardBelief {
   final List<PositionFix> _fixes;
   final List<_Vehicle> _vehicles;
 
+  /// The runs of the vehicles weighed, by vehicle as the real time gave it on its way ([_Run])
+  final Map<Object, _Run> _runs;
+
   /// What the fixes said of the user on foot, and on the road (log likelihood)
   final double _foot;
   final double _road;
@@ -136,6 +150,9 @@ class OnBoardBelief {
 
   /// The fixes taken in so far
   List<PositionFix> get fixes => _fixes;
+
+  /// It was brought up to date with these [ways] and [vehicles] (the same lists)
+  bool knows(List<LineWay> ways, List<LineVehicles> vehicles) => identical(ways, _ways) && identical(vehicles, _given);
 
   /// How likely the user is in none of the vehicles
   double get elsewhere {
@@ -157,7 +174,9 @@ class OnBoardBelief {
 
   /// The vehicles the user may be in, the likeliest first, each once: which one when the real time gives it, else its
   /// line and direction
-  List<OnBoardGuess> get guesses {
+  late final List<OnBoardGuess> guesses = _guesses();
+
+  List<OnBoardGuess> _guesses() {
     final groups = <List<int>>[];
     for (var i = 0; i < _vehicles.length; i++) {
       final group = groups.where((group) => _vehicles[group.first].sameAs(_vehicles[i])).firstOrNull;
@@ -190,7 +209,9 @@ class OnBoardBelief {
 
   /// The lines the user may be on, with their direction, whichever the vehicle, the likeliest first ([OnBoardGuess.way]
   /// the likeliest of their ways)
-  List<OnBoardGuess> get lines {
+  late final List<OnBoardGuess> lines = _lines();
+
+  List<OnBoardGuess> _lines() {
     final found = <(String, int), OnBoardGuess>{};
     for (final guess in guesses) {
       final key = (guess.way.line.id, guess.way.direction);
@@ -219,11 +240,12 @@ class OnBoardBelief {
     final nextWays = ways ?? _ways;
     final nextGiven = vehicles ?? _given;
     if (fixes.isEmpty) {
-      return OnBoardBelief._(prior: prior, time: now, ways: nextWays, given: nextGiven, fixes: fixes, vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1);
+      return OnBoardBelief._(
+          prior: prior, time: now, ways: nextWays, given: nextGiven, fixes: fixes, vehicles: const [], foot: 0, road: 0, shares: const [], onFoot: 1, runs: _runs);
     }
 
     // The vehicles as before, brought up to now; those just given (or given again) by every fix since the start
-    final wanted = identical(nextWays, _ways) && identical(nextGiven, _given) ? _vehicles : _wanted(nextWays, nextGiven, fixes, now);
+    final (wanted, runs) = identical(nextWays, _ways) && identical(nextGiven, _given) ? (_vehicles, _runs) : _wanted(nextWays, nextGiven, fixes, now);
     final places = _Places(fixes);
     final weighed = [
       for (final vehicle in wanted)
@@ -249,14 +271,20 @@ class OnBoardBelief {
       road: road,
       shares: shares,
       onFoot: onFoot,
+      runs: runs,
     );
   }
 
-  /// The vehicles of [ways], those [given] by the real time and the ones it doesn't, those known kept as they are
-  List<_Vehicle> _wanted(List<LineWay> ways, List<LineVehicles> given, List<PositionFix> fixes, DateTime now) {
+  /// The vehicles of [ways], those [given] by the real time and the ones it doesn't, those known kept as they are, and
+  /// their runs
+  (List<_Vehicle>, Map<Object, _Run>) _wanted(List<LineWay> ways, List<LineVehicles> given, List<PositionFix> fixes, DateTime now) {
     final since = fixes.first.at;
     final here = {for (final way in ways) way: way.path.line.project(fixes.last.position)?.along ?? 0};
     final vehicles = <_Vehicle>[];
+    final runs = <Object, _Run>{};
+    _Run runOf(Object key, _Run Function() made) => runs[key] ??= _runs[key] ?? made();
+    // A vehicle given again whose run is kept: the run its hypotheses were weighed on
+    final before = <_Run, _Run>{};
     final known = <String>{};
     for (final line in given) {
       for (final vehicle in line.vehicles) {
@@ -268,9 +296,18 @@ class OnBoardBelief {
           known.add(line.lineId);
           // Most of a line's vehicles are nowhere near: not weighed at all
           if (way.passes(run, here[way]!, since.subtract(_lateAtMost), now.add(_aheadAtMost), _reach)) {
+            final made = runOf((way, vehicle, line.fetchedAt), () {
+              final kept = _runs.values.where((other) => identical(other.way, way) && other.given?.id == vehicle.id && other.keeps(run, now)).firstOrNull;
+              if (kept == null) {
+                return _Run(way, run, given: vehicle, fetchedAt: line.fetchedAt);
+              }
+              final again = kept.again(vehicle, line.fetchedAt);
+              before[again] = kept;
+              return again;
+            });
             for (final seat in _seatsOf(way.line.mode)) {
-              vehicles.add(_vehicles.where((other) => identical(other.way, way) && other.seat == seat && identical(other.given, vehicle)).firstOrNull ??
-                  _Vehicle.of(way, run, seat: seat, given: vehicle, fetchedAt: line.fetchedAt, weight: 1, since: since));
+              final known = _vehicles.where((other) => (identical(other.run, made) || identical(other.run, before[made])) && other.seat == seat).firstOrNull;
+              vehicles.add(known?.on(made) ?? _Vehicle.of(made, seat: seat, weight: 1, since: since));
             }
           }
         }
@@ -279,12 +316,13 @@ class OnBoardBelief {
     for (final way in ways) {
       final branches = ways.where((other) => other.line.id == way.line.id && other.direction == way.direction).length;
       final weight = (known.contains(way.line.id) ? _unlistedWeight : 1) / branches;
+      final made = runOf(way, () => _Run(way, way.usualRide));
       for (final seat in _seatsOf(way.line.mode)) {
-        vehicles.add(_vehicles.where((other) => identical(other.way, way) && other.seat == seat && other.given == null).firstOrNull?.weighing(weight) ??
-            _Vehicle.of(way, way.usualRide, seat: seat, weight: weight, since: since));
+        vehicles.add(_vehicles.where((other) => identical(other.run, made) && other.seat == seat).firstOrNull?.weighing(weight) ??
+            _Vehicle.of(made, seat: seat, weight: weight, since: since));
       }
     }
-    return vehicles;
+    return (vehicles, runs);
   }
 
   /// What [fix] says of the user on foot and on the road, from where the one before had them
@@ -359,65 +397,121 @@ class _Places {
 
   final List<PositionFix> fixes;
   late final _seen = [for (final fix in fixes) FixLikelihood(fix)];
-  final _on = <(LineWay, int), (double, double)>{};
+  final _on = <(LineWay, int), (double, InVehicle)>{};
 
   FixLikelihood seen(int index) => _seen[index];
 
-  (double, double) on(LineWay way, int index) => _on[(way, index)] ??= () {
+  /// How far along [way] the fix of [index] is, and how likely it is in one of its vehicles wherever they are
+  (double, InVehicle) on(LineWay way, int index) => _on[(way, index)] ??= () {
         final projection = way.path.line.project(fixes[index].position);
-        return (projection?.along ?? 0, projection?.distance ?? 1e6);
+        return (projection?.along ?? 0, _seen[index].inVehicles(off: projection?.distance ?? 1e6, length: OnBoardBelief._seatLengthOf(way.line.mode)));
       }();
+}
+
+/// What the hypotheses of a vehicle share, whatever the seat and whatever was seen: its way, its run and where it is at
+/// each moment of it. Made once per vehicle as the real time gave it, kept from one belief to the next (a search made
+/// anew included) as long as it is wanted
+class _Run {
+  _Run._(this.way, this.ride, this.profile, this.alongs, this.motions, {this.given, this.fetchedAt});
+
+  factory _Run(LineWay way, Ride ride, {Vehicle? given, DateTime? fetchedAt}) {
+    final ends = [for (final stop in [ride.stops.first, ride.stops.last]) way.path.line.project(LatLng(stop.lat, stop.lon))?.along ?? 0];
+    final profile = VehicleProfile.of(ride, line: way.path.line, boarding: ends.first, alighting: ends.last, mode: way.line.mode,
+        planned: ride.arrivalAt?.difference(ride.departure.time) ?? Duration.zero);
+    return _Run._(
+      way,
+      ride,
+      profile,
+      [for (var i = 0; i < profile.cells; i++) profile.alongAt((i + 0.5) * runCell)],
+      [for (var i = 0; i < profile.cells; i++) profile.motionAt((i + 0.5) * runCell)],
+      given: given,
+      fetchedAt: fetchedAt,
+    );
+  }
+
+  final LineWay way;
+  final Ride ride;
+
+  /// Which one, as the real time gave it; null for one it doesn't give
+  final Vehicle? given;
+  final DateTime? fetchedAt;
+
+  final VehicleProfile profile;
+
+  /// Where its stop's point is, and what it does, in each cell of its run
+  final List<double> alongs;
+  final List<VehicleMotion> motions;
+
+  /// The same run, its vehicle as the real time gave it again ([keeps])
+  _Run again(Vehicle given, DateTime fetchedAt) => _Run._(way, ride, profile, alongs, motions, given: given, fetchedAt: fetchedAt);
+
+  /// [other], the run of its vehicle as given again, is this one for what the fixes may tell: at every stop of [other]
+  /// within this one, within [_keptWithin] of its time, and this one still going on for a while at [now]
+  bool keeps(Ride other, DateTime now) {
+    final end = ride.stops.last.time!;
+    if (end.isBefore(now.add(_keptAhead))) {
+      return false;
+    }
+    for (final stop in other.stops) {
+      final time = stop.time!;
+      if (time.isBefore(ride.stops.first.time!) || time.isAfter(end)) {
+        continue;
+      }
+      final same = ride.stops.where((mine) => mine.lat == stop.lat && mine.lon == stop.lon).firstOrNull;
+      if (same == null || (same.time!.difference(time).inMilliseconds / 1000).abs() > _keptWithin) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// When it left the first stop of its run ([LineWay.runOf])
+  DateTime? get departs => given == null ? null : ride.departure.time;
+
+  /// What is believed of it before any fix, the search started at [since] (every seat starts so)
+  DepartureHypothesis startingAt(DateTime since) {
+    if (given == null) {
+      return _running ??= DepartureHypothesis.running(ride, profile, every: _unlistedEvery, drift: _unlistedDrift);
+    }
+    final starting = _starting;
+    if (starting != null && starting.$1 == since) {
+      return starting.$2;
+    }
+    final state = DepartureHypothesis.leaving(ride, since, 0).fit(profile);
+    _starting = (since, state);
+    return state;
+  }
+
+  DepartureHypothesis? _running;
+  (DateTime, DepartureHypothesis)? _starting;
 }
 
 /// A vehicle the user may be in, seated [seat] m from its stops' points, and what is believed of it
 @immutable
 class _Vehicle {
   const _Vehicle._({
-    required this.way,
-    required this.given,
-    required this.fetchedAt,
-    required this.departs,
+    required this.run,
     required this.seat,
     required this.weight,
     required this.state,
     required this.time,
-    required this._alongs,
-    required this._motions,
-    required this._profile,
     this.seen = 0,
     this.first,
   });
 
-  factory _Vehicle.of(LineWay way, Ride run, {required double seat, Vehicle? given, DateTime? fetchedAt, required double weight, required DateTime since}) {
-    final alongs = [for (final stop in [run.stops.first, run.stops.last]) way.path.line.project(LatLng(stop.lat, stop.lon))?.along ?? 0];
-    final profile = VehicleProfile.of(run, line: way.path.line, boarding: alongs.first, alighting: alongs.last, mode: way.line.mode,
-        planned: run.arrivalAt?.difference(run.departure.time) ?? Duration.zero);
-    return _Vehicle._(
-      way: way,
-      given: given,
-      fetchedAt: fetchedAt,
-      departs: given == null ? null : run.departure.time,
-      seat: seat,
-      weight: weight,
-      state: given != null
-          ? DepartureHypothesis.leaving(run, since, 0).fit(profile)
-          : DepartureHypothesis.running(run, profile, every: _unlistedEvery, drift: _unlistedDrift),
-      time: since,
-      alongs: [for (var i = 0; i < profile.cells; i++) profile.alongAt((i + 0.5) * runCell)],
-      motions: [for (var i = 0; i < profile.cells; i++) profile.motionAt((i + 0.5) * runCell)],
-      profile: profile,
-    );
-  }
+  _Vehicle.of(_Run run, {required double seat, required double weight, required DateTime since})
+      : this._(run: run, seat: seat, weight: weight, state: run.startingAt(since), time: since);
 
-  final LineWay way;
-
-  /// Which one, as the real time gave it; null for one it doesn't give
-  final Vehicle? given;
-  final DateTime? fetchedAt;
-
-  /// When it left the first stop of its run ([LineWay.runOf])
-  final DateTime? departs;
+  final _Run run;
   final double seat;
+
+  LineWay get way => run.way;
+  Vehicle? get given => run.given;
+  DateTime? get fetchedAt => run.fetchedAt;
+  DateTime? get departs => run.departs;
+  List<double> get _alongs => run.alongs;
+  List<VehicleMotion> get _motions => run.motions;
+  VehicleProfile get _profile => run.profile;
 
   /// How much likelier than another vehicle it is the user's before anything is seen
   final double weight;
@@ -427,11 +521,6 @@ class _Vehicle {
   final DateTime time;
   final int seen;
   final PositionFix? first;
-
-  /// Where its stop's point is, and what it does, in each cell of its run
-  final List<double> _alongs;
-  final List<VehicleMotion> _motions;
-  final VehicleProfile _profile;
 
   bool sameAs(_Vehicle other) =>
       way.line.id == other.way.line.id &&
@@ -446,21 +535,11 @@ class _Vehicle {
 
   _Vehicle weighing(double weight) => _with(state, time, seen, first, weight);
 
-  _Vehicle _with(DepartureHypothesis state, DateTime time, int seen, PositionFix? first, [double? weight]) => _Vehicle._(
-        way: way,
-        given: given,
-        fetchedAt: fetchedAt,
-        departs: departs,
-        seat: seat,
-        weight: weight ?? this.weight,
-        state: state,
-        time: time,
-        alongs: _alongs,
-        motions: _motions,
-        profile: _profile,
-        seen: seen,
-        first: first,
-      );
+  /// The same, its vehicle as the real time gave it again on the same run ([_Run.again])
+  _Vehicle on(_Run run) => identical(run, this.run) ? this : _Vehicle._(run: run, seat: seat, weight: weight, state: state, time: time, seen: seen, first: first);
+
+  _Vehicle _with(DepartureHypothesis state, DateTime time, int seen, PositionFix? first, [double? weight]) =>
+      _Vehicle._(run: run, seat: seat, weight: weight ?? this.weight, state: state, time: time, seen: seen, first: first);
 
   /// Weighed by the fixes of [places] from the index [from] on, then run on to [now]
   _Vehicle upTo(DateTime now, _Places places, int from) {
@@ -485,17 +564,26 @@ class _Vehicle {
   }
 
   DepartureHypothesis _weighed(DepartureHypothesis state, _Places places, int index, double weight) {
-    final (along, off) = places.on(way, index);
+    final (along, inVehicle) = places.on(way, index);
     final fix = places.seen(index);
-    final length = OnBoardBelief._seatLengthOf(way.line.mode);
-    double there(double vehicle, VehicleMotion motion) =>
-        fix.inVehicle(motion, along: along, off: off, vehicle: vehicle + seat, length: length);
+    double there(double vehicle, VehicleMotion motion) => inVehicle.at(motion, along: along, vehicle: vehicle + seat);
     final likelihoods = Float64List(state.run.length);
     for (var i = 0; i < likelihoods.length; i++) {
       // Where it surely isn't, not worth working out
       likelihoods[i] = state.run[i] < tinyProbability ? fix.floor : there(_alongs[i], _motions[i]);
     }
-    return state.weighed(likelihoods, there(_profile.alongAt(0), VehicleMotion.standing), there(_profile.alighting, VehicleMotion.standing), weight);
+    final weighed = state.weighed(likelihoods, there(_profile.alongAt(0), VehicleMotion.standing), there(_profile.alighting, VehicleMotion.standing), weight);
+    // ... and forgotten: the clock then only runs on the cells it may be in, a few dozen of hundreds once the fixes have
+    // spoken (on a run of its own, just made: one may be shared by every seat, and by the beliefs before)
+    if (!identical(weighed, state)) {
+      final run = weighed.run;
+      for (var i = 0; i < run.length; i++) {
+        if (run[i] < tinyProbability) {
+          run[i] = 0;
+        }
+      }
+    }
+    return weighed;
   }
 
   /// Where the user is along [way], the median of where it may be

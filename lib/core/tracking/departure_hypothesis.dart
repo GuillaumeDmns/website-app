@@ -352,8 +352,19 @@ class DepartureHypothesis {
     final alightedWeighed = power(alighted);
     final run = Float64List(this.run.length);
     var total = at * waitingWeighed + end * alightedWeighed;
+    // Most cells hold nothing, or as little as the floor's likelihood: its power worked out once
+    var likelihood = double.nan;
+    var powered = 0.0;
     for (var i = 0; i < run.length; i++) {
-      run[i] = this.run[i] * power(likelihoods[i]);
+      final mass = this.run[i];
+      if (mass == 0) {
+        continue;
+      }
+      if (likelihoods[i] != likelihood) {
+        likelihood = likelihoods[i];
+        powered = power(likelihood);
+      }
+      run[i] = mass * powered;
       total += run[i];
     }
     if (total <= 0 || !total.isFinite) {
