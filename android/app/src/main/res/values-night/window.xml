@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before the first frame and behind the app: its page's color (AppTheme.darkPage) -->
+    <color name="page">#FF101215</color>
+</resources>

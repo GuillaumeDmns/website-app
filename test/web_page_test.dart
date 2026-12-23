@@ -33,7 +33,7 @@ void main() {
 
     // Android's window before the first frame too
     for (final (folder, color) in [('values', AppTheme.lightPage), ('values-night', AppTheme.darkPage)]) {
-      final colors = File('android/app/src/main/res/$folder/colors.xml').readAsStringSync();
+      final colors = File('android/app/src/main/res/$folder/window.xml').readAsStringSync();
       expect(colors, contains('<color name="page">#FF${css(color).substring(1)}</color>'));
     }
   });
