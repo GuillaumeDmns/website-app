@@ -21,6 +21,7 @@ import es.antonborri.home_widget.HomeWidgetBackgroundIntent
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import kotlin.math.ceil
 
 /**
  * Home screen widget "Mes lignes": the traffic of the user's favorite lines, the interrupted and disrupted ones first
@@ -154,11 +155,16 @@ class LinesTraffic : HomeWidgetProvider() {
             val said = oldText != null || refreshing
             setViewVisibility(R.id.tv_updated, if (small && !said) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.tv_widget_title, if (small && said) View.GONE else View.VISIBLE)
+            if (small) WidgetLayout.fitText(this, context, R.id.tv_widget_title, context.getString(R.string.traffic_widget_title).replace(' ', '\u00a0'), 15, width - 70, 30)
             // A single cell high: its line that goes the worst rather than a title over nothing
-            val bare = height in 1 until WidgetLayout.HEADER + WidgetLayout.sp(context, ROW)
+            val titled = 6 + WidgetLayout.line(context, 14) + WidgetLayout.line(context, 12)
+            val bare = height in 1 until
+                maxOf(WidgetLayout.HEADER + WidgetLayout.sp(context, ROW), if (small || rows.firstOrNull()?.title.isNullOrEmpty()) 0 else WidgetLayout.HEADER - 10 + titled)
             setViewVisibility(R.id.header, if (bare) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.btn_refresh, if (bare) View.GONE else View.VISIBLE)
-            if (bare) {
+            // A row under the title in a single cell: the bottom of its second line's letters was cut by the margin
+            val tight = height in 1 until WidgetLayout.HEADER + titled
+            if (bare || tight) {
                 val density = context.resources.displayMetrics.density
                 setViewPadding(R.id.content, (16 * density).toInt(), (6 * density).toInt(), (16 * density).toInt(), 0)
             }
@@ -185,8 +191,12 @@ class LinesTraffic : HomeWidgetProvider() {
     private fun RemoteViews.fill(context: Context, rows: List<Row>, width: Int, room: Int, small: Boolean, old: Boolean) {
         val one = WidgetLayout.sp(context, ROW)
         val titled = 6 + WidgetLayout.line(context, 14) + WidgetLayout.line(context, 12)
+        // Two cells wide with a large text: every state at the one size that keeps "Perturbation" whole
+        val stateSize = if (!small) 0 else WidgetLayout.fittedSize(context, context.getString(R.string.traffic_widget_interrupted), 14,
+            width - 42 - WidgetLayout.sp(context, 22), 2 * WidgetLayout.line(context, 14))
+        val stateLine = ceil(stateSize * 1.34).toInt()
         fun height(row: Row) = when {
-            small && row.state != 'n' -> maxOf(one, 6 + 2 * WidgetLayout.line(context, 14))
+            small && row.state != 'n' -> maxOf(one, 6 + 2 * stateLine)
             !small && row.title.isNotEmpty() -> maxOf(one, titled)
             else -> one
         }
@@ -196,17 +206,25 @@ class LinesTraffic : HomeWidgetProvider() {
         }
         val (normal, wrong) = rows.partition { it.state == 'n' }
         val together = normal.size > 1 && rows.sumOf(::height) > room
-        val normalHeight = if (small) 6 + WidgetLayout.sp(context, 22) + WidgetLayout.line(context, 14) else one
+        val normalHeight = if (small) 6 + WidgetLayout.sp(context, 22) + stateLine else one
         // The lines that go wrong first: the row of the others only once they are all there
         val rest = together && wrong.sumOf(::height) + normalHeight <= room
         val alone = if (rest) wrong else fitting(rows, room).ifEmpty { rows.take(1) }
-        val left = room - alone.sumOf(::height) - if (rest) normalHeight else 0
-        val twoLines = left >= alone.count { it.title.isNotEmpty() } * WidgetLayout.line(context, 12)
+        // The titles too long for a line (about 0.5 em a letter beside the badge) on two, first ones first, as far as what
+        // the rows leave holds them
+        val titleWidth = if (width <= 0) 0 else width - 42 - WidgetLayout.sp(context, 22)
+        var spare = room - alone.sumOf(::height) - if (rest) normalHeight else 0
+        fun twoLines(row: Row): Boolean {
+            val more = WidgetLayout.line(context, 12)
+            if (row.title.length * WidgetLayout.sp(context, 12) * 0.48 <= titleWidth || spare < more) return false
+            spare -= more
+            return true
+        }
         // "Perturbation majeure" whole rather than its sign beside it cut: three cells wide, or a large text
         val noSign = width > 0 && width < 84 + 10 * WidgetLayout.sp(context, 14)
-        alone.forEach { addView(R.id.rows, row(context, it, small, twoLines, noSign, old)) }
+        alone.forEach { addView(R.id.rows, row(context, it, stateSize, twoLines(it), noSign, old)) }
         if (rest) {
-            addView(R.id.rows, normalRow(context, normal, if (width <= 0) 250 else width, small, old))
+            addView(R.id.rows, normalRow(context, normal, if (width <= 0) 250 else width, stateSize, old))
         }
     }
 
@@ -217,9 +235,10 @@ class LinesTraffic : HomeWidgetProvider() {
     /** Old data ([OLD_MS]) are no longer said normal in green */
     private fun normalColor(context: Context, old: Boolean) = ContextCompat.getColor(context, if (old) R.color.widget_text else R.color.widget_live)
 
-    private fun row(context: Context, row: Row, small: Boolean, twoLines: Boolean, noSign: Boolean, old: Boolean) =
+    private fun row(context: Context, row: Row, stateSize: Int, twoLines: Boolean, noSign: Boolean, old: Boolean) =
         RemoteViews(context.packageName, R.layout.lines_traffic_row).apply {
             setBadge(row)
+            val small = stateSize > 0
             val (text, icon, color) = when (row.state) {
                 'b' -> Triple(R.string.traffic_widget_interrupted, R.drawable.ic_state_interrupted, ContextCompat.getColor(context, R.color.widget_cancelled))
                 'd' -> Triple(R.string.traffic_widget_disrupted, R.drawable.ic_state_disrupted, ContextCompat.getColor(context, R.color.widget_late))
@@ -233,6 +252,7 @@ class LinesTraffic : HomeWidgetProvider() {
             // Two cells wide: the state alone, whole on two lines
             setViewVisibility(R.id.iv_state, if (small || noSign) View.GONE else View.VISIBLE)
             setInt(R.id.tv_state, "setMaxLines", if (small) 2 else 1)
+            if (small) setTextViewTextSize(R.id.tv_state, TypedValue.COMPLEX_UNIT_DIP, stateSize.toFloat())
             // A disruption IDFM titles "Trafic perturbé" too: said once
             val titled = !small && row.title.isNotEmpty() && row.title != context.getString(text)
             setViewVisibility(R.id.tv_title, if (!titled) View.GONE else View.VISIBLE)
@@ -243,11 +263,11 @@ class LinesTraffic : HomeWidgetProvider() {
         }
 
     /** The lines whose traffic is normal: as many badges as the row holds beside its words, then how many more */
-    private fun normalRow(context: Context, rows: List<Row>, width: Int, small: Boolean, old: Boolean) =
-        RemoteViews(context.packageName, if (small) R.layout.lines_traffic_normal_row_small else R.layout.lines_traffic_normal_row).apply {
+    private fun normalRow(context: Context, rows: List<Row>, width: Int, stateSize: Int, old: Boolean) =
+        RemoteViews(context.packageName, if (stateSize > 0) R.layout.lines_traffic_normal_row_small else R.layout.lines_traffic_normal_row).apply {
             fun badgeWidth(name: String, mode: String = "") = (if (mode == "replacement") 14 else 4) + maxOf(WidgetLayout.sp(context, 22), 8 + name.length * WidgetLayout.sp(context, 11) * 2 / 3)
             // "Trafic normal" is about six times as wide as its letters are high
-            var left = width - 32 - if (small) 0 else 6 + 6 * WidgetLayout.sp(context, 14)
+            var left = width - 32 - if (stateSize > 0) 0 else 6 + 6 * WidgetLayout.sp(context, 14)
             var shown = rows.takeWhile { row -> left -= badgeWidth(row.name, row.mode); left >= 0 }.size
             if (shown < rows.size && left + badgeWidth(rows[shown].name, rows[shown].mode) < badgeWidth("+9")) shown--
             shown = shown.coerceAtLeast(1)
@@ -263,6 +283,7 @@ class LinesTraffic : HomeWidgetProvider() {
                 })
             }
             setTextColor(R.id.tv_state, normalColor(context, old))
+            if (stateSize > 0) setTextViewTextSize(R.id.tv_state, TypedValue.COMPLEX_UNIT_DIP, stateSize.toFloat())
             setContentDescription(R.id.row_root, "${rows.joinToString(", ") { it.name }}. ${context.getString(R.string.traffic_widget_normal)}")
         }
 

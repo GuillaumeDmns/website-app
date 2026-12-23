@@ -29,13 +29,18 @@ internal object WidgetLayout {
      * grows as far as it is whole there, never cut nor broken within a word
      */
     fun fitText(views: RemoteViews, context: Context, view: Int, text: String, size: Int, width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
+        views.setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_DIP, fittedSize(context, text, size, width, height).toFloat())
+    }
+
+    /** The size in dp [fitText] gives [text] */
+    fun fittedSize(context: Context, text: String, size: Int, width: Int, height: Int): Int {
+        if (width <= 0 || height <= 0) return sp(context, size)
         val longest = text.split(' ').maxOf { it.length }
         var dp = sp(context, size)
         // About 0.55 em a letter, a line more than the letters fill for the words that don't end where the lines do
         fun fits() = longest * dp * 0.55 <= width && ceil(text.length * dp * 0.5 / width) * dp * 1.34 <= height
         while (dp > size && !fits()) dp--
-        views.setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_DIP, dp.toFloat())
+        return dp
     }
 
     /** The height in dp of a line of text of [size] sp, its font's own margins included */
