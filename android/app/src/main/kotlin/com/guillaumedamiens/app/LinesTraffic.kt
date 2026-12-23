@@ -46,6 +46,12 @@ class LinesTraffic : HomeWidgetProvider() {
 
     companion object {
         private const val ACTION_REDRAW = "com.guillaumedamiens.app.widget.REDRAW_TRAFFIC"
+
+        /** The refresh button: says so at once, then fetches the traffic */
+        private const val ACTION_REFRESH = "com.guillaumedamiens.app.widget.TRAFFIC_REFRESH"
+
+        /** When the user last asked for it, removed by the app once it has answered (`traffic_widget.dart`) */
+        private const val TAPPED_AT = "traffic_tapped_at"
         private const val STALE_MS = 10 * 60_000L
 
         /** Fetched longer ago, the traffic is said old, as the departures widget's times ([NextDepartures]) */
@@ -62,11 +68,15 @@ class LinesTraffic : HomeWidgetProvider() {
         /** The app fetches the traffic of the favorite lines in the background (`homeWidgetBackgroundCallback`) */
         fun requestRefresh(context: Context) {
             HomeWidgetPlugin.getData(context).edit { putString(ASKED_AT, System.currentTimeMillis().toString()) }
-            refreshIntent(context).send()
+            HomeWidgetBackgroundIntent.getBroadcast(context, "guillaumedamiens://refreshtraffic".toUri()).send()
         }
 
-        private fun refreshIntent(context: Context): PendingIntent =
-            HomeWidgetBackgroundIntent.getBroadcast(context, "guillaumedamiens://refreshtraffic".toUri())
+        private fun refreshIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            1,
+            Intent(context, LinesTraffic::class.java).setAction(ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     private fun color(hex: String?, fallback: Int): Int =
@@ -115,10 +125,16 @@ class LinesTraffic : HomeWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_REDRAW) {
-            onUpdate(context, AppWidgetManager.getInstance(context), ids(context), HomeWidgetPlugin.getData(context))
-        } else {
-            super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_REFRESH -> {
+                val now = System.currentTimeMillis().toString()
+                val data = HomeWidgetPlugin.getData(context)
+                data.edit { putString(TAPPED_AT, now).putString(ASKED_AT, now) }
+                onUpdate(context, AppWidgetManager.getInstance(context), ids(context), data)
+                requestRefresh(context)
+            }
+            ACTION_REDRAW -> onUpdate(context, AppWidgetManager.getInstance(context), ids(context), HomeWidgetPlugin.getData(context))
+            else -> super.onReceive(context, intent)
         }
     }
 
@@ -135,11 +151,16 @@ class LinesTraffic : HomeWidgetProvider() {
         val fetchedAt = widgetData.getString(FETCHED_AT, null)?.toLongOrNull() ?: 0
         val oldText = if (rows.isNotEmpty() && System.currentTimeMillis() - fetchedAt >= OLD_MS) widgetData.getString("traffic_old", null) else null
         val views = RemoteViews(context.packageName, R.layout.lines_traffic).apply {
-            setTextViewText(R.id.tv_updated, oldText ?: widgetData.getString("traffic_updated", null).orEmpty())
-            setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null) R.color.widget_late else R.color.widget_text_muted))
+            val refreshing = WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, System.currentTimeMillis()) != null
+            setTextViewText(R.id.tv_updated, when {
+                refreshing -> context.getString(R.string.widget_refreshing)
+                else -> oldText ?: widgetData.getString("traffic_updated", null).orEmpty()
+            })
+            setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null && !refreshing) R.color.widget_late else R.color.widget_text_muted))
             // Room for one of them only: the title, or how old the data are
-            setViewVisibility(R.id.tv_updated, if (small && oldText == null) View.GONE else View.VISIBLE)
-            setViewVisibility(R.id.tv_widget_title, if (small && oldText != null) View.GONE else View.VISIBLE)
+            val said = oldText != null || refreshing
+            setViewVisibility(R.id.tv_updated, if (small && !said) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.tv_widget_title, if (small && said) View.GONE else View.VISIBLE)
             // A single cell high: its line that goes the worst rather than a title over nothing
             val bare = height in 1 until WidgetLayout.HEADER + WidgetLayout.sp(context, ROW)
             setViewVisibility(R.id.header, if (bare) View.GONE else View.VISIBLE)
@@ -265,14 +286,15 @@ class LinesTraffic : HomeWidgetProvider() {
         if (interactive && widgetData.contains("traffic_lines") && now - fetchedAt > STALE_MS && now - askedAt > STALE_MS / 2) {
             requestRefresh(context)
         }
-        scheduleOld(context, fetchedAt + OLD_MS, now)
+        // A refresh that never answered is said no longer
+        scheduleRedraw(context, WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, now) ?: (fetchedAt + OLD_MS), now)
     }
 
     /**
      * Drawn again once its traffic is old, to say so and ask for it again: put off by each fetch, so it only comes when
      * [WidgetRefreshWorker] is held back or fails. It doesn't wake the device: screen off, it waits for it to be on.
      */
-    private fun scheduleOld(context: Context, at: Long, now: Long) {
+    private fun scheduleRedraw(context: Context, at: Long, now: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         if (at > now && ids(context).isNotEmpty()) alarms.set(AlarmManager.RTC, at + 1000, redrawIntent(context)) else alarms.cancel(redrawIntent(context))
     }

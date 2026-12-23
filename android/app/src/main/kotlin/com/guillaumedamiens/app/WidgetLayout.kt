@@ -1,6 +1,7 @@
 package com.guillaumedamiens.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.TypedValue
 import kotlin.math.ceil
 
@@ -23,4 +24,11 @@ internal object WidgetLayout {
 
     /** The height in dp of a line of text of [size] sp, its font's own margins included */
     fun line(context: Context, size: Int): Int = ceil(sp(context, size) * 1.34).toInt()
+
+    /** A refresh asked for by the user is said ("Actualisation…") until the app answers, this long at most */
+    private const val REFRESHING_MS = 20_000L
+
+    /** Until when the refresh asked for at [key] is said to be going on; null once answered (the app removes it) or too old */
+    fun refreshingUntil(data: SharedPreferences, key: String, now: Long): Long? =
+        data.getString(key, null)?.toLongOrNull()?.let { it + REFRESHING_MS }?.takeIf { it > now }
 }

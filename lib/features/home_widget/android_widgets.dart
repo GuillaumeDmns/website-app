@@ -118,7 +118,11 @@ Future<void> _save(int widgetId, Map<String, String?> data) => Future.wait([
 Future<void> _fetched(DateTime now) =>
     HomeWidget.saveWidgetData<String>('widgets_fetched_at', '${now.millisecondsSinceEpoch}');
 
-Future<void> _redraw() => HomeWidget.updateWidget(qualifiedAndroidName: _qualifiedName);
+/// Draws the widgets again, a refresh their user asked for being answered (`widgets_tapped_at`: "Actualisation…")
+Future<void> _redraw() async {
+  await HomeWidget.saveWidgetData<String>('widgets_tapped_at', null);
+  await HomeWidget.updateWidget(qualifiedAndroidName: _qualifiedName);
+}
 
 Future<WidgetChoice?> readWidgetChoice(int widgetId) async {
   final stopId = await HomeWidget.getWidgetData<String>(_key(widgetId, 'stop_id'));

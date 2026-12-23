@@ -54,6 +54,12 @@ class NextDepartures : HomeWidgetProvider() {
     companion object {
         private const val ACTION_REDRAW = "com.guillaumedamiens.app.widget.REDRAW"
 
+        /** The refresh button, or the message of departures all gone: says so at once, then fetches them */
+        private const val ACTION_REFRESH = "com.guillaumedamiens.app.widget.REFRESH"
+
+        /** When the user last asked for them, removed by the app once it has answered (`android_widgets.dart`) */
+        private const val TAPPED_AT = "widgets_tapped_at"
+
         /** Narrower than this (dp, more with a large text), a row leaves its following departure out rather than cut its destination */
         private const val NARROW_WIDTH = 260
 
@@ -217,6 +223,14 @@ class NextDepartures : HomeWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
+            ACTION_REFRESH -> {
+                val now = System.currentTimeMillis().toString()
+                val data = HomeWidgetPlugin.getData(context)
+                data.edit { putString(TAPPED_AT, now).putString(ASKED_AT, now) }
+                // The app takes seconds to start and fetch: without a word, the button seemed to do nothing
+                onUpdate(context, AppWidgetManager.getInstance(context), ids(context), data)
+                requestRefresh(context)
+            }
             ACTION_REDRAW, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 val manager = AppWidgetManager.getInstance(context)
                 onUpdate(context, manager, ids(context), HomeWidgetPlugin.getData(context))
@@ -275,10 +289,12 @@ class NextDepartures : HomeWidgetProvider() {
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
             val written = parse(widgetData.getString(key(widgetId, "rows"), null))
             val rows = upcoming(written, now)
+            val refreshing = WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, now) != null
             // Departures written, all of them left since: the data is old, not the stop without departures (it said
             // "Aucun départ prochainement" 11 hours on); a tap on the message fetches them again
             val stale = written.isNotEmpty() && rows.isEmpty()
-            val message = (if (stale) widgetData.getString(key(widgetId, "stale"), null) else null)
+            val message = (if (refreshing) context.getString(R.string.widget_refreshing) else null)
+                ?: (if (stale) widgetData.getString(key(widgetId, "stale"), null) else null)
                 ?: widgetData.getString(key(widgetId, "message"), null)
                 ?: context.getString(R.string.widget_no_departure)
             val stopName = widgetData.getString(key(widgetId, "stop_name"), null).orEmpty()
@@ -321,8 +337,13 @@ class NextDepartures : HomeWidgetProvider() {
         message: String, now: Long, timeLeft: Boolean, oldText: String?,
     ) = RemoteViews(context.packageName, R.layout.next_departures).apply {
         setTextViewText(R.id.tv_stop_name, stopName)
-        setTextViewText(R.id.tv_updated, oldText ?: widgetData.getString(key(widgetId, "updated"), null).orEmpty())
-        setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null) R.color.widget_late else R.color.widget_text_muted))
+        val refreshing = WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, now) != null
+        setTextViewText(R.id.tv_updated, when {
+            // Without departures, the message says it
+            refreshing -> if (rows.isEmpty()) "" else context.getString(R.string.widget_refreshing)
+            else -> oldText ?: widgetData.getString(key(widgetId, "updated"), null).orEmpty()
+        })
+        setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null && !refreshing) R.color.widget_late else R.color.widget_text_muted))
         setOnClickPendingIntent(R.id.btn_refresh, refreshIntent(context))
         val (fits, large) = listFits(context, height, rows.size)
         val narrow = width > 0 && width < NARROW_WIDTH * WidgetLayout.sp(context, 16) / 16
@@ -414,8 +435,12 @@ class NextDepartures : HomeWidgetProvider() {
     }
 
     /** Fetches the departures of every widget's stop again, without opening the app */
-    private fun refreshIntent(context: Context): PendingIntent =
-        HomeWidgetBackgroundIntent.getBroadcast(context, "guillaumedamiens://refreshdepartures".toUri())
+    private fun refreshIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        1,
+        Intent(context, NextDepartures::class.java).setAction(ACTION_REFRESH),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     /** Opens the app at [uri] (its stop, or the choice of its stop) */
     private fun open(context: Context, uri: String): PendingIntent =
@@ -429,7 +454,8 @@ class NextDepartures : HomeWidgetProvider() {
             return
         }
         updatePreview(context, widgetData, configured, now)
-        scheduleRedraw(context, configured.flatMap { parse(widgetData.getString(key(it, "rows"), null)) }, now)
+        scheduleRedraw(context, configured.flatMap { parse(widgetData.getString(key(it, "rows"), null)) }, now,
+            WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, now))
 
         val fetchedAt = widgetData.getString(FETCHED_AT, null)?.toLongOrNull() ?: 0
         val askedAt = widgetData.getString(ASKED_AT, null)?.toLongOrNull() ?: 0
@@ -445,9 +471,10 @@ class NextDepartures : HomeWidgetProvider() {
      * again, so the widget is up to date when seen. Exact when Android allows it, so that the minutes are on time.
      * Without any departure left, one more after [STALE_MS] all the same: the redraw it brings with the screen on asks
      * for new departures ([afterRender]); without it, nothing asked for them but [WidgetRefreshWorker], which runs
-     * with the screen on only and which the system holds back for hours for an app seldom opened.
+     * with the screen on only and which the system holds back for hours for an app seldom opened. At [refreshingUntil]
+     * at the latest too, a refresh asked for that never answered being said no longer.
      */
-    private fun scheduleRedraw(context: Context, rows: List<Row>, now: Long) {
+    private fun scheduleRedraw(context: Context, rows: List<Row>, now: Long, refreshingUntil: Long?) {
         val timeLeft = canShowTimeLeft(context)
         val next = rows.flatMap { it.departures }.filter { it.at > now }.flatMap { departure ->
             val left = departure.at - now
@@ -459,7 +486,7 @@ class NextDepartures : HomeWidgetProvider() {
                     else add(departure.at - (left / 60_000) * 60_000 + 500)
                 }
             }
-        }.filter { it > now }.minOrNull()
+        }.plus(listOfNotNull(refreshingUntil)).filter { it > now }.minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = redrawIntent(context)
         when {

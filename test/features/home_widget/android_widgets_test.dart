@@ -201,7 +201,7 @@ void main() {
   });
 
   test('the stop unreachable: the widgets keep their departures and say it failed', () async {
-    final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id, 'w3_rows': 'old\n', 'w3_updated': '08:00'});
+    final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id, 'w3_rows': 'old\n', 'w3_updated': '08:00', 'widgets_tapped_at': '1'});
     final backend = FakeBackend()..down = true;
 
     await refreshAndroidWidgets(MobilityApi(backend.dio()));
@@ -209,5 +209,7 @@ void main() {
     expect(widgets.data['w3_rows'], 'old\n');
     expect(widgets.data['w3_updated'], startsWith(currentL10n.widgetFailedAt('')));
     expect(widgets.data['widgets_fetched_at'], isNull);
+    // Its refresh button is answered: "Actualisation…" goes
+    expect(widgets.data, isNot(contains('widgets_tapped_at')));
   });
 }

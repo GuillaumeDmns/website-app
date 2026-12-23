@@ -82,10 +82,12 @@ void main() {
   });
 
   test('the widget\'s refresh fetches the traffic once for the lines the app wrote', () async {
-    final widgets = FakeHomeWidget(trafficWidgetIds: [5], data: {'traffic_lines': trafficWidgetLines(favorites)});
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5], data: {'traffic_lines': trafficWidgetLines(favorites), 'traffic_tapped_at': '1'});
     final backend = FakeBackend()..on('GET', '/api/v2/traffic', (_) => FakeResponse([for (final line in traffic) line.toJson()]));
 
     await refreshTrafficWidget(MobilityApi(backend.dio()));
+    // Its refresh button is answered: "Actualisation…" goes
+    expect(widgets.data, isNot(contains('traffic_tapped_at')));
 
     expect(backend.requestsTo('/api/v2/traffic'), hasLength(1));
     expect(widgets.data['traffic_rows']!.trimRight().split('\n'), hasLength(4));

@@ -8,6 +8,7 @@
     <string name="widget_no_departure">Aucun départ prochainement</string>
     <string name="widget_soon">&lt; 1 min</string>
     <string name="widget_minutes">%1$d min</string>
+    <string name="widget_refreshing">Actualisation…</string>
     <string name="widget_then">puis %1$s</string>
     <string name="widget_then_two">puis %1$s et %2$s</string>
     <string name="widget_then_minutes">puis %1$d et %2$d min</string>
