@@ -94,22 +94,28 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                  const Spacer(),
-                  // On the account's page, going on without one: a secondary button, the page's own sign-in being the
-                  // filled one (audit OB1)
-                  if (_accountPage && _page == _pageCount - 1)
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
-                      onPressed: _next,
-                      child: Text(context.l10n.continueAsGuest),
-                    )
-                  else
-                    FilledButton(
-                      // The theme makes filled buttons full width
-                      style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
-                      onPressed: _next,
-                      child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
+                  const SizedBox(width: 6),
+                  // What the dots leave, on two lines if need be: "Continue without an account" ran off a small phone
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      heightFactor: 1,
+                      // On the account's page, going on without one: a secondary button, the page's own sign-in being
+                      // the filled one (audit OB1)
+                      child: _accountPage && _page == _pageCount - 1
+                          ? OutlinedButton(
+                              style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
+                              onPressed: _next,
+                              child: Text(context.l10n.continueAsGuest, textAlign: TextAlign.center),
+                            )
+                          : FilledButton(
+                              // The theme makes filled buttons full width
+                              style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
+                              onPressed: _next,
+                              child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
+                            ),
                     ),
+                  ),
                 ],
               ),
             ),
