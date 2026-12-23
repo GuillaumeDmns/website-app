@@ -176,7 +176,7 @@ void main() {
     await settle(tester);
     final chatelet = find.widgetWithText(ListTile, 'Châtelet (Paris)');
     expect(find.descendant(of: chatelet, matching: find.byIcon(Icons.train)), findsOneWidget);
-    expect(find.descendant(of: chatelet, matching: find.textContaining(RegExp(r'^\d+\u00a0min à pied$'))), findsOneWidget);
+    expect(find.descendant(of: chatelet, matching: find.textContaining(RegExp(r'^\d+\smin à pied$'))), findsOneWidget);
 
     // A starred stop opens its page
     await tester.enterText(find.byType(TextField), '');
