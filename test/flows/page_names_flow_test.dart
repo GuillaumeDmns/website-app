@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -62,6 +65,20 @@ void main() {
     GoRouter.of(tester.element(find.byType(Scaffold).first)).push(Routes.stop(chatelet.id));
     await settle(tester);
     expect(names.toSet(), {currentL10n.appTitle});
+    await closeApp(tester);
+  });
+
+  testWidgets("the installed web app's shortcuts open pages of the app", (tester) async {
+    final manifest = jsonDecode(File('web/manifest.json').readAsStringSync()) as Map<String, dynamic>;
+    final pages = [for (final shortcut in manifest['shortcuts'] as List) '/${(shortcut as Map)['url']}'];
+    expect(pages, [Routes.search, Routes.favorites, Routes.traffic]);
+    await pumpApp(tester, standardBackend());
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    for (final page in pages) {
+      router.go(page);
+      await settle(tester);
+      expect(router.state.uri.path, page);
+    }
     await closeApp(tester);
   });
 }
