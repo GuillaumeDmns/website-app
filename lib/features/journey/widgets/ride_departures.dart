@@ -5,6 +5,7 @@ import '../../../core/api/models.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
 import '../../../core/widgets/line_badge.dart';
+import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_retime.dart';
 import '../../../app/theme.dart';
@@ -129,7 +130,7 @@ class _RideDepartureListState extends State<RideDepartureList> {
     final selectedIndex = _selectedIndex(rides, selected);
     // Compact: a second line only for destinations that differ (the direction is said above the list)
     final destinations = !widget.compact || {for (final ride in rides) ride.destination}.length > 1;
-    _rowExtent = MediaQuery.textScalerOf(context).scale(destinations ? _rowHeight : _timesRowHeight);
+    _rowExtent = scaledHeight(context, destinations ? _rowHeight : _timesRowHeight);
     final height = (rides.length < _visibleRows ? rides.length : _visibleRows) * _rowExtent + 8;
 
     Widget row(int i) {

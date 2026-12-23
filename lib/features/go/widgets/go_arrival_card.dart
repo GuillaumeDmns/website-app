@@ -59,7 +59,7 @@ class GoArrivalCard extends ConsumerWidget {
                     style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
-                  Text('$destination · ${formatClock(eta)}', style: theme.textTheme.bodyLarge?.copyWith(color: muted)),
+                  Text('$destination\u00a0· ${formatClock(eta)}', style: theme.textTheme.bodyLarge?.copyWith(color: muted)),
                   // Said arrived far from the destination ("Je suis arrivé" tapped 500 m off): no summary (G10)
                   if (arrived && !_arrivedFar(state)) ...[
                     const SizedBox(height: 12),
@@ -159,7 +159,8 @@ class _Summary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        row(Icons.flag_outlined, context.l10n.goArrivedVsPlanned(formatClock(arrivedAt), formatClock(state.plannedArrival))),
+        // On time, the arrival under the title is the planned one: not said three times
+        if (late != 0) row(Icons.flag_outlined, context.l10n.goArrivedVsPlanned(formatClock(arrivedAt), formatClock(state.plannedArrival))),
         row(Icons.schedule, label, color: color),
         row(Icons.timer_outlined,
             context.l10n.goTripDuration(formatDuration(arrivedAt.difference(state.startedAt).inSeconds))),

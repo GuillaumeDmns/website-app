@@ -61,11 +61,12 @@ Future<void> showFollowDepartureSheet(BuildContext context, FollowedDeparture de
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(departure.destination, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(departure.destination, style: theme.textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
                         Text(
                           context.l10n.followAt(departure.stopName, formatClock(departure.departure.time)),
                           style: theme.textTheme.bodySmall,
-                          maxLines: 1,
+                          // The time comes last: a long stop's name cut it
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],

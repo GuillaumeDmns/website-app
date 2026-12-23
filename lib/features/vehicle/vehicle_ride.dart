@@ -510,6 +510,8 @@ class _StopRow extends StatelessWidget {
       if (origin) mode.isRail ? context.l10n.rideYourStation : context.l10n.rideYourStop,
       if (marker != null) atStopLabel(mode),
     ].join(' · ');
+    // Large text: the tag under the name, which it cut beside it (`Gare d…`); a stop saying something there keeps it beside
+    final tagBelow = tag != null && subtitle.isEmpty && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
 
     final row = SizedBox(
       // Taller with a larger text size, as much as its text
@@ -587,10 +589,11 @@ class _StopRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(color: marker != null ? colors.live : muted),
                   ),
+                if (tagBelow) tag!,
               ],
             ),
           ),
-          if (tag case final tag?) Padding(padding: const EdgeInsets.only(left: 8), child: tag),
+          if (tag case final tag? when !tagBelow) Padding(padding: const EdgeInsets.only(left: 8), child: tag),
           if (stop.platform != null)
             Padding(
               padding: const EdgeInsets.only(right: 16, left: 8),
