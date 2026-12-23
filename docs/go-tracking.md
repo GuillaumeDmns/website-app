@@ -45,7 +45,11 @@ Code map:
 |---|---|
 | `lib/features/go/go_tracker.dart` | `GoTracker`: pure state machine, `update(progress, input)` → new progress and alerts; moves, and the decisions on a ride from its belief |
 | `lib/features/go/go_ride_belief.dart` | `RideBelief`: the Bayes filter of a ride (which departure, where its vehicle is) |
-| `lib/features/go/go_departure_identity.dart` | `sameDeparture`, `sameVehicleDeparture`: a departure known by what it is |
+| `lib/core/tracking/fix_likelihood.dart` | `FixLikelihood`: how likely a fix is where a hypothesis puts the user (principle 8), shared with finding the vehicle the user is in |
+| `lib/core/tracking/departure_hypothesis.dart` | `DepartureHypothesis`, `LeavingTime`: when a departure leaves, where its vehicle has got to, what the real time says of it |
+| `lib/core/tracking/vehicle_profile.dart` | `VehicleProfile`: where a vehicle is along its line by its stops' times |
+| `lib/core/tracking/position_fix.dart` | `PositionFix`, `sureSpeed`, `positionSince`: what a fix of the device says |
+| `lib/core/tracking/departure_identity.dart` | `sameDeparture`, `sameVehicleDeparture`: a departure known by what it is |
 | `lib/features/go/go_controller.dart` | `GoController`: feeds fixes, clock and departures, follows the likeliest vehicle, location on/off |
 | `lib/features/go/go_trace.dart` | `GoTrace`: session traces (dev and beta builds) |
 | `lib/core/location/position_feed.dart` | `PositionFeed`: the device's fixes and location service status |
@@ -180,14 +184,14 @@ walk after it isn't joined (5 min at most: the user may still be on board). It w
 
 Each departure's hypothesis says where the user is: **not left yet** (where someone waiting for it is: nothing tells
 them apart), **left** (in its vehicle, by schedule time since it left, in cells of 5 s: where it is along the line by
-its times, `_Profile`, 40 s at each stop for a train, 20 for the metro, 15 for a bus), or **at the alighting stop**.
+its times, `VehicleProfile`, 40 s at each stop for a train, 20 for the metro, 15 for a bus), or **at the alighting stop**.
 
 **Before anything is seen** (the prior): the departure aimed at is 4 times likelier than another one leaving with it;
 one leaving 5 min after it e times less likely than that, one leaving before it at least half as likely (the user may
 be quicker than GO reckoned: the VOLA of 23:56 on 10 December, left two minutes late with the user on board, the plan
 aiming at the 00:11); none of them 0.3, a vehicle not listed 0.1.
 
-**The clock** (`forward`): each departure leaves as what is known of its time says (`_Leaving`):
+**The clock** (`forward`): each departure leaves as what is known of its time says (`LeavingTime`):
 
 | Known | When it leaves |
 |---|---|
@@ -209,7 +213,7 @@ and each vehicle runs on its times, drifting from them (a variance of 3.5 s² pe
   still to leave: the 18:20 of 30 November dropped at 18:24, listed again at 18:25);
 - measured leaving: its vehicle about that long on its way, and the hypothesis likelier the better the fixes had it so.
 
-**Each fix** (`_Seen`) weighs every hypothesis by how likely it puts the user where the fix is, as far as its accuracy
+**Each fix** (`FixLikelihood`) weighs every hypothesis by how likely it puts the user where the fix is, as far as its accuracy
 tells, at its speed:
 
 | Where the user is | How likely there |
