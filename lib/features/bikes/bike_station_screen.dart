@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/shell.dart';
+import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
-import '../../l10n/l10n.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../l10n/l10n.dart';
 import 'bike_widgets.dart';
 
 typedef BikeStationKey = ({String id, double lat, double lon});
@@ -60,7 +61,7 @@ class BikeStationScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(context.l10n.bikeStation, style: theme.textTheme.labelLarge?.copyWith(fontSize: 13, color: velibColor)),
+                    Text(context.l10n.bikeStation, style: theme.textTheme.labelLarge?.copyWith(fontSize: 13, color: context.colors.muted)),
                     Text(station?.name ?? name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
                   ],
                 ),

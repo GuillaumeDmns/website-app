@@ -59,6 +59,22 @@ class AppCard extends StatelessWidget {
 /// far less than small ones (×1.8: 12 → 21.6, 48 → about 52), and the text overflowed the row
 double scaledHeight(BuildContext context, double height) => height * MediaQuery.textScalerOf(context).scale(12) / 12;
 
+/// A fixed [width] holding short text (a column of times), grown like the text it holds, for the same reason as
+/// [scaledHeight]: `09:15` was cut in two in a column of 44 scaled as a font of that size
+double scaledWidth(BuildContext context, double width) => scaledHeight(context, width);
+
+/// The name of a [SegmentedButton]'s choice, on one line: made smaller where its share of the width is too narrow for
+/// it (a small screen, a large text), never cut nor broken within a word ("Normal / e")
+class SegmentLabel extends StatelessWidget {
+  const SegmentLabel(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false, style: style));
+}
+
 /// Material's minimum touch target, dp
 const minTapTarget = 48.0;
 
@@ -122,15 +138,17 @@ class RoundAction extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: primary ? scheme.primary : colors.card,
                   shape: BoxShape.circle,
-                  border: primary ? null : Border.all(color: scheme.outline),
+                  border: primary ? null : Border.all(color: colors.controlOutline),
                 ),
                 child: Icon(icon, size: 22, color: primary ? scheme.onPrimary : color ?? scheme.onSurface),
               ),
               const SizedBox(height: 6),
               Text(
                 label,
-                maxLines: 1,
+                // On a second line with a large text: "Fiche horaire" read "Fiche h…"
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurface),
               ),
             ],

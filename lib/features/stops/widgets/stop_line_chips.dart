@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
 import '../../../core/utils/mode_kind.dart';
 import '../../../core/widgets/line_badge.dart';
@@ -70,7 +73,9 @@ class StopLineChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = 36 * MediaQuery.textScalerOf(context).scale(12) / 12;
+    // As high as its text asks, not grown like it: the badges keep their size, and a chip twice as high as its badge
+    // is a big empty circle
+    final height = math.max(36.0, MediaQuery.textScalerOf(context).scale(14) * 1.2 + 14);
     return SizedBox(
       height: height + 12,
       child: ListView(
@@ -144,7 +149,7 @@ class _Chip extends StatelessWidget {
         excludeSemantics: true,
         child: Material(
           color: selected ? scheme.primary.withValues(alpha: Theme.of(context).brightness == Brightness.light ? 0.12 : 0.24) : scheme.surface,
-          shape: StadiumBorder(side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2 : 1)),
+          shape: StadiumBorder(side: BorderSide(color: selected ? scheme.primary : context.colors.controlOutline, width: selected ? 2 : 1)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,

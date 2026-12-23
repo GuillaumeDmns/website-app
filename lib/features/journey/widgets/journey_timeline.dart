@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/widgets/ui.dart';
 
 /// Row of the journey detail's timeline: time on the left, a vertical line (solid or dotted) with an optional stop dot, content
 class TimelineRow extends StatelessWidget {
@@ -37,7 +38,7 @@ class TimelineRow extends StatelessWidget {
         children: [
           SizedBox(
             // Room for "09:15" at the user's text size
-            width: MediaQuery.textScalerOf(context).scale(44),
+            width: scaledWidth(context, 44),
             child: time == null && clock == null
                 ? null
                 : Padding(

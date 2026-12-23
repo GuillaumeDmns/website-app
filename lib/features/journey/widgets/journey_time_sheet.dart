@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/day_chips.dart';
+import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_request.dart';
 
@@ -245,9 +246,8 @@ class _TimeSheetState extends State<_TimeSheet> {
                               borderRadius: BorderRadius.circular(10),
                               boxShadow: _when == choice ? const [BoxShadow(color: Color(0x24000000), blurRadius: 3, offset: Offset(0, 1))] : null,
                             ),
-                            child: Text(
+                            child: SegmentLabel(
                               label,
-                              textAlign: TextAlign.center,
                               style: theme.textTheme.labelLarge?.copyWith(
                                 fontSize: 14,
                                 fontWeight: _when == choice ? FontWeight.w600 : FontWeight.w500,
@@ -262,9 +262,9 @@ class _TimeSheetState extends State<_TimeSheet> {
               ),
             ),
             if (timed) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               DayChips(day: _day, today: _today, onChanged: (day) => setState(() => _day = day)),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               SizedBox(
                 height: _itemExtent * 5,
                 child: Stack(

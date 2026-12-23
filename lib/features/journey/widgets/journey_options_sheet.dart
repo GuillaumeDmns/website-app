@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_preferences.dart';
 import '../journey_request.dart';
@@ -49,7 +50,7 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
             const SizedBox(height: 16),
             SegmentedButton<WalkingSpeed>(
               showSelectedIcon: false,
-              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: Text(speed.label))],
+              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label))],
               selected: {_walkingSpeed},
               onSelectionChanged: (selection) => setState(() => _walkingSpeed = selection.first),
             ),

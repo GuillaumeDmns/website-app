@@ -1,0 +1,105 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:website_app/app/theme.dart';
+import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/widgets/day_chips.dart';
+import 'package:website_app/core/widgets/line_badge.dart';
+import 'package:website_app/core/widgets/ui.dart';
+import 'package:website_app/features/bikes/bike_widgets.dart';
+import 'package:website_app/features/journey/widgets/journey_timeline.dart';
+import 'package:website_app/l10n/l10n.dart';
+
+import '../../support/android_text_scaler.dart';
+import '../../support/samples.dart';
+
+/// The pages' shared pieces with Android's largest text, and on a small screen
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await initializeDateFormatting();
+  });
+
+  Widget page(Widget child, {bool large = true, double width = 380}) => MediaQuery(
+        data: MediaQueryData(textScaler: large ? const AndroidTextScaler() : TextScaler.noScaling),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          locale: const Locale('fr'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          home: Scaffold(body: Align(alignment: Alignment.topLeft, child: SizedBox(width: width, child: child))),
+        ),
+      );
+
+  int linesOf(WidgetTester tester, String text) {
+    final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+    return paragraph.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length)).map((box) => box.top.round()).toSet().length;
+  }
+
+  testWidgets('the times of a journey stay on one line with a large text', (tester) async {
+    await tester.pumpWidget(page(const TimelineRow(color: Colors.red, time: '00:43', child: Text('Châtelet'))));
+    expect(linesOf(tester, '00:43'), 1);
+  });
+
+  testWidgets('a round action says its whole name with a large text', (tester) async {
+    await tester.pumpWidget(page(RoundAction(icon: Icons.schedule, label: 'Fiche horaire', onPressed: () {}), width: 110));
+    final label = tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Fiche horaire'), matching: find.byType(RichText)));
+    expect(label.didExceedMaxLines, isFalse);
+  });
+
+  testWidgets('a choice of a segmented button is never cut nor broken', (tester) async {
+    await tester.pumpWidget(page(const SegmentLabel('Normale'), width: 40));
+    expect(linesOf(tester, 'Normale'), 1);
+    expect(tester.getSize(find.byType(SegmentLabel)).width, lessThanOrEqualTo(40));
+  });
+
+  testWidgets('the name of a metro line stays within its circle with a large text', (tester) async {
+    await tester.pumpWidget(page(const Align(alignment: Alignment.topLeft, child: LineBadge(metro1, size: 28))));
+    final badge = tester.getRect(find.byType(LineBadge));
+    expect(badge.size, const Size(28, 28));
+    final fitted = tester.getRect(find.byType(FittedBox));
+    expect(badge.deflate(28 * 0.16 - 0.01).contains(fitted.topLeft), isTrue);
+  });
+
+  testWidgets("a Vélib station's figures: side by side at one height, one per row with a large text", (tester) async {
+    Rect figure(String text) => tester.getRect(find.ancestor(of: find.text(text), matching: find.byType(Container)).first);
+    const station = BikeStation(id: '1', name: 'Châtelet - Rivoli', lat: 48.859, lon: 2.348, mechanical: 5, electric: 3, docks: 10);
+
+    await tester.pumpWidget(page(const BikeFigures(station: station), large: false));
+    expect(figure('5').top, figure('10').top);
+    expect(figure('5').height, figure('10').height);
+
+    await tester.pumpWidget(page(const BikeFigures(station: station)));
+    expect(figure('3').top, greaterThan(figure('5').bottom));
+    expect(figure('3').width, 380);
+  });
+
+  testWidgets('the days are touched on 48 dp', (tester) async {
+    final today = DateTime(2026, 12, 23);
+    DateTime? chosen;
+    await tester.pumpWidget(page(DayChips(day: today, today: today, onChanged: (day) => chosen = day), large: false));
+    // Just above the chip itself, which is 36 high
+    final chip = tester.getRect(find.ancestor(of: find.text('Demain'), matching: find.byType(TapTarget)));
+    expect(chip.height, greaterThanOrEqualTo(48));
+    await tester.tapAt(chip.topCenter + const Offset(0, 2));
+    expect(chosen, DateTime(2026, 12, 24));
+  });
+
+  test('a switch turned off is seen: its outline and thumb at 3:1 on the page', () {
+    double contrast(Color a, Color b) {
+      final (la, lb) = (a.computeLuminance(), b.computeLuminance());
+      return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+    }
+
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      final outline = theme.switchTheme.trackOutlineColor!.resolve({})!;
+      expect(contrast(outline, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(3));
+      expect(theme.switchTheme.thumbColor!.resolve({}), outline);
+      // On, Material's own
+      expect(theme.switchTheme.trackOutlineColor!.resolve({WidgetState.selected}), isNull);
+    }
+  });
+}
