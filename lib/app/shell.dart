@@ -45,9 +45,12 @@ class AppShell extends ConsumerWidget {
       child: Actions(
         actions: {
           _SearchIntent: _SearchAction(() => context.push(Routes.search)),
-          _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) {
-            if (context.canPop()) {
-              context.pop();
+          // As the system's Back, which a page may use for itself (a vehicle followed: following stops, its page stays);
+          // on a page opened by a link, nothing under it, the home page
+          _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) async {
+            final router = GoRouter.of(context);
+            if (!await router.routerDelegate.popRoute() && router.state.uri.path != Routes.home) {
+              router.go(Routes.home);
             }
             return null;
           }),

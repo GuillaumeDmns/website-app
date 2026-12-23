@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:website_app/app/app.dart';
+import 'package:website_app/app/router.dart';
+import 'package:website_app/app/routes.dart';
 import 'package:website_app/features/search/search_screen.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -30,6 +34,21 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
     expect(search, findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('Esc on a page opened by a link, nothing under it, shows the home page', (tester) async {
+    await pumpApp(tester, standardBackend());
+    ProviderScope.containerOf(tester.element(find.byType(MobilityApp))).read(routerProvider).go(Routes.traffic);
+    await settle(tester);
+    expect(find.text(currentL10n.homeSearchHint), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text(currentL10n.homeSearchHint), findsOneWidget);
+    // Nothing further back
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text(currentL10n.homeSearchHint), findsOneWidget);
     await closeApp(tester);
   });
 
