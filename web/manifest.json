@@ -8,6 +8,11 @@
     "description": "Transports d'Île-de-France en temps réel : départs, itinéraires, info trafic.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
+    "shortcuts": [
+        { "name": "Rechercher", "url": "search", "icons": [{ "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+        { "name": "Mes favoris", "url": "favorites", "icons": [{ "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+        { "name": "Info trafic", "url": "traffic", "icons": [{ "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+    ],
     "icons": [
         {
             "src": "icons/Icon-192.png",
