@@ -1,0 +1,45 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:website_app/app/router.dart';
+import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/l10n/l10n.dart';
+
+import '../support/samples.dart';
+import '../support/standard_backend.dart';
+import '../support/test_app.dart';
+
+/// The back button of a page: always there, always leading somewhere
+void main() {
+  ProviderContainer containerOf(WidgetTester tester) => ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+
+  testWidgets('a page opened alone (a shared link, the web reloaded): its back button goes to the home page', (tester) async {
+    await pumpApp(tester, standardBackend());
+    for (final location in [Routes.stop(chatelet.id), Routes.line(metro1.id), Routes.favorites]) {
+      containerOf(tester).read(routerProvider).go(location);
+      await settle(tester);
+
+      await tapOn(tester, find.byTooltip(currentL10n.back).last);
+
+      expect(tester.takeException(), isNull);
+      expect(containerOf(tester).read(routerLocationProvider), Routes.home, reason: location);
+    }
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a page that failed to load can be left by its back button', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    backend.down = true;
+    containerOf(tester).read(routerProvider).push(Routes.stop(nation.id));
+    await settle(tester);
+    expect(find.text(currentL10n.retry), findsWidgets);
+
+    await tapOn(tester, find.byTooltip(currentL10n.back).last);
+
+    expect(containerOf(tester).read(routerLocationProvider), Routes.home);
+    await closeApp(tester);
+  });
+}

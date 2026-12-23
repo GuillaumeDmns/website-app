@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
@@ -59,7 +60,7 @@ class FavoritesScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+              const PageBackButton(),
               Expanded(
                 child: Text(context.l10n.favoritesTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
               ),

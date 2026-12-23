@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/shell.dart';
@@ -10,6 +9,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
+import '../../core/widgets/page_back_button.dart';
 import 'bike_widgets.dart';
 
 typedef BikeStationKey = ({String id, double lat, double lon});
@@ -55,7 +55,7 @@ class BikeStationScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+              const PageBackButton(),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

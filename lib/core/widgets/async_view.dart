@@ -7,6 +7,7 @@ import '../../app/routes.dart';
 import '../../l10n/l10n.dart';
 import '../api/api_exception.dart';
 import '../map/map_overlay.dart';
+import 'page_back_button.dart';
 import 'skeleton.dart';
 
 /// Renders an [AsyncValue]: grey cards of the content's shape while loading the first time ([loading] instead), error
@@ -20,12 +21,18 @@ class AsyncView<T> extends StatelessWidget {
   final Widget? loading;
 
   /// The whole of a page: loading or failed, it is still a list for the bottom sheet, which can't move without one (not
-  /// even by its handle)
+  /// even by its handle), led by the back button its title will have (a stop out of reach had no way out on a computer)
   final bool page;
 
   @override
   Widget build(BuildContext context) {
-    Widget paged(Widget child) => page ? ListView(controller: PanelScrollScope.of(context), children: [child]) : child;
+    Widget paged(Widget child) => page ? ListView(controller: PanelScrollScope.of(context), children: [
+      const Padding(
+        padding: EdgeInsets.only(left: 4),
+        child: Align(alignment: Alignment.centerLeft, child: PageBackButton()),
+      ),
+      child,
+    ]) : child;
     return value.when(
       skipLoadingOnRefresh: true,
       skipLoadingOnReload: true,

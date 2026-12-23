@@ -7,6 +7,7 @@ import '../../app/routes.dart';
 import '../../app/shell.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/config.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../l10n/l10n.dart';
 import 'contact.dart';
 
@@ -33,11 +34,7 @@ class AboutScreen extends ConsumerWidget {
       children: [
         Row(
           children: [
-            IconButton(
-              tooltip: l10n.back,
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
-            ),
+            const PageBackButton(),
             Expanded(
               child: Text(l10n.aboutTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
             ),

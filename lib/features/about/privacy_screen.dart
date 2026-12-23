@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../app/routes.dart';
 import '../../app/shell.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/telemetry/statistics.dart';
 import '../../l10n/l10n.dart';
 
@@ -28,11 +27,7 @@ class PrivacyScreen extends ConsumerWidget {
       children: [
         Row(
           children: [
-            IconButton(
-              tooltip: l10n.back,
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
-            ),
+            const PageBackButton(),
             Expanded(
               child: Text(l10n.privacy, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
             ),
