@@ -94,7 +94,7 @@ String androidWidgetRows(StopDepartures departures, {Set<String>? lines, Map<Str
       field(group.line.line.name),
       field(group.line.line.color),
       field(group.line.line.textColor),
-      group.line.line.mode.name,
+      widgetBadge(group.line.line),
       field(group.line.destination),
       [
         for (final departure in group.upcoming.take(_timesPerRow))
@@ -117,6 +117,12 @@ Future<void> _save(int widgetId, Map<String, String?> data) => Future.wait([
 /// The departures were just fetched: the widget doesn't ask for them again as the screen comes on (`NextDepartures.kt`)
 Future<void> _fetched(DateTime now) =>
     HomeWidget.saveWidgetData<String>('widgets_fetched_at', '${now.millisecondsSinceEpoch}');
+
+/// The badge the Android widgets draw [line] with (`WidgetLayout.setBadge`): its mode's, else the one of the buses
+/// replacing a train, which share its name and color
+String widgetBadge(LineSummary line) => line.replacement ? replacementBadge : line.mode.name;
+
+const replacementBadge = 'replacement';
 
 /// Draws the widgets again, a refresh their user asked for being answered (`widgets_tapped_at`: "Actualisation…")
 Future<void> _redraw() async {

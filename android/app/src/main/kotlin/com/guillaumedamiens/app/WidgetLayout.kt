@@ -2,7 +2,9 @@ package com.guillaumedamiens.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.util.TypedValue
+import android.widget.RemoteViews
 import kotlin.math.ceil
 
 /** What the home screen widgets count their rows with ([NextDepartures], [LinesTraffic]) */
@@ -31,4 +33,31 @@ internal object WidgetLayout {
     /** Until when the refresh asked for at [key] is said to be going on; null once answered (the app removes it) or too old */
     fun refreshingUntil(data: SharedPreferences, key: String, now: Long): Long? =
         data.getString(key, null)?.toLongOrNull()?.let { it + REFRESHING_MS }?.takeIf { it > now }
+
+    /**
+     * A line's badge as the app draws it (`LineBadge`): a round metro, a rounded train, a square bus, a tram between
+     * two bars of its color, the buses replacing a train white, framed in the train's color, a bus before its name
+     */
+    fun setBadge(views: RemoteViews, name: String, mode: String, background: Int, foreground: Int) = views.run {
+        val onWhite = mode == "tram" || mode == "replacement"
+        setTextViewText(R.id.tv_line, name)
+        setTextColor(R.id.tv_line, if (onWhite) Color.BLACK else foreground)
+        setTextViewCompoundDrawablesRelative(
+            R.id.tv_line, if (mode == "replacement") R.drawable.widget_badge_bus_pictogram else 0, 0, 0, 0,
+        )
+        setImageViewResource(R.id.iv_badge, when (mode) {
+            "metro" -> R.drawable.widget_badge_round
+            "bus", "noctilien" -> R.drawable.widget_badge_bus
+            "tram" -> R.drawable.widget_badge_tram
+            "replacement" -> R.drawable.widget_badge_replacement
+            else -> R.drawable.widget_badge_rail
+        })
+        setInt(R.id.iv_badge, "setColorFilter", background)
+        // Not tinted: behind the bars and the frame
+        setInt(R.id.iv_badge, "setBackgroundResource", when (mode) {
+            "tram" -> R.color.badge_white
+            "replacement" -> R.drawable.widget_badge_bus
+            else -> 0
+        })
+    }
 }

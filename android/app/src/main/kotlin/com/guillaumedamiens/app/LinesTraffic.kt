@@ -100,13 +100,6 @@ class LinesTraffic : HomeWidgetProvider() {
         )
     }
 
-    /** The IDFM shape of a line's badge, as on the departures widget */
-    private fun badge(mode: String): Int = when (mode) {
-        "metro" -> R.drawable.widget_badge_round
-        "bus", "noctilien", "tram" -> R.drawable.widget_badge_bus
-        else -> R.drawable.widget_badge_rail
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
         appWidgetIds.forEach { render(context, appWidgetManager, it, widgetData) }
         afterRender(context, widgetData)
@@ -216,10 +209,7 @@ class LinesTraffic : HomeWidgetProvider() {
     }
 
     private fun RemoteViews.setBadge(row: Row) {
-        setImageViewResource(R.id.iv_badge, badge(row.mode))
-        setInt(R.id.iv_badge, "setColorFilter", row.background)
-        setTextViewText(R.id.tv_line, row.name)
-        setTextColor(R.id.tv_line, row.foreground)
+        WidgetLayout.setBadge(this, row.name, row.mode, row.background, row.foreground)
     }
 
     /** Old data ([OLD_MS]) are no longer said normal in green */
@@ -251,11 +241,11 @@ class LinesTraffic : HomeWidgetProvider() {
     /** The lines whose traffic is normal: as many badges as the row holds beside its words, then how many more */
     private fun normalRow(context: Context, rows: List<Row>, width: Int, small: Boolean, old: Boolean) =
         RemoteViews(context.packageName, if (small) R.layout.lines_traffic_normal_row_small else R.layout.lines_traffic_normal_row).apply {
-            fun badgeWidth(name: String) = 4 + maxOf(WidgetLayout.sp(context, 22), 8 + name.length * WidgetLayout.sp(context, 11) * 2 / 3)
+            fun badgeWidth(name: String, mode: String = "") = (if (mode == "replacement") 14 else 4) + maxOf(WidgetLayout.sp(context, 22), 8 + name.length * WidgetLayout.sp(context, 11) * 2 / 3)
             // "Trafic normal" is about six times as wide as its letters are high
             var left = width - 32 - if (small) 0 else 6 + 6 * WidgetLayout.sp(context, 14)
-            var shown = rows.takeWhile { row -> left -= badgeWidth(row.name); left >= 0 }.size
-            if (shown < rows.size && left + badgeWidth(rows[shown].name) < badgeWidth("+9")) shown--
+            var shown = rows.takeWhile { row -> left -= badgeWidth(row.name, row.mode); left >= 0 }.size
+            if (shown < rows.size && left + badgeWidth(rows[shown].name, rows[shown].mode) < badgeWidth("+9")) shown--
             shown = shown.coerceAtLeast(1)
             removeAllViews(R.id.badges)
             rows.take(shown).forEach { row ->
