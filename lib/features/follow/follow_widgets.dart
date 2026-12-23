@@ -44,10 +44,12 @@ Future<void> showFollowDepartureSheet(BuildContext context, FollowedDeparture de
     useRootNavigator: true,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 560),
+    // As high as its content, scrolled when it doesn't fit (landscape, large text)
+    isScrollControlled: true,
     builder: (context) {
       final theme = Theme.of(context);
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
