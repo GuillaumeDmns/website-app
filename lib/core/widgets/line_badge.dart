@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
+import '../../app/theme.dart';
 import '../../l10n/l10n.dart';
 import '../utils/colors.dart';
 
@@ -145,3 +146,10 @@ class LineBadges extends StatelessWidget {
     );
   }
 }
+
+/// The lines of a stop in a list, the first [shown], then how many more (La Défense has seventeen)
+List<Widget> stopLineBadges(BuildContext context, List<LineSummary> lines, {double size = 18, int shown = 12}) => [
+      for (final line in lines.take(shown)) LineBadge(line, size: size),
+      if (lines.length > shown)
+        Text('+${lines.length - shown}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+    ];

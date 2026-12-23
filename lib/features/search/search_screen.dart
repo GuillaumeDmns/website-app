@@ -254,7 +254,7 @@ class _Suggestions extends ConsumerWidget {
                       spacing: 4,
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      children: _lineBadges(context, favorite.stop!.lines),
+                      children: stopLineBadges(context, favorite.stop!.lines),
                     ),
                   )
                 : null,
@@ -450,7 +450,7 @@ class _PlaceTile extends ConsumerWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  ..._lineBadges(context, place.lines),
+                  ...stopLineBadges(context, place.lines),
                   if (meters != null)
                     Padding(padding: const EdgeInsets.only(left: 4), child: Text(walkingDistance(meters))),
                 ],
@@ -463,12 +463,3 @@ class _PlaceTile extends ConsumerWidget {
     );
   }
 }
-
-/// The lines of a stop in a result, at most 12, then how many more (La Défense has seventeen)
-List<Widget> _lineBadges(BuildContext context, List<LineSummary> lines) => [
-      for (final line in lines.take(_shownLines)) LineBadge(line, size: 18),
-      if (lines.length > _shownLines)
-        Text('+${lines.length - _shownLines}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted)),
-    ];
-
-const _shownLines = 12;
