@@ -168,4 +168,44 @@ void main() {
       expect(find.text('Horaire prévu'), findsOneWidget);
     });
   });
+
+  testWidgets('a screen reader says the next departure, then the following ones', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
+      theme: AppTheme.lightTheme,
+      locale: const Locale('fr'),
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: LineDeparturesRow(
+          now: now,
+          onTap: () {},
+          row: LineDepartures(line: bus38, destination: 'Porte d’Orléans', departures: [for (final m in [3, 12]) departure(inMinutes(m))]),
+        ),
+      ),
+    )));
+    final label = tester.getSemantics(find.byType(LineDeparturesRow)).label;
+    final next = label.indexOf('3\u00a0min');
+    expect(label, startsWith(bus38.label));
+    expect(next, greaterThan(label.indexOf('Porte d’Orléans')));
+    expect(label.indexOf('puis 12\u00a0min'), greaterThan(next));
+    expect('puis'.allMatches(label), hasLength(1));
+    semantics.dispose();
+  });
+
+  testWidgets('a departure cancelled: the word as it is, its planned time struck through', (tester) async {
+    final cancelled = departure(inMinutes(12), status: DepartureStatus.cancelled);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
+      theme: AppTheme.lightTheme,
+      locale: const Locale('fr'),
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: LineDeparturesRow(now: now, row: LineDepartures(line: bus38, destination: 'Porte d’Orléans', departures: [cancelled])),
+      ),
+    )));
+    TextDecoration? decoration(String text) => tester.widget<Text>(find.text(text)).style?.decoration;
+    expect(decoration(currentL10n.departureCancelled), isNot(TextDecoration.lineThrough));
+    expect(decoration(formatClock(cancelled.aimedTime ?? cancelled.time)), TextDecoration.lineThrough);
+  });
 }

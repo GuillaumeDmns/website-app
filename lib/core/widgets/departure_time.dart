@@ -10,7 +10,8 @@ import '../utils/time_format.dart';
 
 /// Time until a departure, Citymapper-like: the minutes in large figures, "min" small beside, green with the
 /// real-time signal when it comes from real time, plain from the schedule; `À quai` (`À l'arrêt` for a bus), a clock
-/// time or `Supprimé` as text. Offline, data kept on the device: no real-time signal, nor a vehicle said at the stop
+/// time or `Supprimé` as text (never struck through: a word crossed out reads as its contrary; its planned
+/// time is, by the rows that show one). Offline, data kept on the device: no real-time signal, nor a vehicle said at the stop
 /// (audit O1).
 class DepartureTime extends ConsumerWidget {
   const DepartureTime(this.departure, {super.key, required this.now, this.mode, this.emphasized = false});
@@ -50,7 +51,6 @@ class DepartureTime extends ConsumerWidget {
       fontWeight: emphasized ? FontWeight.w600 : FontWeight.w500,
       fontSize: minutes == null ? size * 0.75 : size,
       height: 1.1,
-      decoration: departure.cancelled ? TextDecoration.lineThrough : null,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
