@@ -117,10 +117,14 @@ class MapPlaceSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          PlaceActions(
-            place: name == null
-                ? null
-                : JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
+          // From the page's edge, as on a Vélib station's: under the back button, the main action lost 48 dp
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: PlaceActions(
+              place: name == null
+                  ? null
+                  : JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
+            ),
           ),
         ],
       ),
@@ -156,7 +160,8 @@ class PlaceActions extends ConsumerWidget {
 
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      // The pills' touch bands (48 dp) already keep their lines apart
+      runSpacing: 4,
       children: [
         FilledButton.icon(
           icon: const Icon(Icons.directions, size: 18),

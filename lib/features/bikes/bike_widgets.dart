@@ -176,20 +176,7 @@ class BikeStationDetails extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Three figures read at a glance
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (index, (icon, color, value, label)) in [
-              (Icons.pedal_bike, velibColor, station.mechanical, context.l10n.bikesMechanicalCount(station.mechanical)),
-              (Icons.electric_bike, Colors.blue.shade600, station.electric, context.l10n.bikesElectricCount(station.electric)),
-              (Icons.local_parking, Colors.indigo.shade400, station.docks, context.l10n.bikeDocksCount(station.docks)),
-            ].indexed) ...[
-              if (index > 0) const SizedBox(width: 8),
-              Expanded(child: _SheetCount(icon: icon, color: color, value: value, label: label)),
-            ],
-          ],
-        ),
+        BikeFigures(station: station),
         if (!station.renting || !station.returning)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -218,30 +205,61 @@ class BikeStationDetails extends ConsumerWidget {
   }
 }
 
-/// A figure of the station page: its icon, the number in large, what it counts
+/// A station's bikes and free docks in three figures read at a glance: side by side at one height, or one per row where
+/// a third of the width would cut "mécaniques" (a small screen, a large text)
+class BikeFigures extends StatelessWidget {
+  const BikeFigures({super.key, required this.station});
+
+  final BikeStation station;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final row = constraints.maxWidth < scaledWidth(context, 300);
+          final counts = [
+            for (final (icon, color, value, label) in [
+              (Icons.pedal_bike, velibColor, station.mechanical, context.l10n.bikesMechanicalCount(station.mechanical)),
+              (Icons.electric_bike, Colors.blue.shade600, station.electric, context.l10n.bikesElectricCount(station.electric)),
+              (Icons.local_parking, Colors.indigo.shade400, station.docks, context.l10n.bikeDocksCount(station.docks)),
+            ])
+              _SheetCount(icon: icon, color: color, value: value, label: label, row: row),
+          ];
+          return row
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: counts)
+              : IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [for (final count in counts) Expanded(child: count)],
+                  ),
+                );
+        },
+      );
+}
+
+/// A figure of the station page: its icon, the number in large, what it counts, one under the other or in a [row]
 class _SheetCount extends StatelessWidget {
-  const _SheetCount({required this.icon, required this.color, required this.value, required this.label});
+  const _SheetCount({required this.icon, required this.color, required this.value, required this.label, this.row = false});
 
   final IconData icon;
   final Color color;
   final int value;
   final String label;
+  final bool row;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final icon = Icon(this.icon, size: 22, color: value > 0 ? color : context.colors.muted);
+    final figure = Text('$value', style: theme.textTheme.headlineSmall?.copyWith(fontSize: 28, height: 1.1, color: value > 0 ? null : context.colors.muted));
+    final counted = Text(label, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.3));
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: context.colors.subtle, borderRadius: BorderRadius.circular(14)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 22, color: value > 0 ? color : context.colors.muted),
-          const SizedBox(height: 6),
-          Text('$value', style: theme.textTheme.headlineSmall?.copyWith(fontSize: 28, height: 1.1, color: value > 0 ? null : context.colors.muted)),
-          Text(label, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.3)),
-        ],
-      ),
+      padding: row ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8) : const EdgeInsets.all(12),
+      // A card like the others' on the page, whose grey the figures' was
+      decoration: BoxDecoration(color: context.colors.card, borderRadius: BorderRadius.circular(14)),
+      child: row
+          ? Row(spacing: 10, children: [icon, figure, Expanded(child: counted)])
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [icon, const SizedBox(height: 6), figure, counted]),
     );
   }
 }

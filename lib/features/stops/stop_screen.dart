@@ -182,6 +182,8 @@ class _StopContentState extends ConsumerState<_StopContent> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
                     child: Row(
+                      // A label may take two lines: the discs stay in line
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         Expanded(child: RoundAction(icon: Icons.directions, label: context.l10n.goThere, primary: true, onPressed: goThere)),

@@ -90,7 +90,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       width: i == _page ? 22 : 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: i == _page ? scheme.primary : scheme.outlineVariant,
+                        color: i == _page ? scheme.primary : context.colors.controlOutline,
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),

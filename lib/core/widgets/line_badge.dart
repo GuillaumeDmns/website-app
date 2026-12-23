@@ -46,6 +46,7 @@ class LineBadge extends StatelessWidget {
     return switch (line.mode) {
       TransportMode.metro => _box(
           width: size,
+          round: true,
           decoration: BoxDecoration(color: background, shape: BoxShape.circle),
           child: Text(name, style: textStyle.copyWith(color: foreground)),
         ),
@@ -70,7 +71,7 @@ class LineBadge extends StatelessWidget {
     };
   }
 
-  Widget _box({double? width, double? minWidth, required Decoration decoration, required Widget child}) {
+  Widget _box({double? width, double? minWidth, bool round = false, required Decoration decoration, required Widget child}) {
     return Semantics(
       label: line.label,
       excludeSemantics: true,
@@ -80,7 +81,10 @@ class LineBadge extends StatelessWidget {
           width: width,
           height: size,
           constraints: minWidth == null ? null : BoxConstraints(minWidth: minWidth),
-          padding: width == null ? EdgeInsets.symmetric(horizontal: size * 0.15) : null,
+          // A large text fills its box, then shrinks to it: kept off the edges, within the metro's circle
+          padding: width == null
+              ? EdgeInsets.symmetric(horizontal: size * 0.15, vertical: size * 0.08)
+              : EdgeInsets.all(size * (round ? 0.16 : 0.1)),
           alignment: Alignment.center,
           decoration: decoration,
           child: FittedBox(fit: BoxFit.scaleDown, child: child),

@@ -32,7 +32,8 @@ class PinView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final marker = PinView.marker(pin, outline);
+    // Its box has one size: its text doesn't grow, as in the images MapLibre draws of it
+    final marker = MediaQuery.withNoTextScaling(child: PinView.marker(pin, outline));
     final child = Center(child: pin.label == null ? marker : Tooltip(message: pin.label!, child: marker));
     if (pin.onTap == null) {
       return child;

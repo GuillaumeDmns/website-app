@@ -385,7 +385,6 @@ class _Filters extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     // Kept for the next searches as soon as chosen, until turned off: who travels in a wheelchair always does
     void wheelchair(bool on) {
       ref.read(journeyPreferencesProvider.notifier).saveWheelchair(on);
@@ -393,7 +392,7 @@ class _Filters extends ConsumerWidget {
     }
     final round = IconButton.styleFrom(
       backgroundColor: context.colors.card,
-      side: BorderSide(color: scheme.outline),
+      side: BorderSide(color: context.colors.controlOutline),
       visualDensity: VisualDensity.compact,
     );
     // Few chips: all built (scrolled to when focused or tapped)

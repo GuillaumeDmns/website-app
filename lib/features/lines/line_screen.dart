@@ -450,6 +450,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 16, 0, 4),
           child: Row(
+            // A label may take two lines: the discs stay in line
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               // The timetable at the stop the user comes from, else where the direction shown starts
