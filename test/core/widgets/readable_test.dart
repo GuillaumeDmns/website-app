@@ -54,6 +54,12 @@ void main() {
     expect(label.didExceedMaxLines, isFalse);
   });
 
+  testWidgets('a round action of one word is made smaller instead of broken', (tester) async {
+    await tester.pumpWidget(page(RoundAction(icon: Icons.ios_share, label: 'Partager', onPressed: () {}), width: 80));
+    expect(linesOf(tester, 'Partager'), 1);
+    expect(tester.getRect(find.text('Partager')).width, lessThanOrEqualTo(80));
+  });
+
   testWidgets('a choice of a segmented button is never cut nor broken', (tester) async {
     await tester.pumpWidget(page(const SegmentLabel('Normale', among: ['Lente', 'Normale']), width: 40));
     expect(linesOf(tester, 'Normale'), 1);

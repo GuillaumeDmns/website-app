@@ -322,11 +322,16 @@ class _SearchBox extends StatelessWidget {
               Icon(Icons.search, color: scheme.primary),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  context.l10n.homeSearchHint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w500),
+                // Whole whatever the text size: "Où allez-vou…" on a small phone
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    context.l10n.homeSearchHint,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w500),
+                  ),
                 ),
               ),
               const _AccountButton(),

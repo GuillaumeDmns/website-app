@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,6 +42,24 @@ void main() {
   }
 
   Finder badgeOf(LineSummary line) => find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == line.id);
+
+  testWidgets('a large text on a small phone: the home page and a stop say their words whole', (tester) async {
+    await pumpApp(tester, backend(), size: const Size(320, 640), textScaler: const AndroidTextScaler());
+    RenderParagraph paragraph(String text) =>
+        tester.renderObject<RenderParagraph>(find.descendant(of: find.text(text).first, matching: find.byType(RichText)));
+    expect(paragraph(currentL10n.homeSearchHint).didExceedMaxLines, isFalse);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    unawaited(container.read(routerProvider).push(Uri(path: Routes.aroundPath, queryParameters: {
+      'lat': '${chatelet.lat}',
+      'lon': '${chatelet.lon}',
+      'name': 'Châtelet',
+    }).toString()));
+    await settle(tester);
+    // "Y aller" its icon alone: the name keeps the width
+    expect(find.text(currentL10n.goThere), findsNothing);
+    expect(find.byTooltip(currentL10n.goThere), findsOneWidget);
+    await closeApp(tester);
+  });
 
   testWidgets('a large text on a small phone: the level goes on two lines, the names of the choice one size', (tester) async {
     await pumpApp(tester, backend(), size: const Size(320, 640), textScaler: const AndroidTextScaler());

@@ -28,6 +28,10 @@ class AroundScreen extends ConsumerWidget {
     final key = nearbyKey(position);
     final stops = ref.watch(nearbyDeparturesProvider(key)).value ?? const <StopDepartures>[];
     final theme = Theme.of(context);
+    void goThere() => context.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest(
+          from: const JourneyPlace.currentLocation(),
+          to: JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
+        ))));
 
     return MapOverlayScope(
       overlay: MapOverlay(
@@ -54,15 +58,16 @@ class AroundScreen extends ConsumerWidget {
               FavoriteStar(
                 target: PlaceTarget(JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude)),
               ),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                icon: const Icon(Icons.directions, size: 18),
-                label: Text(context.l10n.goThere),
-                onPressed: () => context.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest(
-                  from: const JourneyPlace.currentLocation(),
-                  to: JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
-                )))),
-              ),
+              // Large text: the name keeps the width, the action its icon ("Chât / elet")
+              if (MediaQuery.textScalerOf(context).scale(1) >= 1.3)
+                IconButton.filledTonal(tooltip: context.l10n.goThere, icon: const Icon(Icons.directions), onPressed: goThere)
+              else
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                  icon: const Icon(Icons.directions, size: 18),
+                  label: Text(context.l10n.goThere),
+                  onPressed: goThere,
+                ),
             ],
           ),
           Padding(

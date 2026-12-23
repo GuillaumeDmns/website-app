@@ -170,6 +170,7 @@ class RoundAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.colors;
+    final labelStyle = Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurface);
     return Semantics(
       button: true,
       label: label,
@@ -193,14 +194,12 @@ class RoundAction extends StatelessWidget {
                 child: Icon(icon, size: 22, color: primary ? scheme.onPrimary : color ?? scheme.onSurface),
               ),
               const SizedBox(height: 6),
-              Text(
-                label,
-                // On a second line with a large text: "Fiche horaire" read "Fiche h…"
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurface),
-              ),
+              // On a second line with a large text ("Fiche horaire" read "Fiche h…"); one word made smaller instead of
+              // broken ("Partag / er")
+              if (label.contains(' '))
+                Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: labelStyle)
+              else
+                FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, softWrap: false, style: labelStyle)),
             ],
           ),
         ),
