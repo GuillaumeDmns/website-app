@@ -268,8 +268,8 @@ class LineVehicleMark extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => onOpen(vehicles),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
+          child: _KeyboardFocus(
+            onActivate: () => onOpen(vehicles),
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.center,
@@ -301,6 +301,43 @@ class LineVehicleMark extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      );
+}
+
+/// What a keyboard reaches with Tab and opens with Enter or Space (web, desktop), ringed while it is there
+class _KeyboardFocus extends StatefulWidget {
+  const _KeyboardFocus({required this.onActivate, required this.child});
+
+  final VoidCallback onActivate;
+  final Widget child;
+
+  @override
+  State<_KeyboardFocus> createState() => _KeyboardFocusState();
+}
+
+class _KeyboardFocusState extends State<_KeyboardFocus> {
+  bool _shown = false;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (shown) => setState(() => _shown = shown),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onActivate();
+            return null;
+          }),
+        },
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: _shown
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Theme.of(context).colorScheme.onSurface, width: 2),
+                )
+              : const BoxDecoration(),
+          child: widget.child,
         ),
       );
 }
