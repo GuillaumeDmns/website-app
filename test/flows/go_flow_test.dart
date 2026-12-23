@@ -47,12 +47,12 @@ class _FollowedJourney extends GoController {
 }
 
 void main() {
-  final now = DateTime.now().toUtc();
+  late DateTime now;
   DateTime inMinutes(int minutes) => now.add(Duration(minutes: minutes));
 
   // Walk 4 min to Châtelet (two turns), metro 1 in 6 min to Nation through Gare de Lyon, walk 3 min: its cards are the
   // walk, the metro's departures, the metro, getting out at Nation, the walk, the arrival
-  final plan = journey([
+  JourneyOption newPlan() => journey([
     walk(inMinutes(0), 240).copyWith(length: 500, steps: const [
       WalkStep(instruction: "Marchez vers l'est sur Rue de Rivoli", length: 300, offset: 0),
       WalkStep(instruction: 'Tournez à gauche sur Rue des Halles', length: 200, offset: 300, direction: -90, name: 'Rue des Halles'),
@@ -60,7 +60,14 @@ void main() {
     transit(inMinutes(6), 480, via: [gareDeLyon]).copyWith(boardingPositions: ['front']),
     walk(inMinutes(14), 180, from: point(nation), to: const JourneyPoint(name: 'Cours de Vincennes', lat: 48.8475, lon: 2.4000)),
   ]);
-  final tracker = GoTracker(plan);
+  late JourneyOption plan;
+  late GoTracker tracker;
+  // From now for each test: the file takes minutes on a busy machine, and the ride would have left meanwhile
+  setUp(() {
+    now = DateTime.now().toUtc();
+    plan = newPlan();
+    tracker = GoTracker(plan);
+  });
 
   GoState followed(GoProgress progress, {LatLng? position, JourneyRequest request = const JourneyRequest()}) => GoState(
         tracker: tracker,
