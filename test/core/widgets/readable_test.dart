@@ -102,4 +102,18 @@ void main() {
       expect(theme.switchTheme.trackOutlineColor!.resolve({WidgetState.selected}), isNull);
     }
   });
+
+  testWidgets('a big stop says how many lines its badges leave out', (tester) async {
+    Future<void> show(int count) => tester.pumpWidget(page(Builder(
+          builder: (context) => Wrap(
+            children: stopLineBadges(context, [for (var i = 0; i < count; i++) LineSummary(id: 'C$i', name: '$i', mode: TransportMode.bus)], shown: 8),
+          ),
+        )));
+    await show(13);
+    expect(find.byType(LineBadge), findsNWidgets(8));
+    expect(find.text('+5'), findsOneWidget);
+    await show(8);
+    expect(find.byType(LineBadge), findsNWidgets(8));
+    expect(find.textContaining('+'), findsNothing);
+  });
 }

@@ -105,7 +105,8 @@ class FavoritesScreen extends ConsumerWidget {
                         : Wrap(
                             spacing: 4,
                             runSpacing: 4,
-                            children: [for (final line in favorite.stop!.lines.take(8)) LineBadge(line, size: 20)],
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: stopLineBadges(context, favorite.stop!.lines, size: 20, shown: 8),
                           ),
                     onTap: () => context.push(Routes.stop(favorite.stopAreaId!)),
                     target: favorite.stop == null ? null : StopTarget(favorite.stop!),
