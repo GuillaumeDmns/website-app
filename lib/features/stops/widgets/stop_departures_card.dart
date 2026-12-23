@@ -271,12 +271,16 @@ class LineDeparturesRow extends StatelessWidget {
                 if (details != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text.rich(
-                      details,
-                      // Large text: on two lines rather than cut to "puis 1 min · Mé…"
-                      maxLines: textScale >= 1.3 ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mutedStyle,
+                    // Read after the next departure, below
+                    child: ExcludeSemantics(
+                      excluding: first != null,
+                      child: Text.rich(
+                        details,
+                        // Large text: on two lines rather than cut to "puis 1 min · Mé…"
+                        maxLines: textScale >= 1.3 ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mutedStyle,
+                      ),
                     ),
                   ),
               ],
@@ -294,6 +298,8 @@ class LineDeparturesRow extends StatelessWidget {
             )
           else if (first != null)
             DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
+          // A screen reader says the next departure, then the following ones: "puis 4 et 7 min, 1 min" as it is laid out
+          if (first != null && details != null) Semantics(label: details.toPlainText(), child: const SizedBox.shrink()),
         ],
       ),
     );
