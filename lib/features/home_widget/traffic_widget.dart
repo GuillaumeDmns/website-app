@@ -103,7 +103,11 @@ Future<void> _save(Map<String, String?> data) => Future.wait([
       for (final entry in data.entries) HomeWidget.saveWidgetData<String>(entry.key, entry.value),
     ]);
 
-Future<void> _redraw() => HomeWidget.updateWidget(qualifiedAndroidName: trafficWidgetName);
+/// Draws the widget again, a refresh its user asked for being answered (`traffic_tapped_at`: "Actualisation…")
+Future<void> _redraw() async {
+  await HomeWidget.saveWidgetData<String>('traffic_tapped_at', null);
+  await HomeWidget.updateWidget(qualifiedAndroidName: trafficWidgetName);
+}
 
 /// Whether a "Mes lignes" widget is on the home screen
 Future<bool> _placed() async =>
