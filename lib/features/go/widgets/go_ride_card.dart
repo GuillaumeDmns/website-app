@@ -139,8 +139,8 @@ class _StopsRail extends StatelessWidget {
         color: color,
         mode: section.line?.mode ?? TransportMode.bus,
         now: now,
-        // The stop the user boards at, in bold as on a vehicle's page
-        origin: ride.stops.first.stopId,
+        // The stop the user boards at, in bold as on a vehicle's page; not known when they were already in it
+        origin: state.tracker.journey.type == aboardJourneyType ? null : ride.stops.first.stopId,
         marker: onBoard ? const _UserDot(key: goUserDotKey) : null,
         // Where GO puts the user between the two stops, not midway
         placeMarker: true,

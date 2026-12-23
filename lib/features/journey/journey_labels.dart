@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/models.dart';
 import '../../l10n/l10n.dart';
 
+/// [JourneyOption.type] of a ride followed from a vehicle the user is already in ("Je suis à bord"): it starts at the
+/// stop the vehicle last left, not one they got on at
+const aboardJourneyType = 'aboard';
+
 /// A place of a journey as Navitia names it, `14 Rue Auber (Paris)`: its name and its town apart; no town when the
 /// label has none or only repeats the name (`Asnières-sur-Seine (Asnières-sur-Seine)`)
 ({String name, String? town}) placeParts(String label) {

@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api/models.dart';
+import '../journey/journey_labels.dart';
 import '../lines/line_vehicles.dart';
 import '../vehicle/vehicle_ride.dart';
 
@@ -84,5 +85,11 @@ JourneyOption? getOffJourney({
         ? [for (final point in shape) [point.longitude, point.latitude]]
         : [[start.lon, start.lat], [end.lon, end.lat]],
   );
-  return JourneyOption(departure: departure, arrival: arrival, duration: section.duration, sections: [section]);
+  return JourneyOption(
+    type: aboardJourneyType,
+    departure: departure,
+    arrival: arrival,
+    duration: section.duration,
+    sections: [section],
+  );
 }
