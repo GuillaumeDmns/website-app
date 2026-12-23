@@ -1,0 +1,51 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:website_app/features/search/search_screen.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
+import 'package:website_app/l10n/l10n.dart';
+
+import '../support/standard_backend.dart';
+import '../support/test_app.dart';
+
+/// The app without a mouse nor a touch screen (web, desktop)
+void main() {
+  final search = find.byType(SearchScreen, skipOffstage: false);
+
+  testWidgets('"/" opens the search, whatever the key that types it, and is typed in the search once there', (tester) async {
+    await pumpApp(tester, standardBackend());
+    // A French keyboard: Shift and the key of ":"
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.semicolon, character: '/');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await settle(tester);
+    expect(search, findsOneWidget);
+
+    // Left to the text field ("12/14 rue de Rivoli"), no second search over this one
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/'), isFalse);
+    await settle(tester);
+    expect(search, findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(search, findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('Enter in the search opens its first result on a computer, only puts the keyboard away on a phone', (tester) async {
+    await pumpApp(tester, standardBackend());
+    await tapOn(tester, find.text(currentL10n.homeSearchHint));
+    // At once: the search hasn't even started
+    await tester.enterText(find.byType(TextField), 'chatelet');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle(tester);
+
+    final computer = defaultTargetPlatform == TargetPlatform.linux;
+    expect(find.byType(StopScreen), computer ? findsOneWidget : findsNothing);
+    if (!computer) {
+      expect(find.text('Châtelet (Paris)'), findsOneWidget);
+    }
+    await closeApp(tester);
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux, TargetPlatform.android}));
+}

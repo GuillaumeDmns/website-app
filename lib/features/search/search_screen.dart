@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -71,6 +72,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() {});
   }
 
+  /// Enter: searched at once, and on a computer its first result opened, whole typing done without the mouse. On a phone
+  /// the key only puts the keyboard away, over the results.
+  Future<void> _onSubmitted(String value) async {
+    final query = value.trim();
+    _debounce?.cancel();
+    setState(() => _query = query);
+    if (query.length < 2 || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) {
+      return;
+    }
+    // Listened to: the page only watches it from its next frame, and a search nobody waits for is given up
+    final search = ref.listenManual(_searchResultsProvider(query).future, (_, _) {});
+    final SearchResult result;
+    try {
+      result = await search.read();
+    } catch (_) {
+      return; // Said by the page
+    } finally {
+      search.close();
+    }
+    // Typed further, or gone elsewhere, while it was searched
+    if (!mounted || _controller.text.trim() != query || !(ModalRoute.isCurrentOf(context) ?? true)) {
+      return;
+    }
+    if (!widget.isPicking && result.lines.isNotEmpty) {
+      _openLine(result.lines.first);
+    } else if (closestFirst(result.places, ref.read(userLocationProvider).value).firstOrNull case final place?) {
+      _openPlace(place);
+    }
+  }
+
   /// What happens when a place is chosen, from the results, the favorites or the recent searches
   void _openPlace(PlaceResult place) {
     ref.read(recentSearchesProvider.notifier).add(RecentSearch.place(place));
@@ -115,6 +146,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   controller: _controller,
                   autofocus: true,
                   onChanged: _onChanged,
+                  onSubmitted: _onSubmitted,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: widget.isPicking ? context.l10n.searchPickHint(widget.pickTitle!) : context.l10n.searchHint,

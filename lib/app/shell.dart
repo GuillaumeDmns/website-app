@@ -38,12 +38,13 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Shortcuts(
       shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.slash): _SearchIntent(),
+        // The character, not the key: on a French keyboard it is Shift and another key
+        CharacterActivator('/'): _SearchIntent(),
         SingleActivator(LogicalKeyboardKey.escape): _BackIntent(),
       },
       child: Actions(
         actions: {
-          _SearchIntent: CallbackAction<_SearchIntent>(onInvoke: (_) => context.push(Routes.search)),
+          _SearchIntent: _SearchAction(() => context.push(Routes.search)),
           _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) {
             if (context.canPop()) {
               context.pop();
@@ -66,6 +67,19 @@ class AppShell extends ConsumerWidget {
 
 class _SearchIntent extends Intent {
   const _SearchIntent();
+}
+
+/// Opens the search, but not from a text field: the character is typed there (`12/14 rue de Rivoli`)
+class _SearchAction extends Action<_SearchIntent> {
+  _SearchAction(this.open);
+
+  final VoidCallback open;
+
+  @override
+  bool isEnabled(_SearchIntent intent) => primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() == null;
+
+  @override
+  void invoke(_SearchIntent intent) => open();
 }
 
 class _BackIntent extends Intent {
