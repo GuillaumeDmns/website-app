@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,6 +287,32 @@ void main() {
     expect(figure.left, lessThan(title.right));
 
     await closeApp(tester);
+  });
+
+  testWidgets('a small phone (360 dp): the figure under the title too, which keeps its line', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)), size: const Size(360, 740));
+
+    final title = tester.getRect(find.text(currentL10n.goStopsTo(2, 'Nation')));
+    final label = tester.getRect(find.text(currentL10n.goFigureArrives));
+    expect(label.top, greaterThanOrEqualTo(title.bottom));
+    expect(label.left, closeTo(title.left, 1));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('large text: on board, the next stop said whole, its tag under it', (tester) async {
+    for (final scale in [1.3, 1.8]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)));
+
+      final name = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.descendant(of: find.byType(GoRideCard), matching: find.text('Gare de Lyon')).last, matching: find.byType(RichText)));
+      expect(name.didExceedMaxLines, isFalse);
+      expect(tester.getRect(find.text(currentL10n.goNextStopLabel)).top,
+          greaterThan(tester.getRect(find.descendant(of: find.byType(GoRideCard), matching: find.text('Gare de Lyon')).last).top));
+      await closeApp(tester);
+    }
   });
 
   testWidgets("wide screen (web, desktop): the controls in the side panel's header, nothing over the map", (tester) async {
