@@ -7,6 +7,7 @@ import '../../app/routes.dart';
 import '../../app/shell.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_star.dart';
 import '../journey/journey_preferences.dart';
@@ -45,7 +46,7 @@ class AroundScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+              const PageBackButton(),
               Expanded(
                 child: Text(name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
               ),

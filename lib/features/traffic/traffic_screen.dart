@@ -8,6 +8,7 @@ import '../../core/api/models.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../app/theme.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -35,11 +36,7 @@ class TrafficScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              IconButton(
-                tooltip: context.l10n.back,
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
-              ),
+              const PageBackButton(),
               Expanded(
                 child: Text(context.l10n.trafficTitle, style: theme.textTheme.headlineSmall),
               ),

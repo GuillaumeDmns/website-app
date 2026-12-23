@@ -14,6 +14,7 @@ import '../../core/utils/geo.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -62,7 +63,7 @@ class OnBoardScreen extends ConsumerWidget {
             offset: const Offset(-12, 0),
             child: Row(
               children: [
-                IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+                const PageBackButton(),
                 Expanded(child: Text(context.l10n.onBoardTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600))),
               ],
             ),

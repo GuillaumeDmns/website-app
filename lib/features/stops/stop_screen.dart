@@ -16,6 +16,7 @@ import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/telemetry/telemetry.dart';
@@ -162,11 +163,7 @@ class _StopContentState extends ConsumerState<_StopContent> {
                 children: [
                   Row(
                     children: [
-                      IconButton(
-                        tooltip: context.l10n.back,
-                        icon: const Icon(Icons.arrow_back),
-                        onPressed: () => context.pop(),
-                      ),
+                      const PageBackButton(),
                       Expanded(
                         child: Text(detail.name, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                       ),
