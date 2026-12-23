@@ -71,7 +71,7 @@ class _AccountSheet extends ConsumerWidget {
                         ),
                         Text(
                           signedIn ? account?.email ?? '' : l10n.guestModeHint,
-                          maxLines: 2,
+                          maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted),
                         ),

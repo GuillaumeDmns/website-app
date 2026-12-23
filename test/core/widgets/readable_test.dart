@@ -11,6 +11,7 @@ import 'package:website_app/core/widgets/day_chips.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/widgets/ui.dart';
 import 'package:website_app/features/bikes/bike_widgets.dart';
+import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/features/journey/widgets/journey_timeline.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
@@ -58,6 +59,17 @@ void main() {
     await tester.pumpWidget(page(RoundAction(icon: Icons.ios_share, label: 'Partager', onPressed: () {}), width: 80));
     expect(linesOf(tester, 'Partager'), 1);
     expect(tester.getRect(find.text('Partager')).width, lessThanOrEqualTo(80));
+  });
+
+  testWidgets("GO's figure keeps its unit beside it with a large text", (tester) async {
+    await tester.pumpWidget(page(
+      const GoCardHeader(leading: Icon(Icons.train), title: 'Nation', figure: '7', unit: 'min', figureLabel: 'départ dans'),
+      width: 240,
+    ));
+    final figure = tester.getRect(find.text('7'));
+    final unit = tester.getRect(find.text('min'));
+    expect(unit.left, greaterThan(figure.left));
+    expect(unit.top, lessThan(figure.bottom));
   });
 
   testWidgets('a choice of a segmented button is never cut nor broken', (tester) async {

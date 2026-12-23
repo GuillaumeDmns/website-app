@@ -135,6 +135,17 @@ class GoCardHeader extends StatelessWidget {
     // it that leaves the title a word per line
     final stacked = figure != null &&
         (MediaQuery.textScalerOf(context).scale(1) >= 1.3 || MediaQuery.sizeOf(context).width <= _smallPhone);
+    // `5 min` on one line, as every time of the app
+    Widget figureAndUnit() => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            // A word ("maintenant") may be as wide as the card
+            Flexible(child: Text(figure!, style: figureStyle)),
+            if (unit case final unit?) ...[const SizedBox(width: 3), Text(unit, style: unitStyle)],
+          ],
+        );
     final content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -154,8 +165,7 @@ class GoCardHeader extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
                     if (label case final label?) Text(label, style: unitStyle),
-                    Text(figure!, style: figureStyle),
-                    if (unit case final unit?) Text(unit, style: unitStyle),
+                    figureAndUnit(),
                     if (note case final note?) Text(note, style: unitStyle),
                   ],
                 ),
@@ -175,16 +185,7 @@ class GoCardHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (label case final label?) Text(label, style: unitStyle),
-                // `5 min` on one line, as every time of the app
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(figure!, style: figureStyle),
-                    if (unit case final unit?) ...[const SizedBox(width: 3), Text(unit, style: unitStyle)],
-                  ],
-                ),
+                figureAndUnit(),
                 if (note case final note?) Text(note, style: unitStyle),
               ],
             ),
