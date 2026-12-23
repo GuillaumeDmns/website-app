@@ -1,9 +1,11 @@
 package com.guillaumedamiens.app
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
@@ -23,7 +25,8 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * Home screen widget "Mes lignes": the traffic of the user's favorite lines, the interrupted and disrupted ones first
  * with their first disruption's title. No setup: every such widget shows the same lines, which the app writes
  * (`traffic_widget.dart`): `traffic_rows` (`id|name|background|text color|mode|state|title`, state `b` interrupted,
- * `d` disrupted, `n` normal), `traffic_message`, `traffic_updated`, `traffic_fetched_at`. Fetched by the app's home
+ * `d` disrupted, `w` works alone, `n` normal), `traffic_message`, `traffic_updated`, `traffic_old` ("Données de 18:12",
+ * said instead once they are [OLD_MS] old), `traffic_fetched_at`. Fetched by the app's home
  * page, its refresh button, [WidgetRefreshWorker] every 15 min while the screen is on, and as the screen comes back on
  * when over 10 min old; the traffic is the backend's snapshot of the whole network, which costs no PRIM quota.
  * Tapping a line opens it, the rest of the widget the traffic page.
@@ -41,7 +44,14 @@ class LinesTraffic : HomeWidgetProvider() {
     )
 
     companion object {
+        private const val ACTION_REDRAW = "com.guillaumedamiens.app.widget.REDRAW_TRAFFIC"
         private const val STALE_MS = 10 * 60_000L
+
+        /** Fetched longer ago, the traffic is said old, as the departures widget's times ([NextDepartures]) */
+        private const val OLD_MS = 20 * 60_000L
+
+        /** The height (sp) of a line's row without a disruption's title */
+        private const val ROW = 34
         private const val FETCHED_AT = "traffic_fetched_at"
         private const val ASKED_AT = "traffic_asked_at"
 
@@ -99,24 +109,48 @@ class LinesTraffic : HomeWidgetProvider() {
     /** The last one removed: the periodic fetch stops unless a departures widget still needs it */
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
+        context.getSystemService(AlarmManager::class.java).cancel(redrawIntent(context))
         WidgetRefreshWorker.update(context)
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_REDRAW) {
+            onUpdate(context, AppWidgetManager.getInstance(context), ids(context), HomeWidgetPlugin.getData(context))
+        } else {
+            super.onReceive(context, intent)
+        }
+    }
+
     private fun render(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int, widgetData: SharedPreferences) {
+        val options = appWidgetManager.getAppWidgetOptions(widgetId)
         // Portrait height, which phones use; unknown (0) on some old launchers: as placed at first
-        val height = appWidgetManager.getAppWidgetOptions(widgetId).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val small = width in 1 until WidgetLayout.SMALL_WIDTH
         val rows = parse(widgetData.getString("traffic_rows", null))
         // Nothing written yet: the app has never run since the widget came
         val message = widgetData.getString("traffic_message", null)
             ?: context.getString(if (widgetData.contains("traffic_lines")) R.string.traffic_widget_loading else R.string.traffic_widget_open_app)
+        val fetchedAt = widgetData.getString(FETCHED_AT, null)?.toLongOrNull() ?: 0
+        val oldText = if (rows.isNotEmpty() && System.currentTimeMillis() - fetchedAt >= OLD_MS) widgetData.getString("traffic_old", null) else null
         val views = RemoteViews(context.packageName, R.layout.lines_traffic).apply {
-            setTextViewText(R.id.tv_updated, widgetData.getString("traffic_updated", null).orEmpty())
+            setTextViewText(R.id.tv_updated, oldText ?: widgetData.getString("traffic_updated", null).orEmpty())
+            setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null) R.color.widget_late else R.color.widget_text_muted))
+            // Room for one of them only: the title, or how old the data are
+            setViewVisibility(R.id.tv_updated, if (small && oldText == null) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.tv_widget_title, if (small && oldText != null) View.GONE else View.VISIBLE)
+            // A single cell high: its line that goes the worst rather than a title over nothing
+            val bare = rows.isNotEmpty() && height in 1 until WidgetLayout.HEADER + WidgetLayout.sp(context, ROW)
+            setViewVisibility(R.id.header, if (bare) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.btn_refresh, if (bare) View.GONE else View.VISIBLE)
+            if (bare) {
+                val density = context.resources.displayMetrics.density
+                setViewPadding(R.id.content, (16 * density).toInt(), (6 * density).toInt(), (16 * density).toInt(), 0)
+            }
             setOnClickPendingIntent(R.id.btn_refresh, refreshIntent(context))
             setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://traffic"))
-            // The header takes about 52 dp, a row 34 (one line) to 46 (with a title)
-            val fits = if (height <= 0) 3 else ((height - 52) / 42).coerceIn(1, 8)
             removeAllViews(R.id.rows)
-            rows.take(fits).forEach { row -> addView(R.id.rows, row(context, row)) }
+            fill(context, rows, width, if (height <= 0) 130 else height - if (bare) 10 else WidgetLayout.HEADER, small, oldText != null)
             setViewVisibility(R.id.rows, if (rows.isEmpty()) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.tv_status_message, if (rows.isEmpty()) View.VISIBLE else View.GONE)
             setTextViewText(R.id.tv_status_message, message)
@@ -124,23 +158,92 @@ class LinesTraffic : HomeWidgetProvider() {
         appWidgetManager.updateAppWidget(widgetId, views)
     }
 
-    private fun row(context: Context, row: Row) = RemoteViews(context.packageName, R.layout.lines_traffic_row).apply {
+    /**
+     * The rows [room] dp hold: one per line when they all fit, their titles on two lines if some room is left; else
+     * the lines that go wrong, then the others on a single row, their traffic said once.
+     */
+    private fun RemoteViews.fill(context: Context, rows: List<Row>, width: Int, room: Int, small: Boolean, old: Boolean) {
+        val one = WidgetLayout.sp(context, ROW)
+        val titled = 6 + WidgetLayout.line(context, 14) + WidgetLayout.line(context, 12)
+        fun height(row: Row) = when {
+            small && row.state != 'n' -> maxOf(one, 6 + 2 * WidgetLayout.line(context, 14))
+            !small && row.title.isNotEmpty() -> maxOf(one, titled)
+            else -> one
+        }
+        fun fitting(rows: List<Row>, room: Int): List<Row> {
+            var left = room
+            return rows.takeWhile { row -> left -= height(row); left >= 0 }
+        }
+        val (normal, wrong) = rows.partition { it.state == 'n' }
+        val together = normal.size > 1 && rows.sumOf(::height) > room
+        val normalHeight = if (small) 6 + WidgetLayout.sp(context, 22) + WidgetLayout.line(context, 14) else one
+        // The lines that go wrong first: the row of the others only once they are all there
+        val rest = together && wrong.sumOf(::height) + normalHeight <= room
+        val alone = if (rest) wrong else fitting(rows, room).ifEmpty { rows.take(1) }
+        val left = room - alone.sumOf(::height) - if (rest) normalHeight else 0
+        val twoLines = left >= alone.count { it.title.isNotEmpty() } * WidgetLayout.line(context, 12)
+        alone.forEach { addView(R.id.rows, row(context, it, small, twoLines, old)) }
+        if (rest) {
+            addView(R.id.rows, normalRow(context, normal, if (width <= 0) 250 else width, small, old))
+        }
+    }
+
+    private fun RemoteViews.setBadge(row: Row) {
         setImageViewResource(R.id.iv_badge, badge(row.mode))
         setInt(R.id.iv_badge, "setColorFilter", row.background)
         setTextViewText(R.id.tv_line, row.name)
         setTextColor(R.id.tv_line, row.foreground)
-        val (text, color) = when (row.state) {
-            'b' -> R.string.traffic_widget_interrupted to R.color.widget_cancelled
-            'd' -> R.string.traffic_widget_disrupted to R.color.widget_late
-            else -> R.string.traffic_widget_normal to R.color.widget_live
-        }
-        setTextViewText(R.id.tv_state, context.getString(text))
-        setTextColor(R.id.tv_state, ContextCompat.getColor(context, color))
-        setViewVisibility(R.id.tv_title, if (row.title.isEmpty()) View.GONE else View.VISIBLE)
-        setTextViewText(R.id.tv_title, row.title)
-        setContentDescription(R.id.row_root, "${row.name}, ${context.getString(text)}. ${row.title}".trim())
-        setOnClickPendingIntent(R.id.row_root, open(context, "guillaumedamiens://line?id=${Uri.encode(row.id)}"))
     }
+
+    /** Old data ([OLD_MS]) are no longer said normal in green */
+    private fun normalColor(context: Context, old: Boolean) = ContextCompat.getColor(context, if (old) R.color.widget_text else R.color.widget_live)
+
+    private fun row(context: Context, row: Row, small: Boolean, twoLines: Boolean, old: Boolean) =
+        RemoteViews(context.packageName, R.layout.lines_traffic_row).apply {
+            setBadge(row)
+            val (text, icon, color) = when (row.state) {
+                'b' -> Triple(R.string.traffic_widget_interrupted, R.drawable.ic_state_interrupted, ContextCompat.getColor(context, R.color.widget_cancelled))
+                'd' -> Triple(R.string.traffic_widget_disrupted, R.drawable.ic_state_disrupted, ContextCompat.getColor(context, R.color.widget_late))
+                'w' -> Triple(R.string.traffic_widget_works, R.drawable.ic_state_works, ContextCompat.getColor(context, R.color.widget_late))
+                else -> Triple(R.string.traffic_widget_normal, R.drawable.ic_state_normal, normalColor(context, old))
+            }
+            setTextViewText(R.id.tv_state, context.getString(text))
+            setTextColor(R.id.tv_state, color)
+            setImageViewResource(R.id.iv_state, icon)
+            setInt(R.id.iv_state, "setColorFilter", color)
+            // Two cells wide: the state alone, whole on two lines; no room for its sign either with the largest texts
+            setViewVisibility(R.id.iv_state, if (small || WidgetLayout.sp(context, 14) > 24) View.GONE else View.VISIBLE)
+            setInt(R.id.tv_state, "setMaxLines", if (small) 2 else 1)
+            setViewVisibility(R.id.tv_title, if (small || row.title.isEmpty()) View.GONE else View.VISIBLE)
+            setInt(R.id.tv_title, "setMaxLines", if (twoLines) 2 else 1)
+            setTextViewText(R.id.tv_title, row.title)
+            setContentDescription(R.id.row_root, "${row.name}, ${context.getString(text)}. ${row.title}".trim())
+            setOnClickPendingIntent(R.id.row_root, open(context, "guillaumedamiens://line?id=${Uri.encode(row.id)}"))
+        }
+
+    /** The lines whose traffic is normal: as many badges as the row holds beside its words, then how many more */
+    private fun normalRow(context: Context, rows: List<Row>, width: Int, small: Boolean, old: Boolean) =
+        RemoteViews(context.packageName, if (small) R.layout.lines_traffic_normal_row_small else R.layout.lines_traffic_normal_row).apply {
+            fun badgeWidth(name: String) = 4 + maxOf(WidgetLayout.sp(context, 22), 8 + name.length * WidgetLayout.sp(context, 11) * 2 / 3)
+            // "Trafic normal" is about six times as wide as its letters are high
+            var left = width - 32 - if (small) 0 else 6 + 6 * WidgetLayout.sp(context, 14)
+            var shown = rows.takeWhile { row -> left -= badgeWidth(row.name); left >= 0 }.size
+            if (shown < rows.size && left + badgeWidth(rows[shown].name) < badgeWidth("+9")) shown--
+            shown = shown.coerceAtLeast(1)
+            removeAllViews(R.id.badges)
+            rows.take(shown).forEach { row ->
+                addView(R.id.badges, RemoteViews(context.packageName, R.layout.lines_traffic_badge).apply { setBadge(row) })
+            }
+            if (shown < rows.size) {
+                addView(R.id.badges, RemoteViews(context.packageName, R.layout.lines_traffic_badge).apply {
+                    setViewVisibility(R.id.iv_badge, View.GONE)
+                    setTextViewText(R.id.tv_line, "+${rows.size - shown}")
+                    setTextColor(R.id.tv_line, ContextCompat.getColor(context, R.color.widget_text_muted))
+                })
+            }
+            setTextColor(R.id.tv_state, normalColor(context, old))
+            setContentDescription(R.id.row_root, "${rows.joinToString(", ") { it.name }}. ${context.getString(R.string.traffic_widget_normal)}")
+        }
 
     /** Opens the app at [uri]: each link its own pending intent (they differ by their data) */
     private fun open(context: Context, uri: String): PendingIntent =
@@ -156,5 +259,22 @@ class LinesTraffic : HomeWidgetProvider() {
         if (interactive && widgetData.contains("traffic_lines") && now - fetchedAt > STALE_MS && now - askedAt > STALE_MS / 2) {
             requestRefresh(context)
         }
+        scheduleOld(context, fetchedAt + OLD_MS, now)
     }
+
+    /**
+     * Drawn again once its traffic is old, to say so and ask for it again: put off by each fetch, so it only comes when
+     * [WidgetRefreshWorker] is held back or fails. It doesn't wake the device: screen off, it waits for it to be on.
+     */
+    private fun scheduleOld(context: Context, at: Long, now: Long) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        if (at > now && ids(context).isNotEmpty()) alarms.set(AlarmManager.RTC, at + 1000, redrawIntent(context)) else alarms.cancel(redrawIntent(context))
+    }
+
+    private fun redrawIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, LinesTraffic::class.java).setAction(ACTION_REDRAW),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 }

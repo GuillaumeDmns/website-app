@@ -52,6 +52,17 @@ void main() {
     ]);
   });
 
+  test('works alone are said works, where their level puts them', () {
+    final rows = trafficWidgetRows([metro1, rerA, bus38], const [
+      LineTraffic(line: metro1, severity: DisruptionSeverity.info, works: true, titles: ['Travaux en gare']),
+      LineTraffic(line: rerA, severity: DisruptionSeverity.disrupted, titles: ['Trafic ralenti']),
+      LineTraffic(line: bus38, severity: DisruptionSeverity.blocking, works: true, titles: ['Travaux']),
+    ]).trimRight().split('\n');
+
+    expect([for (final row in rows) row.split('|')[5]], ['w', 'd', 'n']);
+    expect(rows.first, 'C02000|38|82C8E6|000000|bus|w|Travaux');
+  });
+
   test('a line the traffic doesn\'t list is normal, and the rows stop at eight', () {
     final lines = [for (var i = 0; i < 10; i++) LineSummary(id: 'L$i', name: '$i', mode: TransportMode.bus)];
 
@@ -67,6 +78,7 @@ void main() {
     expect(content['traffic_rows'], isNull);
     expect(content['traffic_message'], currentL10n.trafficWidgetNoLine);
     expect(content['traffic_updated'], '08:30');
+    expect(content['traffic_old'], currentL10n.dataFrom('08:30'));
   });
 
   test('the widget\'s refresh fetches the traffic once for the lines the app wrote', () async {

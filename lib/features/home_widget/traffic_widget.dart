@@ -11,7 +11,8 @@ import '../../l10n/l10n.dart';
 /// - `traffic_lines`: the favorite lines ([trafficWidgetLines]), written by the app whenever they change, so that the
 ///   widget's own refresh in the background knows them without the account;
 /// - `traffic_rows` ([trafficWidgetRows]), `traffic_message` (shown without rows), `traffic_updated` (when, as shown in
-///   its header) and `traffic_fetched_at` (ms since the epoch: the widget asks again once it is 10 min old).
+///   its header), `traffic_old` (the same as "Données de 18:12", shown once it is 20 min old) and `traffic_fetched_at`
+///   (ms since the epoch: the widget asks again once it is 10 min old).
 /// The traffic is `/api/v2/traffic`, the backend's snapshot of the whole network: no PRIM quota spent per call.
 const trafficWidgetName = 'com.guillaumedamiens.app.LinesTraffic';
 
@@ -44,26 +45,32 @@ List<LineSummary> readTrafficWidgetLines(String? text) => [
 
 /// The widget's rows: one per line of [lines], the interrupted ones first, then the disrupted ones, then the others
 /// in the user's order, at most [trafficWidgetMaxRows], one per line of text, each
-/// `id|name|background|text color|mode|state|title`: `state` is `b` interrupted, `d` disrupted, `n` normal (an
-/// information alone is normal, as in the app's "Mes lignes"), `title` the first disruption's, else empty. A line
+/// `id|name|background|text color|mode|state|title`: `state` is `b` interrupted, `d` disrupted, `w` when works alone
+/// are the cause ("Travaux", as the app says it), `n` normal (an information alone is normal, as in the app's "Mes
+/// lignes"), `title` the first disruption's, else empty. A line
 /// missing from [traffic] is normal: the backend lists the main lines and every disrupted one.
 @visibleForTesting
 String trafficWidgetRows(List<LineSummary> lines, List<LineTraffic> traffic) {
   final byLine = {for (final line in traffic) line.line.id: line};
-  String state(LineTraffic? traffic) => switch (traffic?.severity) {
-        DisruptionSeverity.blocking => 'b',
-        DisruptionSeverity.disrupted => 'd',
-        _ => 'n',
+  int rank(LineTraffic? traffic) => switch (traffic?.severity) {
+        DisruptionSeverity.blocking => 0,
+        DisruptionSeverity.disrupted => 1,
+        _ => 2,
       };
-  const order = {'b': 0, 'd': 1, 'n': 2};
+  String state(LineTraffic? traffic) => switch (rank(traffic)) {
+        2 => 'n',
+        _ when traffic!.works => 'w',
+        0 => 'b',
+        _ => 'd',
+      };
   final rows = [
     for (final line in lines) (line: line, state: state(byLine[line.id]), traffic: byLine[line.id]),
   ];
-  // The user's order within a state (Dart's sort isn't stable)
+  // The user's order within a level (Dart's sort isn't stable)
   final sorted = rows.indexed.toList()
     ..sort((a, b) {
-      final byState = order[a.$2.state]!.compareTo(order[b.$2.state]!);
-      return byState != 0 ? byState : a.$1.compareTo(b.$1);
+      final byRank = rank(a.$2.traffic).compareTo(rank(b.$2.traffic));
+      return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
     });
   return sorted.take(trafficWidgetMaxRows).map((entry) {
     final row = entry.$2;
@@ -87,6 +94,7 @@ Map<String, String?> trafficWidgetContent(List<LineSummary> lines, List<LineTraf
     'traffic_rows': rows.isEmpty ? null : rows,
     'traffic_message': rows.isEmpty ? currentL10n.trafficWidgetNoLine : null,
     'traffic_updated': formatClock(now),
+    'traffic_old': currentL10n.dataFrom(formatClock(now)),
     'traffic_fetched_at': '${now.millisecondsSinceEpoch}',
   };
 }
