@@ -12,6 +12,7 @@ import 'package:website_app/features/traffic/traffic_providers.dart';
 import 'package:website_app/features/traffic/traffic_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/android_text_scaler.dart';
 import '../support/fake_backend.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
@@ -40,6 +41,16 @@ void main() {
   }
 
   Finder badgeOf(LineSummary line) => find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == line.id);
+
+  testWidgets('a large text on a small phone: the level goes on two lines, the names of the choice one size', (tester) async {
+    await pumpApp(tester, backend(), size: const Size(320, 640), textScaler: const AndroidTextScaler());
+    // An overflow would fail the test
+    await openTraffic(tester);
+    expect(find.text(severityLabel(DisruptionSeverity.blocking)), findsWidgets);
+    double height(String name) => tester.getRect(find.text(name)).height;
+    expect(height(currentL10n.trafficFilterAll), closeTo(height(currentL10n.trafficFilterAround), 0.01));
+    await closeApp(tester);
+  });
 
   testWidgets('the bus lines around the user first, theirs or all of them a tap away', (tester) async {
     final requests = backend();

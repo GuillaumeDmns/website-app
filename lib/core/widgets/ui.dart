@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
@@ -86,15 +88,41 @@ double scaledHeight(BuildContext context, double height) => height * MediaQuery.
 double scaledWidth(BuildContext context, double width) => scaledHeight(context, width);
 
 /// The name of a [SegmentedButton]'s choice, on one line: made smaller where its share of the width is too narrow for
-/// it (a small screen, a large text), never cut nor broken within a word ("Normal / e")
+/// it (a small screen, a large text), never cut nor broken within a word ("Normal / e"). All the names of the choice
+/// ([among]) keep one size, the longest one's, instead of "Autour de moi" tiny beside "Toutes".
 class SegmentLabel extends StatelessWidget {
-  const SegmentLabel(this.text, {super.key, this.style});
+  const SegmentLabel(this.text, {super.key, required this.among, this.style});
 
   final String text;
+
+  /// The names of every choice, this one's too
+  final Iterable<String> among;
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false, style: style));
+  Widget build(BuildContext context) {
+    // As wide as the longest name whatever its own: the same share of the width makes them all as much smaller. In the
+    // bolder weight the choice made may have.
+    final measured = DefaultTextStyle.of(context).style.merge(style).copyWith(fontWeight: FontWeight.w600);
+    var widest = 0.0;
+    for (final name in among) {
+      final painter = TextPainter(
+        text: TextSpan(text: name, style: measured),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width.ceilToDouble());
+      painter.dispose();
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: widest),
+        child: Text(text, maxLines: 1, softWrap: false, textAlign: TextAlign.center, style: style),
+      ),
+    );
+  }
 }
 
 /// Material's minimum touch target, dp

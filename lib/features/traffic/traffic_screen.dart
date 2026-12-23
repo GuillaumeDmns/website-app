@@ -188,15 +188,16 @@ class _BusLines extends ConsumerWidget {
     };
     // Material gives a segment one height whatever the text size: with a large one, the names alone
     final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final names = [if (around != null) context.l10n.trafficFilterAround, context.l10n.trafficFilterMine, context.l10n.trafficFilterAll];
     ButtonSegment<BusFilter> segment(BusFilter value, String label, int count) => ButtonSegment(
           value: value,
           // How many under the name: the same two lines in each, never a name cut
           label: largeText
-              ? Semantics(label: '$label, ${context.l10n.linesCount(count)}', excludeSemantics: true, child: SegmentLabel(label))
+              ? Semantics(label: '$label, ${context.l10n.linesCount(count)}', excludeSemantics: true, child: SegmentLabel(label, among: names))
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SegmentLabel(label),
+                    SegmentLabel(label, among: names),
                     // The segment's own color (light on the one chosen), smaller
                     Text(
                       context.l10n.linesCount(count),
@@ -281,9 +282,11 @@ class _LineTrafficTile extends StatelessWidget {
                       // The same mark as on its badge in the grid
                       TrafficMark(severity: traffic.severity, works: traffic.works),
                       const SizedBox(width: 6),
-                      Text(
-                        trafficLabel(traffic.severity, works: traffic.works),
-                        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                      Flexible(
+                        child: Text(
+                          trafficLabel(traffic.severity, works: traffic.works),
+                          style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ],
                   ),

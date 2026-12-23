@@ -113,7 +113,7 @@ class TrafficLegend extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted);
     Widget entry(Widget mark, String label) => Row(
           mainAxisSize: MainAxisSize.min,
-          children: [mark, const SizedBox(width: 6), Text(label, style: style)],
+          children: [mark, const SizedBox(width: 6), Flexible(child: Text(label, style: style))],
         );
     return Wrap(
       spacing: 16,

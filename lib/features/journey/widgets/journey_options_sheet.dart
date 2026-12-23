@@ -50,7 +50,7 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
             const SizedBox(height: 16),
             SegmentedButton<WalkingSpeed>(
               showSelectedIcon: false,
-              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label))],
+              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label, among: WalkingSpeed.values.map((speed) => speed.label)))],
               selected: {_walkingSpeed},
               onSelectionChanged: (selection) => setState(() => _walkingSpeed = selection.first),
             ),

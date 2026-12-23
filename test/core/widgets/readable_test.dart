@@ -55,9 +55,18 @@ void main() {
   });
 
   testWidgets('a choice of a segmented button is never cut nor broken', (tester) async {
-    await tester.pumpWidget(page(const SegmentLabel('Normale'), width: 40));
+    await tester.pumpWidget(page(const SegmentLabel('Normale', among: ['Lente', 'Normale']), width: 40));
     expect(linesOf(tester, 'Normale'), 1);
     expect(tester.getSize(find.byType(SegmentLabel)).width, lessThanOrEqualTo(40));
+  });
+
+  testWidgets('the names of a segmented button keep one size', (tester) async {
+    double height(String text) => tester.getRect(find.text(text)).height;
+    const names = ['Autour de moi', 'Toutes'];
+    await tester.pumpWidget(page(
+      Row(children: [for (final name in names) SizedBox(width: 60, child: SegmentLabel(name, among: names))]),
+    ));
+    expect(height('Toutes'), closeTo(height('Autour de moi'), 0.01));
   });
 
   testWidgets('the name of a metro line stays within its circle with a large text', (tester) async {
