@@ -150,8 +150,9 @@ class _AlertRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                // One line each: the departures stay in sight; the whole title in its message
-                maxLines: 1,
+                // One line each: the departures stay in sight; the whole title in its message. Two with a large text,
+                // which leaves "1 ascenseur en…" of it.
+                maxLines: MediaQuery.textScalerOf(context).scale(1) >= 1.3 ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
