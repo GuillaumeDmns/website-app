@@ -95,6 +95,7 @@ class JourneyCard extends ConsumerWidget {
     final minutes = (journey.duration / 60).round();
     final fare = journey.fare;
     final severities = ref.watch(lineSeveritiesProvider);
+    final works = ref.watch(lineWorksProvider);
     // Its lines that go wrong, the interrupted ones first
     final troubles = <({LineSummary line, DisruptionSeverity severity})>[
       for (final severity in [DisruptionSeverity.blocking, DisruptionSeverity.disrupted])
@@ -197,10 +198,13 @@ class JourneyCard extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: NoticeLine(
-                  icon: severityIcon(trouble.severity),
-                  // `N16 : perturbation majeure`
-                  text: context.l10n.lineSeverity(trouble.line.name ?? trouble.line.label, severityLabel(trouble.severity).toLowerCase()),
-                  color: severityColor(trouble.severity, scheme),
+                  icon: works.contains(trouble.line.id) ? worksIcon : severityIcon(trouble.severity),
+                  // `N16 : perturbation majeure`, `L : travaux`
+                  text: context.l10n.lineSeverity(
+                    trouble.line.name ?? trouble.line.label,
+                    trafficLabel(trouble.severity, works: works.contains(trouble.line.id)).toLowerCase(),
+                  ),
+                  color: trafficColor(context, trouble.severity, works: works.contains(trouble.line.id)),
                 ),
               ),
           ],
@@ -221,6 +225,7 @@ class SectionsStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final severities = ref.watch(lineSeveritiesProvider);
+    final works = ref.watch(lineWorksProvider);
     final items = <Widget>[];
 
     for (final section in journey.sections) {
@@ -234,6 +239,7 @@ class SectionsStrip extends ConsumerWidget {
                 DisruptionSeverity.info => null,
                 final severity => severity,
               },
+              works: works.contains(section.line!.id) && (severities[section.line!.id] ?? DisruptionSeverity.info) != DisruptionSeverity.info,
               dotSize: 12,
               child: badge,
             ),
