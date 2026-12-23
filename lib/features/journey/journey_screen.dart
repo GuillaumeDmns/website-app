@@ -196,6 +196,7 @@ class JourneyScreen extends ConsumerWidget {
                         context,
                         request.copyWith(datetime: () => cursor.datetime, arriveBy: cursor.arriveBy),
                       ),
+                      onEveryMode: request.modes.isEmpty ? null : () => _update(context, request.copyWith(modes: const {})),
                       onShift: (by) => _update(
                         context,
                         request.copyWith(datetime: () => (request.datetime ?? DateTime.now()).add(by)),
@@ -523,6 +524,7 @@ class _Results extends StatelessWidget {
     required this.onOpen,
     required this.onPage,
     required this.onShift,
+    this.onEveryMode,
     this.onChoose,
   });
 
@@ -548,6 +550,8 @@ class _Results extends StatelessWidget {
   /// Moves the search in time (no result: an hour earlier or later)
   final ValueChanged<Duration> onShift;
 
+  /// Searches again without avoiding any mode; null when none is avoided
+  final VoidCallback? onEveryMode;
 
   @override
   Widget build(BuildContext context) {
@@ -581,6 +585,11 @@ class _Results extends StatelessWidget {
                 ),
               ],
             ),
+            // The modes avoided may be why
+            if (onEveryMode case final onEveryMode?) ...[
+              const SizedBox(height: 4),
+              TextButton(onPressed: onEveryMode, child: Text(context.l10n.searchEveryMode)),
+            ],
           ],
         ),
       );

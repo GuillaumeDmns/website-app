@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
@@ -919,7 +921,27 @@ void main() {
     await tapOn(tester, find.text(currentL10n.journeyLater));
     final datetime = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String);
     expect(datetime.difference(DateTime.now()).inMinutes, inInclusiveRange(55, 61));
+    // Nothing avoided: not offered
+    expect(find.text(currentL10n.searchEveryMode), findsNothing);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('no journey with modes avoided: searched again with every mode in one tap', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(const JourneyPlan(journeys: []).toJson()));
+    await pumpApp(tester, backend);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.journey(JourneyRequest(
+          from: JourneyPlace.stopArea(name: chatelet.name, id: chatelet.id, lat: chatelet.lat, lon: chatelet.lon),
+          to: JourneyPlace.stopArea(name: nation.name, id: nation.id, lat: nation.lat, lon: nation.lon),
+        ).withKind(ModeKind.metro, false)));
+    await settle(tester);
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['modes'], isNotNull);
+
+    await tapOn(tester, find.text(currentL10n.searchEveryMode));
+
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['modes'], isNull);
+    expect(find.text(currentL10n.searchEveryMode), findsNothing);
     await closeApp(tester);
   });
 }
