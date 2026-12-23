@@ -49,7 +49,7 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             const PageBackButton(),
             Expanded(
-              child: Text(l10n.settingsTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              child: PageTitle(l10n.settingsTitle),
             ),
           ],
         ),

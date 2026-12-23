@@ -38,7 +38,7 @@ class TrafficScreen extends ConsumerWidget {
             children: [
               const PageBackButton(),
               Expanded(
-                child: Text(context.l10n.trafficTitle, style: theme.textTheme.headlineSmall),
+                child: PageTitle(context.l10n.trafficTitle, large: true),
               ),
               UpdatedAgo(value: traffic),
             ],

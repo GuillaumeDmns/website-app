@@ -8,6 +8,7 @@ import '../../app/shell.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_star.dart';
 import '../journey/journey_preferences.dart';
@@ -48,7 +49,7 @@ class AroundScreen extends ConsumerWidget {
             children: [
               const PageBackButton(),
               Expanded(
-                child: Text(name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                child: PageTitle(name),
               ),
               FavoriteStar(
                 target: PlaceTarget(JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude)),

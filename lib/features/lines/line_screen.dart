@@ -434,10 +434,11 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         Row(
           children: [
             const PageBackButton(),
-            LineBadge(line, size: 32),
+            // Its title says the same: once for a screen reader
+            ExcludeSemantics(child: LineBadge(line, size: 32)),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(line.label, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+              child: PageTitle(line.label, large: true),
             ),
             FavoriteStar(target: LineTarget(line)),
           ],

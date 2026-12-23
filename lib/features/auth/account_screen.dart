@@ -9,6 +9,7 @@ import '../../core/api/models.dart';
 import '../../core/platform/share.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import 'account_photo.dart';
 import 'api_tokens_section.dart';
@@ -24,7 +25,6 @@ class AccountScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
     final status = ref.watch(authControllerProvider);
 
     return ListView(
@@ -35,7 +35,7 @@ class AccountScreen extends ConsumerWidget {
           children: [
             const PageBackButton(),
             Expanded(
-              child: Text(l10n.accountTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              child: PageTitle(l10n.accountTitle),
             ),
           ],
         ),
