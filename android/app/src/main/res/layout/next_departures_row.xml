@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A line and direction of the widget: its badge (the line's IDFM shape and color), the destination, the next
-     departure (green with real time, orange when late), then the following one muted, read in that order (audit W1) -->
+     departure (green with real time, orange when late), then the following one muted, read in that order (audit W1).
+     Its heights are in sp: they grow with the system's text size, NextDepartures counts its rows the same way. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="30dp"
+    android:layout_height="wrap_content"
     android:gravity="center_vertical"
+    android:minHeight="30sp"
     android:orientation="horizontal">
 
     <FrameLayout
         android:layout_width="wrap_content"
-        android:layout_height="22dp">
+        android:layout_height="wrap_content">
 
         <ImageView
             android:id="@+id/iv_badge"
@@ -25,8 +27,10 @@
             android:layout_height="match_parent"
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:minWidth="22dp"
+            android:minWidth="22sp"
+            android:minHeight="22sp"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
             android:textSize="11sp" />

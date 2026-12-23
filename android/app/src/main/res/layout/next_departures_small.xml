@@ -1,83 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget at its smallest (2 x 2 cells, design 1C): the stop, its next departure in large, the following one.
-     Chosen by NextDepartures from the size the launcher gives (every Android version). -->
+<!-- The widget at its smallest (2 x 2 cells, design 1C): the stop, then its next departures with their destination
+     (next_departures_small_row), the soonest first, as many as its height holds, against the bottom. When the data are
+     old, since when, under the stop. Chosen by NextDepartures from the size the launcher gives (every Android version).
+     No plain View nor Space here: the system refuses them in a widget, which then says it can't be loaded. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/next_departures_background"
     android:orientation="vertical"
-    android:padding="14dp">
-
-    <TextView
-        android:id="@+id/tv_stop_name"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:fontFamily="sans-serif-medium"
-        android:maxLines="2"
-        android:textColor="@color/widget_text"
-        android:textSize="14sp" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
+    android:paddingStart="14dp"
+    android:paddingTop="9dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
-        android:id="@+id/departure"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <FrameLayout
-            android:layout_width="wrap_content"
-            android:layout_height="24dp">
-
-            <ImageView
-                android:id="@+id/iv_badge"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/widget_badge_rail" />
-
-            <TextView
-                android:id="@+id/tv_line"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:maxLines="1"
-                android:minWidth="24dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:textSize="12sp" />
-        </FrameLayout>
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
         <TextView
-            android:id="@+id/tv_time"
-            android:layout_width="0dp"
+            android:id="@+id/tv_stop_name"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
-            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="22sp" />
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tv_updated"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:textColor="@color/widget_late"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tv_next"
+    <LinearLayout
+        android:id="@+id/rows"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/widget_text_muted"
-        android:textSize="12sp" />
+        android:orientation="vertical" />
 
     <TextView
         android:id="@+id/tv_status_message"

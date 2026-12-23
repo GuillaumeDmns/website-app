@@ -54,8 +54,8 @@ class NextDepartures : HomeWidgetProvider() {
     companion object {
         private const val ACTION_REDRAW = "com.guillaumedamiens.app.widget.REDRAW"
 
-        /** Narrower than this (dp, the launcher's minimum width in portrait): the small layout, one departure */
-        private const val SMALL_WIDTH = 200
+        /** Narrower than this (dp, more with a large text), a row leaves its following departure out rather than cut its destination */
+        private const val NARROW_WIDTH = 260
 
         /** Fetched longer ago, the widget asks for its departures again as the screen comes back on */
         private const val STALE_MS = 10 * 60_000L
@@ -166,10 +166,47 @@ class NextDepartures : HomeWidgetProvider() {
         else -> R.color.widget_text
     })
 
-    /** The departure shown after [first]: the next one that doesn't read the same ("18:57 18:57" for two trains) */
-    private fun following(context: Context, row: Row, now: Long, timeLeft: Boolean): Departure? {
-        val shown = label(context, row.departures.first(), now, timeLeft)
-        return row.departures.drop(1).firstOrNull { label(context, it, now, timeLeft) != shown }
+    /** The departures shown after the first one: the next [count] that don't read the same ("18:57 18:57" for two trains) */
+    private fun following(context: Context, row: Row, now: Long, timeLeft: Boolean, count: Int = 1): List<Departure> =
+        row.departures.distinctBy { label(context, it, now, timeLeft) }.drop(1).take(count)
+
+    /** "puis 12 et 47 min", as under the app's rows: one unit, clock times as soon as one is an hour away */
+    private fun then(context: Context, following: List<Departure>, now: Long, timeLeft: Boolean): String? {
+        if (following.isEmpty()) {
+            return null
+        }
+        val minutes = following.map { (it.at - now) / 60_000 }
+        if (following.size == 1 || !timeLeft || minutes.any { it >= 60 }) {
+            val inMinutes = timeLeft && minutes.all { it < 60 }
+            val labels = following.map { label(context, it, now, inMinutes) }
+            return if (labels.size == 1) context.getString(R.string.widget_then, labels[0])
+            else context.getString(R.string.widget_then_two, labels[0], labels[1])
+        }
+        return context.getString(R.string.widget_then_minutes, minutes[0], minutes[1])
+    }
+
+    /** What a screen reader says of the widget: its stop, how old its data are, then every row it shows */
+    private fun description(context: Context, stopName: String, oldText: String?, rows: List<Row>, message: String, now: Long, timeLeft: Boolean) =
+        buildList {
+            add(context.getString(R.string.widget_departures_of, stopName))
+            oldText?.let { add(it) }
+            if (rows.isEmpty()) add(message)
+            rows.forEach { row ->
+                val first = label(context, row.departures.first(), now, timeLeft)
+                add(listOfNotNull("${row.line} ${row.destination}", first, then(context, following(context, row, now, timeLeft), now, timeLeft)).joinToString(", "))
+            }
+        }.joinToString(". ")
+
+    /** The badge, the destination and the next departure, the same in every row's layout */
+    private fun RemoteViews.setRow(context: Context, row: Row, now: Long, timeLeft: Boolean, old: Boolean) {
+        val first = row.departures.first()
+        setImageViewResource(R.id.iv_badge, badge(row.mode))
+        setInt(R.id.iv_badge, "setColorFilter", row.background)
+        setTextViewText(R.id.tv_line, row.line)
+        setTextColor(R.id.tv_line, row.foreground)
+        setTextViewText(R.id.tv_destination, row.destination)
+        setTextViewText(R.id.tv_time, label(context, first, now, timeLeft))
+        setTextColor(R.id.tv_time, stateColor(context, first, old))
     }
 
     /** Whether the widget's departures were fetched [OLD_MS] ago or more */
@@ -246,10 +283,14 @@ class NextDepartures : HomeWidgetProvider() {
                 ?: context.getString(R.string.widget_no_departure)
             val stopName = widgetData.getString(key(widgetId, "stop_name"), null).orEmpty()
             val timeLeft = canShowTimeLeft(context)
-            val small = width in 1 until SMALL_WIDTH
+            val small = width in 1 until WidgetLayout.SMALL_WIDTH
             val old = isOld(widgetData, widgetId, now)
-            (if (small) small(context, stopName, rows, message, now, timeLeft, old) else list(context, widgetData, widgetId, height, stopName, rows, message, now, timeLeft, old)).apply {
-                setContentDescription(R.id.widget_root, context.getString(R.string.widget_departures_of, stopName))
+            // Old: when the data date from, in the warning color, rather than the time of the last fetch alone
+            val oldText = if (old) widgetData.getString(key(widgetId, "old"), null) else null
+            val shown = rows.take(if (small) smallFits(context, height) else listFits(context, height, rows.size).first)
+            (if (small) small(context, height, stopName, shown, message, now, timeLeft, oldText)
+            else list(context, widgetData, widgetId, width, height, stopName, rows, message, now, timeLeft, oldText)).apply {
+                setContentDescription(R.id.widget_root, description(context, stopName, oldText, shown, message, now, timeLeft))
                 setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://stop?id=${Uri.encode(stopId)}"))
                 if (stale) {
                     setOnClickPendingIntent(R.id.tv_status_message, refreshIntent(context))
@@ -264,33 +305,36 @@ class NextDepartures : HomeWidgetProvider() {
         setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://widget?id=$widgetId"))
     }
 
+    /** How many of [count] rows the list holds under [height] dp, and whether they all fit in their large form */
+    private fun listFits(context: Context, height: Int, count: Int): Pair<Int, Boolean> {
+        val room = height - WidgetLayout.HEADER
+        return when {
+            // Unknown on some old launchers: as placed at first
+            height <= 0 -> 3 to false
+            count * WidgetLayout.sp(context, 46) <= room -> count to true
+            else -> (room / WidgetLayout.sp(context, 30)).coerceIn(1, 8) to false
+        }
+    }
+
     private fun list(
-        context: Context, widgetData: SharedPreferences, widgetId: Int, height: Int, stopName: String, rows: List<Row>,
-        message: String, now: Long, timeLeft: Boolean, old: Boolean,
+        context: Context, widgetData: SharedPreferences, widgetId: Int, width: Int, height: Int, stopName: String, rows: List<Row>,
+        message: String, now: Long, timeLeft: Boolean, oldText: String?,
     ) = RemoteViews(context.packageName, R.layout.next_departures).apply {
         setTextViewText(R.id.tv_stop_name, stopName)
-        // Old: when the data date from, in the warning color, rather than the time of the last fetch alone
-        val oldText = if (old) widgetData.getString(key(widgetId, "old"), null) else null
         setTextViewText(R.id.tv_updated, oldText ?: widgetData.getString(key(widgetId, "updated"), null).orEmpty())
         setTextColor(R.id.tv_updated, ContextCompat.getColor(context, if (oldText != null) R.color.widget_late else R.color.widget_text_muted))
         setOnClickPendingIntent(R.id.btn_refresh, refreshIntent(context))
-        // The header takes about 52 dp, each row 30
-        val fits = if (height <= 0) 3 else ((height - 52) / 30).coerceIn(1, 8)
+        val (fits, large) = listFits(context, height, rows.size)
+        val narrow = width > 0 && width < NARROW_WIDTH * WidgetLayout.sp(context, 16) / 16
         removeAllViews(R.id.rows)
         rows.take(fits).forEach { row ->
-            val first = row.departures.first()
-            val following = following(context, row, now, timeLeft)
-            addView(R.id.rows, RemoteViews(context.packageName, R.layout.next_departures_row).apply {
-                setImageViewResource(R.id.iv_badge, badge(row.mode))
-                setInt(R.id.iv_badge, "setColorFilter", row.background)
-                setTextViewText(R.id.tv_line, row.line)
-                setTextColor(R.id.tv_line, row.foreground)
-                setTextViewText(R.id.tv_destination, row.destination)
-                setTextViewText(R.id.tv_time, label(context, first, now, timeLeft))
-                setTextColor(R.id.tv_time, stateColor(context, first, old))
-                setViewVisibility(R.id.tv_next, if (following == null) View.INVISIBLE else View.VISIBLE)
-                if (following != null) {
-                    setTextViewText(R.id.tv_next, label(context, following, now, timeLeft))
+            addView(R.id.rows, RemoteViews(context.packageName, if (large) R.layout.next_departures_row_large else R.layout.next_departures_row).apply {
+                setRow(context, row, now, timeLeft, oldText != null)
+                val following = following(context, row, now, timeLeft, if (large) 2 else 1)
+                val shown = following.isNotEmpty() && (large || !narrow)
+                setViewVisibility(R.id.tv_next, if (shown) View.VISIBLE else if (large || narrow) View.GONE else View.INVISIBLE)
+                if (shown) {
+                    setTextViewText(R.id.tv_next, if (large) then(context, following, now, timeLeft) else label(context, following.first(), now, timeLeft))
                 }
             })
         }
@@ -299,28 +343,37 @@ class NextDepartures : HomeWidgetProvider() {
         setTextViewText(R.id.tv_status_message, message)
     }
 
-    private fun small(context: Context, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean, old: Boolean) =
-        RemoteViews(context.packageName, R.layout.next_departures_small).apply {
-            setTextViewText(R.id.tv_stop_name, stopName)
-            val row = rows.firstOrNull()
-            val next = row?.let { following(context, it, now, timeLeft) }
-            setViewVisibility(R.id.departure, if (row == null) View.GONE else View.VISIBLE)
-            setViewVisibility(R.id.tv_next, if (next == null) View.GONE else View.VISIBLE)
-            setViewVisibility(R.id.tv_status_message, if (row == null) View.VISIBLE else View.GONE)
-            setTextViewText(R.id.tv_status_message, message)
-            if (row != null) {
-                val first = row.departures.first()
-                setImageViewResource(R.id.iv_badge, badge(row.mode))
-                setInt(R.id.iv_badge, "setColorFilter", row.background)
-                setTextViewText(R.id.tv_line, row.line)
-                setTextColor(R.id.tv_line, row.foreground)
-                setTextViewText(R.id.tv_time, label(context, first, now, timeLeft))
-                setTextColor(R.id.tv_time, stateColor(context, first, old))
-                next?.let { following ->
-                    setTextViewText(R.id.tv_next, context.getString(R.string.widget_then, label(context, following, now, timeLeft)))
-                }
-            }
+    /** What the paddings (17 dp) and the stop's name leave to the rows: a badge's line over a time's */
+    private fun smallRoom(context: Context, height: Int) = height - 17 - WidgetLayout.line(context, 14)
+
+    private fun smallRow(context: Context) = 6 + WidgetLayout.sp(context, 20) + WidgetLayout.line(context, 22)
+
+    private fun smallFits(context: Context, height: Int): Int =
+        if (height <= 0) 1 else (smallRoom(context, height) / smallRow(context)).coerceIn(1, 4)
+
+    private fun small(
+        context: Context, height: Int, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean, oldText: String?,
+    ) = RemoteViews(context.packageName, R.layout.next_departures_small).apply {
+        setTextViewText(R.id.tv_stop_name, stopName)
+        // A second line for a long name, or for the age of old data, where the rows leave one
+        val left = if (height <= 0) 0 else smallRoom(context, height) - rows.size * smallRow(context)
+        setInt(R.id.tv_stop_name, "setMaxLines", if (oldText == null && left >= WidgetLayout.line(context, 14)) 2 else 1)
+        setViewVisibility(R.id.tv_updated, if (oldText != null && rows.isNotEmpty() && left >= WidgetLayout.line(context, 12)) View.VISIBLE else View.GONE)
+        setTextViewText(R.id.tv_updated, oldText.orEmpty())
+        // With a large text, no room for the following departure beside the next one: never a figure cut
+        val both = WidgetLayout.sp(context, 22) <= 25
+        removeAllViews(R.id.rows)
+        rows.forEach { row ->
+            addView(R.id.rows, RemoteViews(context.packageName, R.layout.next_departures_small_row).apply {
+                setRow(context, row, now, timeLeft, oldText != null)
+                val next = if (both) following(context, row, now, timeLeft).firstOrNull() else null
+                setTextViewText(R.id.tv_next, next?.let { label(context, it, now, timeLeft) }.orEmpty())
+            })
         }
+        setViewVisibility(R.id.rows, if (rows.isEmpty()) View.GONE else View.VISIBLE)
+        setViewVisibility(R.id.tv_status_message, if (rows.isEmpty()) View.VISIBLE else View.GONE)
+        setTextViewText(R.id.tv_status_message, message)
+    }
 
     /**
      * In the launcher's widget picker, the widget as it looks with the user's own stop instead of the made-up one of
@@ -339,7 +392,7 @@ class NextDepartures : HomeWidgetProvider() {
         val widgetId = configured.firstOrNull { upcoming(parse(widgetData.getString(key(it, "rows"), null)), now).isNotEmpty() } ?: return
         val rows = upcoming(parse(widgetData.getString(key(widgetId, "rows"), null)), now)
         val stopName = widgetData.getString(key(widgetId, "stop_name"), null).orEmpty()
-        val preview = list(context, widgetData, widgetId, 0, stopName, rows, "", now, timeLeft = false, old = false)
+        val preview = list(context, widgetData, widgetId, 0, 0, stopName, rows, "", now, timeLeft = false, oldText = null)
         try {
             val set = AppWidgetManager.getInstance(context).setWidgetPreview(
                 ComponentName(context, NextDepartures::class.java), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, preview)
