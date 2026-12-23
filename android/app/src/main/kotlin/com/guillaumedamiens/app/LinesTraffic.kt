@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
@@ -140,7 +141,7 @@ class LinesTraffic : HomeWidgetProvider() {
             setViewVisibility(R.id.tv_updated, if (small && oldText == null) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.tv_widget_title, if (small && oldText != null) View.GONE else View.VISIBLE)
             // A single cell high: its line that goes the worst rather than a title over nothing
-            val bare = rows.isNotEmpty() && height in 1 until WidgetLayout.HEADER + WidgetLayout.sp(context, ROW)
+            val bare = height in 1 until WidgetLayout.HEADER + WidgetLayout.sp(context, ROW)
             setViewVisibility(R.id.header, if (bare) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.btn_refresh, if (bare) View.GONE else View.VISIBLE)
             if (bare) {
@@ -154,6 +155,11 @@ class LinesTraffic : HomeWidgetProvider() {
             setViewVisibility(R.id.rows, if (rows.isEmpty()) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.tv_status_message, if (rows.isEmpty()) View.VISIBLE else View.GONE)
             setTextViewText(R.id.tv_status_message, message)
+            if (bare) {
+                // How to add a line, as much of it as one cell holds
+                setTextViewTextSize(R.id.tv_status_message, TypedValue.COMPLEX_UNIT_SP, 12f)
+                setInt(R.id.tv_status_message, "setMaxLines", maxOf(1, (height - 16) / WidgetLayout.line(context, 12)))
+            }
         }
         appWidgetManager.updateAppWidget(widgetId, views)
     }
