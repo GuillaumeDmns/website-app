@@ -246,6 +246,13 @@ abstract final class AppTheme {
           textStyle: WidgetStatePropertyAll(GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600)),
         ),
       ),
+      // Off, a switch is drawn by its outline and its thumb: Material's are the scheme's outline, a hairline here
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) => states.isEmpty ? colors.controlOutline : null),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) || states.contains(WidgetState.disabled) ? null : colors.controlOutline,
+        ),
+      ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: light ? const Color(0xFF1F242B) : const Color(0xFF2C323A),
         contentTextStyle: GoogleFonts.inter(color: Colors.white, fontSize: 15),

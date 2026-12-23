@@ -237,7 +237,8 @@ class FavoriteLinesSection extends ConsumerWidget {
                 if (index > 0) const Divider(indent: 40),
                 InkWell(
                   onTap: () => context.push(Routes.line(line.id)),
-                  child: Padding(
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: minTapTarget),
                     padding: const EdgeInsets.symmetric(vertical: 9),
                     child: Row(
                       children: [

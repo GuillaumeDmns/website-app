@@ -262,7 +262,7 @@ class _AddTripLine extends StatelessWidget {
     final theme = Theme.of(context);
     final radius = BorderRadius.circular(AppTheme.radius);
     return CustomPaint(
-      foregroundPainter: _DashedBorder(color: theme.colorScheme.outline, radius: AppTheme.radius),
+      foregroundPainter: _DashedBorder(color: context.colors.controlOutline, radius: AppTheme.radius),
       child: Material(
         color: Colors.transparent,
         borderRadius: radius,

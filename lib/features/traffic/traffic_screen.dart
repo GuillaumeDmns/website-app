@@ -8,8 +8,8 @@ import '../../core/api/models.dart';
 import '../../core/utils/disruption_title.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
-import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../app/theme.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -87,7 +87,8 @@ class TrafficScreen extends ConsumerWidget {
                       Theme(
                         data: theme.copyWith(dividerColor: Colors.transparent),
                         child: ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
+                          // In line with the sections' titles
+                          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
                           title: Text(
                             context.l10n.linesWithInformation(informations.length),
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -97,7 +98,7 @@ class TrafficScreen extends ConsumerWidget {
                       ),
                     const SizedBox(height: 8),
                     AppCard(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(16 - _ModeGrid.around, 4, 16 - _ModeGrid.around, 16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -105,7 +106,7 @@ class TrafficScreen extends ConsumerWidget {
                             if (lines.where((line) => line.line.mode == mode).toList() case final modeLines
                                 when modeLines.isNotEmpty)
                               _ModeGrid(mode: mode, lines: modeLines),
-                          const Padding(padding: EdgeInsets.only(top: 18), child: TrafficLegend()),
+                          const Padding(padding: EdgeInsets.fromLTRB(_ModeGrid.around, 18 - _ModeGrid.around, _ModeGrid.around, 0), child: TrafficLegend()),
                         ],
                       ),
                     ),
@@ -126,19 +127,22 @@ class _ModeGrid extends StatelessWidget {
   final TransportMode mode;
   final List<LineTraffic> lines;
 
+  /// Half the room between two badges: it is touched too, each badge being smaller than a finger
+  static const around = 5.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.only(top: 14 - around),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(mode.label, style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(around, 0, around, 8 - around),
+            child: Text(mode.label, style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
+          ),
           Wrap(
-            spacing: 10,
-            runSpacing: 10,
             children: [
               for (final line in lines)
                 Tooltip(
@@ -148,7 +152,11 @@ class _ModeGrid extends StatelessWidget {
                   ),
                   child: InkWell(
                     onTap: () => context.push(Routes.line(line.line.id)),
-                    child: WithSeverity(severity: line.severity, works: line.works, child: LineBadge(line.line, size: 32)),
+                    customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(around),
+                      child: WithSeverity(severity: line.severity, works: line.works, child: LineBadge(line.line, size: 32)),
+                    ),
                   ),
                 ),
             ],
@@ -179,20 +187,25 @@ class _BusLines extends ConsumerWidget {
       BusFilter.mine => myLines,
       BusFilter.all => lines,
     };
+    // Material gives a segment one height whatever the text size: with a large one, the names alone
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     ButtonSegment<BusFilter> segment(BusFilter value, String label, int count) => ButtonSegment(
           value: value,
           // How many under the name: the same two lines in each, never a name cut
-          label: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-              // The segment's own color (light on the one chosen), smaller
-              Text(
-                context.l10n.linesCount(count),
-                style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize, fontWeight: FontWeight.w400),
-              ),
-            ],
-          ),
+          label: largeText
+              ? Semantics(label: '$label, ${context.l10n.linesCount(count)}', excludeSemantics: true, child: SegmentLabel(label))
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SegmentLabel(label),
+                    // The segment's own color (light on the one chosen), smaller
+                    Text(
+                      context.l10n.linesCount(count),
+                      maxLines: 1,
+                      style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize, fontWeight: FontWeight.w400),
+                    ),
+                  ],
+                ),
         );
 
     return Column(
@@ -330,7 +343,7 @@ class TrafficSummaryCard extends ConsumerWidget {
 
     return AppCard(
       onTap: () => context.push(Routes.traffic),
-      padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Semantics(
         button: true,
         label: context.l10n.trafficTitle,

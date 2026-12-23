@@ -153,7 +153,7 @@ class JourneyCard extends ConsumerWidget {
                     ),
                     // The order of the list, read here
                     TextSpan(
-                      text: ' ·\u00a0${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}',
+                      text: '\u00a0· ${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}',
                       style: TextStyle(color: scheme.onSurface),
                     ),
                   ]),
@@ -223,9 +223,8 @@ class SectionsStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final works = ref.watch(lineWorksProvider);
     final severities = ref.watch(lineSeveritiesProvider);
+    final works = ref.watch(lineWorksProvider);
     final items = <Widget>[];
 
     for (final section in journey.sections) {
@@ -238,18 +237,21 @@ class SectionsStrip extends ConsumerWidget {
               severity: switch (severities[section.line!.id]) {
                 DisruptionSeverity.info => null,
                 final severity => severity,
-              works: works.contains(section.line!.id) && (severities[section.line!.id] ?? DisruptionSeverity.info) != DisruptionSeverity.info,
               },
+              works: works.contains(section.line!.id) && (severities[section.line!.id] ?? DisruptionSeverity.info) != DisruptionSeverity.info,
               dotSize: 12,
               child: badge,
             ),
           ),
+        // The way itself, walked or ridden from end to end: its minutes are the journey's, said in large by it
+        SectionKind.walk || SectionKind.bike when journey.sections.length == 1 =>
+          Icon(moveIcon(section.kind), size: 20, color: context.colors.muted),
         SectionKind.walk || SectionKind.bike when section.duration >= 60 => MoveMinutes(section: section),
         _ => null,
       };
       if (item != null) {
         if (items.isNotEmpty) {
-          items.add(Icon(Icons.chevron_right, size: 16, color: scheme.outline));
+          items.add(Icon(Icons.chevron_right, size: 16, color: context.colors.controlOutline));
         }
         items.add(item);
       }

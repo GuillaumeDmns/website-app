@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../app/theme.dart';
 import '../../l10n/l10n.dart';
+import 'ui.dart';
 
 /// The app's one way to choose a day: "Aujourd'hui", "Demain", then "Autre date" opening the calendar (the day chosen
 /// there named in its place): the journey's time sheet and a stop's timetable
@@ -33,7 +35,8 @@ class DayChips extends StatelessWidget {
     final days = DateTime(day.year, day.month, day.day).difference(today).inDays;
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      // Each chip's touch band has its own room above and below it, but with a large text, which fills it
+      runSpacing: scaledHeight(context, 36) > minTapTarget ? 6 : 0,
       children: [
         _DayChip(label: context.l10n.timeTodayCapital, selected: days == 0, onTap: () => onChanged(today)),
         _DayChip(
@@ -63,33 +66,35 @@ class _DayChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? theme.colorScheme.primary.withValues(alpha: theme.brightness == Brightness.light ? 0.14 : 0.24) : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: selected ? BorderSide.none : BorderSide(color: theme.colorScheme.outline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 6)],
-                Text(
-                  label,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontSize: 14,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? theme.colorScheme.primary : null,
+    return TapTarget(
+      onTap: onTap,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected ? theme.colorScheme.primary.withValues(alpha: theme.brightness == Brightness.light ? 0.14 : 0.24) : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: selected ? theme.colorScheme.primary : context.colors.controlOutline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 6)],
+                  Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

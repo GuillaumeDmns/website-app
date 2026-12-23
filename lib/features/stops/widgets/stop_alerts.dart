@@ -4,6 +4,7 @@ import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
 import '../../../core/utils/disruption_title.dart';
 import '../../../core/widgets/line_badge.dart';
+import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../traffic/disruption_widgets.dart';
 
@@ -76,23 +77,22 @@ class _StopAlertsState extends State<StopAlerts> {
         side: tint == null ? BorderSide.none : BorderSide(color: tint.withValues(alpha: 0.4)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final row in _all || rows.length <= StopAlerts.shown ? rows : rows.take(StopAlerts.shown - 1)) row,
-            if (!_all && rows.length > StopAlerts.shown)
-              _AlertRow(
-                leading: Icon(Icons.expand_more, size: 20, color: theme.colorScheme.onSurfaceVariant),
-                title: context.l10n.moreAlertsHere(rows.length - StopAlerts.shown + 1),
-                onTap: () => setState(() => _all = true),
-                chevron: false,
-              ),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final row in _all || rows.length <= StopAlerts.shown ? rows : rows.take(StopAlerts.shown - 1)) row,
+          if (!_all && rows.length > StopAlerts.shown)
+            _AlertRow(
+              leading: Icon(Icons.expand_more, size: 20, color: theme.colorScheme.onSurfaceVariant),
+              title: context.l10n.moreAlertsHere(rows.length - StopAlerts.shown + 1),
+              onTap: () => setState(() => _all = true),
+              chevron: false,
+            ),
+        ],
       ),
     );
+  }
+
   List<LineSummary> _badges(Disruption disruption) => disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
 
   String _title(Disruption disruption) => switch ((disruption.title, _badges(disruption))) {
@@ -100,8 +100,6 @@ class _StopAlertsState extends State<StopAlerts> {
         (final title?, [final line]) => titleBeside(line, title),
         (final title?, _) => title,
       };
-
-  }
 
   Widget _leading(BuildContext context, Disruption disruption) {
     final badges = _badges(disruption);
@@ -151,7 +149,8 @@ class _AlertRow extends StatelessWidget {
     final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        constraints: const BoxConstraints(minHeight: minTapTarget),
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         child: Row(
           children: [
