@@ -294,7 +294,7 @@ class NextDepartures : HomeWidgetProvider() {
             // Old: when the data date from, in the warning color, rather than the time of the last fetch alone
             val oldText = if (old) widgetData.getString(key(widgetId, "old"), null) else null
             val shown = rows.take(if (small) smallFits(context, height) else listFits(context, height, rows.size).first)
-            (if (small) small(context, height, stopName, shown, message, now, timeLeft, oldText)
+            (if (small) small(context, width, height, stopName, shown, message, now, timeLeft, oldText)
             else list(context, widgetData, widgetId, width, height, stopName, rows, message, now, timeLeft, oldText)).apply {
                 setContentDescription(R.id.widget_root, description(context, stopName, oldText, shown, message, now, timeLeft))
                 setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://stop?id=${Uri.encode(stopId)}"))
@@ -337,11 +337,18 @@ class NextDepartures : HomeWidgetProvider() {
         setOnClickPendingIntent(R.id.btn_refresh, refreshIntent(context))
         val (fits, large) = listFits(context, height, rows.size)
         val narrow = width > 0 && width < NARROW_WIDTH * WidgetLayout.sp(context, 16) / 16
+        // The destinations whole on two lines where every row has the room ("Marne-…" three cells wide otherwise)
+        val wholeNames = large &&
+            rows.size * (WidgetLayout.sp(context, 46) + WidgetLayout.line(context, 15)) <= height - WidgetLayout.HEADER
         removeAllViews(R.id.rows)
         rows.take(fits).forEach { row ->
             addView(R.id.rows, RemoteViews(context.packageName, if (large) R.layout.next_departures_row_large else R.layout.next_departures_row).apply {
                 setRow(context, row, now, timeLeft, oldText != null)
-                val following = following(context, row, now, timeLeft, if (large) 2 else 1)
+                if (wholeNames) {
+                    setTextViewText(R.id.tv_destination, breakable(row.destination))
+                    setInt(R.id.tv_destination, "setMaxLines", 2)
+                }
+                val following = following(context, row, now, timeLeft, if (large && !narrow) 2 else 1)
                 val shown = following.isNotEmpty() && (large || !narrow)
                 setViewVisibility(R.id.tv_next, if (shown) View.VISIBLE else if (large || narrow) View.GONE else View.INVISIBLE)
                 if (shown) {
@@ -366,18 +373,23 @@ class NextDepartures : HomeWidgetProvider() {
     private fun breakable(name: String) = name.replace("-", "-\u200B")
 
     private fun small(
-        context: Context, height: Int, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean, oldText: String?,
+        context: Context, width: Int, height: Int, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean, oldText: String?,
     ) = RemoteViews(context.packageName, R.layout.next_departures_small).apply {
         setTextViewText(R.id.tv_stop_name, breakable(stopName))
-        // A second line for a long name, or for the age of old data, where the rows leave one
+        // A second line for a long name (about 0.55 em a letter), or for the age of old data, where the rows leave one
         val left = if (height <= 0) 0 else smallRoom(context, height) - rows.size * smallRow(context)
-        setInt(R.id.tv_stop_name, "setMaxLines", if (oldText == null && left >= WidgetLayout.line(context, 14)) 2 else 1)
+        val second = if (oldText != null || stopName.length * WidgetLayout.sp(context, 14) * 0.55 > width - 34) WidgetLayout.line(context, 14) else 0
         setViewVisibility(R.id.tv_updated, if (oldText != null && rows.isNotEmpty() && left >= WidgetLayout.line(context, 12)) View.VISIBLE else View.GONE)
         setTextViewText(R.id.tv_updated, oldText.orEmpty())
         // Then the destinations whole on two lines ("Marne-la-Vallée Chessy") where every row has the room
-        val wholeNames = left - WidgetLayout.line(context, 14) >= rows.size * WidgetLayout.line(context, 13)
-        // With a large text, no room for the following departure beside the next one: never a figure cut
-        val both = WidgetLayout.sp(context, 22) <= 25
+        val names = rows.size * WidgetLayout.line(context, 13)
+        val wholeNames = left - second >= names
+        val stopRoom = left - if (wholeNames) names else 0
+        setInt(R.id.tv_stop_name, "setMaxLines", if (oldText == null && stopRoom >= WidgetLayout.line(context, 14)) 2 else 1)
+        // The following departure beside the next one only where both are whole ("11:04 PM 11:09 PM", a large text): never
+        // a figure cut
+        fun both(first: String, next: String) = width <= 0 ||
+            first.length * WidgetLayout.sp(context, 22) * 0.46 + 8 + next.length * WidgetLayout.sp(context, 13) * 0.5 <= width - 34
         removeAllViews(R.id.rows)
         rows.forEach { row ->
             addView(R.id.rows, RemoteViews(context.packageName, R.layout.next_departures_small_row).apply {
@@ -386,8 +398,8 @@ class NextDepartures : HomeWidgetProvider() {
                     setTextViewText(R.id.tv_destination, breakable(row.destination))
                     setInt(R.id.tv_destination, "setMaxLines", 2)
                 }
-                val next = if (both) following(context, row, now, timeLeft).firstOrNull() else null
-                setTextViewText(R.id.tv_next, next?.let { label(context, it, now, timeLeft) }.orEmpty())
+                val next = following(context, row, now, timeLeft).firstOrNull()?.let { label(context, it, now, timeLeft) }.orEmpty()
+                setTextViewText(R.id.tv_next, if (both(label(context, row.departures.first(), now, timeLeft), next)) next else "")
             })
         }
         setViewVisibility(R.id.rows, if (rows.isEmpty()) View.GONE else View.VISIBLE)
