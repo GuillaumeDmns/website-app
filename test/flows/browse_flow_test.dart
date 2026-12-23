@@ -141,7 +141,7 @@ void main() {
     // From where the user is, about 10 m: an address only how far
     expect(find.byIcon(Icons.local_pharmacy_outlined), findsOneWidget);
     // In minutes on foot, as every distance of the app (audit H6)
-    expect(find.text('Boulevard de Sébastopol · ${currentL10n.minutesOnFoot(2)}'), findsOneWidget);
+    expect(find.text('Boulevard de Sébastopol\u00a0· ${currentL10n.minutesOnFoot(2)}'), findsOneWidget);
     expect(find.text(currentL10n.minutesOnFoot(6)), findsOneWidget);
 
     // Its page, the one of every place: its name and street, then the way there

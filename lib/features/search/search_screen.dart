@@ -437,7 +437,7 @@ class _PlaceTile extends ConsumerWidget {
           final user? => (metersBetween(user, LatLng(place.lat, place.lon)) / 10).round() * 10,
           null => null,
         }));
-    final details = [?place.address, if (meters != null) walkingDistance(meters)].join(' · ');
+    final details = [?place.address, if (meters != null) walkingDistance(meters)].join('\u00a0· ');
 
     return ListTile(
       leading: IconBubble(icon ?? typeIcon, color: icon == null && place.type == PlaceType.stopArea ? scheme.primary : null),
@@ -458,7 +458,8 @@ class _PlaceTile extends ConsumerWidget {
             )
           : details.isEmpty
               ? null
-              : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
+              // On a second line rather than how far it is cut ("Boulevard de Sébastopol · 2 mi…")
+              : Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
       onTap: onTap,
     );
   }
