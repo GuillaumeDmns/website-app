@@ -343,11 +343,19 @@ class NextDepartures : HomeWidgetProvider() {
         // The destinations whole on two lines where every row has the room ("Marne-…" three cells wide otherwise)
         val wholeNames = large &&
             rows.size * (WidgetLayout.sp(context, 46) + WidgetLayout.line(context, 15)) <= height - WidgetLayout.HEADER
+        // In the compact form, the longest destinations on two lines as far as what the rows leave holds them, first ones
+        // first (about 0.5 em a letter beside the badge and the times)
+        val destinationWidth = width - 34 - WidgetLayout.sp(context, 22) - 18 - WidgetLayout.sp(context, 48) - if (narrow) 0 else 48
+        val secondLine = WidgetLayout.line(context, 14) * 2 - WidgetLayout.sp(context, 30)
+        var spare = if (large || height <= 0) 0 else height - WidgetLayout.HEADER - minOf(fits, rows.size) * WidgetLayout.sp(context, 30)
         removeAllViews(R.id.rows)
         rows.take(fits).forEach { row ->
+            val wholeName = wholeNames ||
+                spare >= secondLine && width > 0 && row.destination.length * WidgetLayout.sp(context, 14) * 0.5 > destinationWidth
+            if (wholeName && !large) spare -= secondLine
             addView(R.id.rows, RemoteViews(context.packageName, if (large) R.layout.next_departures_row_large else R.layout.next_departures_row).apply {
                 setRow(context, row, now, timeLeft, oldText != null)
-                if (wholeNames) {
+                if (wholeName) {
                     setTextViewText(R.id.tv_destination, breakable(row.destination))
                     setInt(R.id.tv_destination, "setMaxLines", 2)
                 }
