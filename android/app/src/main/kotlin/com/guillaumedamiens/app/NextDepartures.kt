@@ -270,10 +270,10 @@ class NextDepartures : HomeWidgetProvider() {
 
     private fun render(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int, widgetData: SharedPreferences, now: Long) {
         val stopId = widgetData.getString(key(widgetId, "stop_id"), null)
+        val options = appWidgetManager.getAppWidgetOptions(widgetId)
         val views = if (stopId == null) {
-            choose(context, widgetId)
+            choose(context, options, widgetId)
         } else {
-            val options = appWidgetManager.getAppWidgetOptions(widgetId)
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
             // Portrait height, which phones use; unknown (0) on some old launchers: as placed at first
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
@@ -307,7 +307,10 @@ class NextDepartures : HomeWidgetProvider() {
     }
 
     /** No stop yet: tapping it opens the choice of its stop in the app */
-    private fun choose(context: Context, widgetId: Int) = RemoteViews(context.packageName, R.layout.next_departures_choose).apply {
+    private fun choose(context: Context, options: Bundle, widgetId: Int) = RemoteViews(context.packageName, R.layout.next_departures_choose).apply {
+        // Under its sign
+        WidgetLayout.fitText(this, context, R.id.tv_choose, context.getString(R.string.widget_choose_stop), 14,
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) - 32, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) - 60)
         setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://widget?id=$widgetId"))
     }
 
@@ -405,6 +408,7 @@ class NextDepartures : HomeWidgetProvider() {
         setViewVisibility(R.id.rows, if (rows.isEmpty()) View.GONE else View.VISIBLE)
         setViewVisibility(R.id.tv_status_message, if (rows.isEmpty()) View.VISIBLE else View.GONE)
         setTextViewText(R.id.tv_status_message, message)
+        WidgetLayout.fitText(this, context, R.id.tv_status_message, message, 13, width - 34, smallRoom(context, height))
     }
 
     /**
