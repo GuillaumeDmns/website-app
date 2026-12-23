@@ -82,7 +82,7 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 8),
             child: SegmentedButton<WalkingSpeed>(
-              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label))],
+              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label, among: WalkingSpeed.values.map((speed) => speed.label)))],
               selected: {preferences.walkingSpeed},
               showSelectedIcon: false,
               onSelectionChanged: (speeds) => ref.read(journeyPreferencesProvider.notifier).saveWalkingSpeed(speeds.single),

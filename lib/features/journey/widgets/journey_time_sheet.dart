@@ -285,6 +285,7 @@ class _TimeSheetState extends State<_TimeSheet> {
                                     ),
                                     child: SegmentLabel(
                                       label,
+                                      among: [context.l10n.timeNow, context.l10n.timeLeaveAt, context.l10n.timeArriveBy],
                                       style: theme.textTheme.labelLarge?.copyWith(
                                         fontSize: 14,
                                         fontWeight: _when == choice ? FontWeight.w600 : FontWeight.w500,
