@@ -45,27 +45,32 @@ class _SkeletonCardsState extends State<SkeletonCards> with SingleTickerProvider
       label: context.l10n.loading,
       child: FadeTransition(
         opacity: Tween<double>(begin: 0.45, end: 1).animate(_pulse),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < widget.count; i++)
-              Container(
-                height: widget.height,
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(color: context.colors.card, borderRadius: BorderRadius.circular(AppTheme.radius)),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(height: 12, width: 140, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6))),
-                    const SizedBox(height: 10),
-                    Container(height: 10, width: 220, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(5))),
-                  ],
+        // Cut below in a place lower than them (over a keyboard, a phone in landscape), as the list to come is
+        child: SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < widget.count; i++)
+                Container(
+                  height: widget.height,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.centerLeft,
+                  decoration: BoxDecoration(color: context.colors.card, borderRadius: BorderRadius.circular(AppTheme.radius)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(height: 12, width: 140, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6))),
+                      const SizedBox(height: 10),
+                      Container(height: 10, width: 220, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(5))),
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

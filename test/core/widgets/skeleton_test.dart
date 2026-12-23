@@ -33,6 +33,16 @@ void main() {
     expect(find.bySemanticsLabel(currentL10n.loading), findsOneWidget);
   });
 
+  testWidgets('in a place lower than them (over a keyboard), the grey cards are cut below', (tester) async {
+    await tester.pumpWidget(app(Column(children: [
+      Expanded(child: AsyncView<int>(value: const AsyncValue.loading(), data: (value) => Text('$value'))),
+      const SizedBox(height: 500),
+    ])));
+
+    // An overflow would fail the test
+    expect(tester.getSize(find.byType(SkeletonCards)).height, 100);
+  });
+
   testWidgets('tells how fresh the data is', (tester) async {
     final clock = StreamController<DateTime>();
     addTearDown(clock.close);
