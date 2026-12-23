@@ -436,7 +436,7 @@ class _StopTile extends StatelessWidget {
             ? null
             : Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Wrap(spacing: 4, runSpacing: 4, children: [for (final line in lines.take(12)) LineBadge(line, size: 18)]),
+                child: Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: stopLineBadges(context, lines)),
               ),
         onTap: onTap,
       );
