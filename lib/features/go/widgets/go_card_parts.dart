@@ -93,7 +93,7 @@ class GoCardHeader extends StatelessWidget {
   /// shown over a number only ("maintenant" says itself)
   final String? figureLabel;
 
-  /// Under the unit: the platform
+  /// Under the figure: the platform
   final String? note;
   final bool live;
   final bool done;
@@ -175,8 +175,16 @@ class GoCardHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (label case final label?) Text(label, style: unitStyle),
-                Text(figure!, style: figureStyle),
-                if (unit case final unit?) Text(unit, style: unitStyle),
+                // `5 min` on one line, as every time of the app
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(figure!, style: figureStyle),
+                    if (unit case final unit?) ...[const SizedBox(width: 3), Text(unit, style: unitStyle)],
+                  ],
+                ),
                 if (note case final note?) Text(note, style: unitStyle),
               ],
             ),
