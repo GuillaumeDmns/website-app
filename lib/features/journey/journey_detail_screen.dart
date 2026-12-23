@@ -200,7 +200,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                       TextSpan(children: [
                         TextSpan(text: formatDuration(journey.duration)),
                         TextSpan(
-                          text: '\u00a0· ${context.l10n.arrivalAt(formatClock(journey.arrival)).replaceAll(' ', '\u00a0')}',
+                          text: ' · ${context.l10n.arrivalAt(formatClock(journey.arrival))}',
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, letterSpacing: 0, color: context.colors.muted),
                         ),
                       ]),

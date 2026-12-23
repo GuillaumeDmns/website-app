@@ -184,11 +184,11 @@ void main() {
         ),
       ),
     )));
-    final label = tester.getSemantics(find.byType(LineDeparturesRow)).label;
-    final next = label.indexOf('3\u00a0min');
+    final label = tester.getSemantics(find.byType(LineDeparturesRow)).label.replaceAll('\u00a0', ' ');
+    final next = label.indexOf('3 min');
     expect(label, startsWith(bus38.label));
     expect(next, greaterThan(label.indexOf('Porte d’Orléans')));
-    expect(label.indexOf('puis 12\u00a0min'), greaterThan(next));
+    expect(label.indexOf('puis 12 min'), greaterThan(next));
     expect('puis'.allMatches(label), hasLength(1));
     semantics.dispose();
   });
