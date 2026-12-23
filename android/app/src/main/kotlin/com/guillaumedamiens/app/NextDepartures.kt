@@ -351,21 +351,30 @@ class NextDepartures : HomeWidgetProvider() {
     private fun smallFits(context: Context, height: Int): Int =
         if (height <= 0) 1 else (smallRoom(context, height) / smallRow(context)).coerceIn(1, 4)
 
+    /** A name on two lines: Android doesn't end one after a hyphen by itself ("Saint-Germain-en-La / ye") */
+    private fun breakable(name: String) = name.replace("-", "-\u200B")
+
     private fun small(
         context: Context, height: Int, stopName: String, rows: List<Row>, message: String, now: Long, timeLeft: Boolean, oldText: String?,
     ) = RemoteViews(context.packageName, R.layout.next_departures_small).apply {
-        setTextViewText(R.id.tv_stop_name, stopName)
+        setTextViewText(R.id.tv_stop_name, breakable(stopName))
         // A second line for a long name, or for the age of old data, where the rows leave one
         val left = if (height <= 0) 0 else smallRoom(context, height) - rows.size * smallRow(context)
         setInt(R.id.tv_stop_name, "setMaxLines", if (oldText == null && left >= WidgetLayout.line(context, 14)) 2 else 1)
         setViewVisibility(R.id.tv_updated, if (oldText != null && rows.isNotEmpty() && left >= WidgetLayout.line(context, 12)) View.VISIBLE else View.GONE)
         setTextViewText(R.id.tv_updated, oldText.orEmpty())
+        // Then the destinations whole on two lines ("Marne-la-Vallée Chessy") where every row has the room
+        val wholeNames = left - WidgetLayout.line(context, 14) >= rows.size * WidgetLayout.line(context, 13)
         // With a large text, no room for the following departure beside the next one: never a figure cut
         val both = WidgetLayout.sp(context, 22) <= 25
         removeAllViews(R.id.rows)
         rows.forEach { row ->
             addView(R.id.rows, RemoteViews(context.packageName, R.layout.next_departures_small_row).apply {
                 setRow(context, row, now, timeLeft, oldText != null)
+                if (wholeNames) {
+                    setTextViewText(R.id.tv_destination, breakable(row.destination))
+                    setInt(R.id.tv_destination, "setMaxLines", 2)
+                }
                 val next = if (both) following(context, row, now, timeLeft).firstOrNull() else null
                 setTextViewText(R.id.tv_next, next?.let { label(context, it, now, timeLeft) }.orEmpty())
             })
