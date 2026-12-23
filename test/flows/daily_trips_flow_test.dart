@@ -52,7 +52,7 @@ void main() {
     await tapOn(tester, find.byTooltip(currentL10n.dailyTripReverse));
     expect(find.text(currentL10n.dailyTripsTitle), findsOneWidget);
     expect(find.text(currentL10n.dailyTripName('10 Rue de Rivoli', currentL10n.work)), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^Dans \d+ min$')), findsNothing);
+    expect(find.textContaining(RegExp(r'^Dans \d+\u00a0min$')), findsNothing);
     // The times at the station: the métro's next departures from Châtelet, to know when to leave without a sum
     expect(find.bySemanticsLabel(RegExp('${RegExp.escape(currentL10n.dailyTripAtStop('Châtelet', ''))}\\d\\d:\\d\\d')), findsOneWidget);
     // Another trip can be added from the title
@@ -96,7 +96,7 @@ void main() {
       now: saved,
     );
     final store = MemoryStore({'favorites': [home.toJson(), work.toJson()], DailyTrips.key: [trip.toJson()]});
-    final leaveIn = find.textContaining(RegExp('^(Dans \\d+ min|${currentL10n.leaveNowShort})\$'));
+    final leaveIn = find.textContaining(RegExp('^(Dans \\d+\u00a0min|${currentL10n.leaveNowShort})\$'));
     // At 1 p.m. whatever the time the test runs at: no trip suggested then (the way to work in the morning, home in the
     // evening, would be that card, under its heading rather than its name), the métro leaving 7, 12 and 17 min later
     // and running all night (no last one to leave before)

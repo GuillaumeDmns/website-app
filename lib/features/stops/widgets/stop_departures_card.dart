@@ -120,7 +120,7 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
   final joined = items.length == 1
       ? items.single
       : '${items.sublist(0, items.length - 1).join(', ')} ${currentL10n.and} ${items.last}';
-  return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
+  return currentL10n.thenDepartures(allMinutes ? '$joined\u00a0min' : joined);
 }
 
 /// Whether a short train among [rows] (a line's at a stop) is worth saying: only when another one is said long, not when

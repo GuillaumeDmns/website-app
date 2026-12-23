@@ -283,7 +283,7 @@ void main() {
     await tapOn(tester, find.byType(LineVehicleMark));
     expect(find.text(currentL10n.towards('Nation')), findsNWidgets(3));
     expect(find.textContaining(formatClock(now.add(const Duration(seconds: 150)))), findsOneWidget);
-    await tapOn(tester, find.textContaining('Gare de Lyon · 3 min'));
+    await tapOn(tester, find.textContaining('Gare de Lyon · 3\u00a0min'));
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
 
     await closeApp(tester);
