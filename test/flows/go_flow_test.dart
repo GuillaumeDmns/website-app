@@ -637,7 +637,7 @@ void main() {
     final walk = tracker.steps[2];
     final shown = tester
         .widgetList<Text>(find.descendant(of: find.byType(GoWalkCard), matching: find.byType(Text)))
-        .map((text) => RegExp(r'^(\d+) m').firstMatch(text.data ?? '')?.group(1))
+        .map((text) => RegExp(r'^(\d+)\u00a0m').firstMatch(text.data ?? '')?.group(1))
         .nonNulls
         .map(int.parse)
         .first;
