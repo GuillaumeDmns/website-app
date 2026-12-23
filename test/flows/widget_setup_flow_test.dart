@@ -11,6 +11,7 @@ import 'package:website_app/features/home_widget/android_widgets.dart';
 import 'package:website_app/features/home_widget/widget_setup_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/android_text_scaler.dart';
 import '../support/fake_backend.dart';
 import '../support/fake_home_widget.dart';
 import '../support/memory_store.dart';
@@ -60,11 +61,21 @@ void main() {
     expect(backend.requestsTo('/api/v2/search').last.queryParameters, isNot(contains('lat')));
     await tapOn(tester, find.text('Châtelet (Paris)'));
 
-    // Its lines, all of them at first
+    // Its lines, all of them at first, as the widget will show them
     expect(find.text(currentL10n.widgetSetupLines), findsOneWidget);
+    Finder preview(Finder what) => find.descendant(of: find.byType(WidgetPreview), matching: what);
+    final requests = backend.requestsTo('/api/v2/stops/IDFM:70001/departures').length;
+    expect(tester.widgetList<LineBadge>(preview(find.byType(LineBadge))).map((badge) => badge.line.id).toSet(), hasLength(greaterThan(1)));
+    // Clock times: the widget can't be drawn every minute yet
+    expect(preview(find.textContaining(RegExp(r'^\d\d:\d\d$'))), findsWidgets);
+    expect(preview(find.textContaining(RegExp(r'min$'))), findsNothing);
     expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, currentL10n.widgetSetupAll)).selected, isTrue);
     await tapOn(tester, lineChip(metro1.id));
     expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, currentL10n.widgetSetupAll)).selected, isFalse);
+
+    // The preview follows, without asking the departures again
+    expect(tester.widgetList<LineBadge>(preview(find.byType(LineBadge))).map((badge) => badge.line.id).toSet(), {metro1.id});
+    expect(backend.requestsTo('/api/v2/stops/IDFM:70001/departures'), hasLength(requests));
 
     // The time left needs Android's exact alarms: the page offers to allow them
     await tapOn(tester, find.text(currentL10n.widgetTimeLeftTitle));
@@ -92,6 +103,7 @@ void main() {
     expect(find.text(currentL10n.widgetSetupFavorites), findsOneWidget);
     await tapOn(tester, find.text(chatelet.name));
     expect(find.text(currentL10n.widgetTimeLeftTitle), findsNothing);
+    expect(find.descendant(of: find.byType(WidgetPreview), matching: find.textContaining(RegExp(r'min$'))), findsWidgets);
     await tapOn(tester, find.text(currentL10n.widgetSetupConfirm));
 
     expect(widgets.data['w9_stop_id'], chatelet.id);
@@ -161,6 +173,18 @@ void main() {
     // Another stop is a tap away
     await tapOn(tester, find.text(currentL10n.widgetSetupChange));
     expect(find.text(currentL10n.widgetSetupTitle), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('with a large text, the button keeps its name on one line, over the change of stop', (tester) async {
+    FakeHomeWidget(widgetIds: [5], data: {'w5_stop_id': chatelet.id, 'w5_stop_name': 'Châtelet'});
+    await pumpApp(tester, standardBackend(), textScaler: const AndroidTextScaler());
+    await open(tester, Routes.widgetSetup(5));
+
+    final confirm = tester.getRect(find.widgetWithText(FilledButton, currentL10n.widgetSetupConfirm));
+    expect(tester.getRect(find.text(currentL10n.widgetSetupChange)).top, greaterThanOrEqualTo(confirm.bottom));
+    expect(tester.takeException(), isNull);
 
     await closeApp(tester);
   });

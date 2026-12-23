@@ -10,6 +10,8 @@ import '../../app/routes.dart';
 import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
+import '../../core/location/location_providers.dart' show nowProvider;
+import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
@@ -341,6 +343,16 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                         ],
                       ),
                     ),
+                  if (lines.isNotEmpty) ...[
+                    SectionTitle(context.l10n.widgetSetupPreview, padding: const EdgeInsets.fromLTRB(0, 16, 0, 8)),
+                    WidgetPreview(
+                      stopName: _stop!.name,
+                      departures: departures,
+                      lines: _lines,
+                      directions: _directions,
+                      timeLeft: timeLeft ?? false,
+                    ),
+                  ],
                   SectionTitle(context.l10n.widgetSetupLines, padding: const EdgeInsets.fromLTRB(0, 16, 0, 8)),
                   if (lines.isEmpty)
                     Text(context.l10n.widgetSetupNoLine, style: TextStyle(color: scheme.onSurfaceVariant))
@@ -393,26 +405,159 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Row(
-                children: [
-                  TextButton(
-                    onPressed: () => setState(() => _stop = null),
-                    child: Text(context.l10n.widgetSetupChange),
-                  ),
-                  const SizedBox(width: 12),
-                  // The theme's buttons take the whole width they are given
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _saving ? null : () => _save(departures),
-                      child: Text(context.l10n.widgetSetupConfirm),
-                    ),
-                  ),
-                ],
-              ),
+              child: switch ((
+                TextButton(
+                  onPressed: () => setState(() => _stop = null),
+                  child: Text(context.l10n.widgetSetupChange),
+                ),
+                FilledButton(
+                  onPressed: _saving ? null : () => _save(departures),
+                  child: Text(context.l10n.widgetSetupConfirm, textAlign: TextAlign.center),
+                ),
+              )) {
+                // Side by side, a large text left the button its name on three lines, cut by its round ends
+                (final change, final confirm) when MediaQuery.textScalerOf(context).scale(14) > 14 * 1.25 =>
+                  Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [confirm, change]),
+                // The theme's buttons take the whole width they are given
+                (final change, final confirm) => Row(children: [change, const SizedBox(width: 12), Expanded(child: confirm)]),
+              },
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// The widget as it will be with what is chosen under it, from the departures the page has already: its look at its first
+/// size (`NextDepartures.kt`: two rows in large, more in smaller ones), its times as the widget can say them
+/// ([timeLeft]: "4 min", else the clock time)
+@visibleForTesting
+class WidgetPreview extends ConsumerWidget {
+  const WidgetPreview({
+    super.key,
+    required this.stopName,
+    required this.departures,
+    required this.lines,
+    required this.directions,
+    required this.timeLeft,
+  });
+
+  final String stopName;
+  final StopDepartures departures;
+  final Set<String>? lines;
+  final Map<String, WidgetDirection> directions;
+  final bool timeLeft;
+
+  static const _maxRows = 4;
+  static const _maxLargeRows = 2;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(nowProvider).value ?? DateTime.now();
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    int minutes(Departure departure) => departure.time.difference(now).inMinutes;
+    String label(Departure departure, {bool? inMinutes}) => switch (minutes(departure)) {
+          < 1 when inMinutes ?? timeLeft => '<\u00a0${l10n.minutesShort(1)}',
+          final left when left < 60 && (inMinutes ?? timeLeft) => l10n.minutesShort(left),
+          _ => formatClock(departure.time),
+        };
+    // One unit in the sentence, as on the widget
+    String? then(List<Departure> following) {
+      final inMinutes = timeLeft && following.every((departure) => minutes(departure) < 60);
+      final labels = [for (final departure in following) label(departure, inMinutes: inMinutes)];
+      return labels.isEmpty ? null : l10n.thenDepartures(labels.join(' ${l10n.and} '));
+    }
+
+    final rows = [
+      for (final group in widgetDepartures(departures, lines: lines, directions: directions))
+        if (group.upcoming.where((departure) => departure.time.isAfter(now)).toList() case final upcoming when upcoming.isNotEmpty)
+          (line: group.line, upcoming: upcoming),
+    ];
+    final large = rows.length <= _maxLargeRows;
+    // The following time leaves its room to the destination with a large text
+    final roomForNext = MediaQuery.textScalerOf(context).scale(14) <= 14 * 1.25;
+    return Container(
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The page's title says it already
+          ExcludeSemantics(
+            child: Text(
+              stopName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(l10n.widgetNoDeparture, style: TextStyle(color: scheme.onSurfaceVariant)),
+            ),
+          for (final (:line, :upcoming) in rows.take(_maxRows))
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: large ? 6 : 4),
+              child: MergeSemantics(
+                child: Row(
+                  children: [
+                    // The destinations in line, whatever the badges' widths
+                    ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: large ? 34 : 29),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: 1,
+                        child: LineBadge(line.line, size: large ? 26 : 22),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(line.destination, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          if (large)
+                            if (then(upcoming.skip(1).take(2).toList()) case final following?)
+                              Text(following, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      label(upcoming.first),
+                      style: TextStyle(
+                        fontSize: large ? 20 : 16,
+                        fontWeight: FontWeight.w600,
+                        color: upcoming.first.late
+                            ? context.colors.delayed
+                            : upcoming.first.realtime
+                                ? context.colors.live
+                                : null,
+                      ),
+                    ),
+                    if (!large && roomForNext)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 52),
+                        child: Text(
+                          upcoming.skip(1).map(label).where((text) => text != label(upcoming.first)).firstOrNull ?? '',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
