@@ -35,6 +35,11 @@ void main() {
 
     expect(text, 'C01371|1|FFCD00|000000|metro\nC01742|A|EB2132|FFFFFF|rer\nC02000|38|82C8E6|000000|bus\nC01389|T3a|FF7E2E|000000|tram\n');
     expect(readTrafficWidgetLines(text), [metro1.copyWith(longName: null), rerA.copyWith(longName: null), bus38.copyWith(longName: null), tram3a]);
+    // The buses replacing a train share its name and color, never its badge
+    final replacing = rerA.copyWith(id: 'C09999', longName: null, mode: TransportMode.bus, replacement: true);
+    final replacingText = trafficWidgetLines([Favorite(id: 9, kind: FavoriteKind.line, line: replacing)]);
+    expect(replacingText, 'C09999|A|EB2132|FFFFFF|replacement\n');
+    expect(readTrafficWidgetLines(replacingText), [replacing]);
     expect(readTrafficWidgetLines(null), isEmpty);
     expect(readTrafficWidgetLines('broken\n'), isEmpty);
   });

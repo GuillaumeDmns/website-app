@@ -5,6 +5,7 @@ import '../../core/api/mobility_api.dart';
 import '../../core/api/models.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
+import 'android_widgets.dart';
 
 /// Android's "Mes lignes" widget (`LinesTraffic.kt`): the traffic of the user's favorite lines, the worst first. No
 /// setup: every such widget shows the same lines. What it reads is kept by home_widget, as strings:
@@ -26,7 +27,7 @@ String _field(String? value) => (value ?? '').replaceAll('|', '/').replaceAll('\
 String trafficWidgetLines(List<Favorite> favorites) => [
       for (final favorite in favorites)
         if (favorite.line case final line? when favorite.kind == FavoriteKind.line && line.id.isNotEmpty)
-          '${[_field(line.id), _field(line.name), _field(line.color), _field(line.textColor), line.mode.name].join('|')}\n',
+          '${[_field(line.id), _field(line.name), _field(line.color), _field(line.textColor), widgetBadge(line)].join('|')}\n',
     ].join();
 
 /// The lines [trafficWidgetLines] wrote
@@ -40,6 +41,7 @@ List<LineSummary> readTrafficWidgetLines(String? text) => [
             color: color.isEmpty ? null : color,
             textColor: textColor.isEmpty ? null : textColor,
             mode: TransportMode.values.asNameMap()[mode] ?? TransportMode.bus,
+            replacement: mode == replacementBadge,
           ),
     ];
 
@@ -79,7 +81,7 @@ String trafficWidgetRows(List<LineSummary> lines, List<LineTraffic> traffic) {
       _field(row.line.name),
       _field(row.line.color),
       _field(row.line.textColor),
-      row.line.mode.name,
+      widgetBadge(row.line),
       row.state,
       row.state == 'n' ? '' : _field(row.traffic?.titles.firstOrNull),
     ].join('|');

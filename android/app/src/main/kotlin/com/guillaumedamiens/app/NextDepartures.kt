@@ -147,13 +147,6 @@ class NextDepartures : HomeWidgetProvider() {
         .filter { it.departures.isNotEmpty() }
         .sortedBy { it.departures.first().at }
 
-    /** The IDFM shape of a line's badge: round metro, rounded RER and train, square bus and tram */
-    private fun badge(mode: String): Int = when (mode) {
-        "metro" -> R.drawable.widget_badge_round
-        "bus", "noctilien", "tram" -> R.drawable.widget_badge_bus
-        else -> R.drawable.widget_badge_rail
-    }
-
     /** "4 min" within the hour when the widget is drawn every minute, else the clock time in the device's format */
     private fun label(context: Context, departure: Departure, now: Long, timeLeft: Boolean): String {
         val minutes = (departure.at - now) / 60_000
@@ -206,10 +199,7 @@ class NextDepartures : HomeWidgetProvider() {
     /** The badge, the destination and the next departure, the same in every row's layout */
     private fun RemoteViews.setRow(context: Context, row: Row, now: Long, timeLeft: Boolean, old: Boolean) {
         val first = row.departures.first()
-        setImageViewResource(R.id.iv_badge, badge(row.mode))
-        setInt(R.id.iv_badge, "setColorFilter", row.background)
-        setTextViewText(R.id.tv_line, row.line)
-        setTextColor(R.id.tv_line, row.foreground)
+        WidgetLayout.setBadge(this, row.line, row.mode, row.background, row.foreground)
         setTextViewText(R.id.tv_destination, row.destination)
         setTextViewText(R.id.tv_time, label(context, first, now, timeLeft))
         setTextColor(R.id.tv_time, stateColor(context, first, old))
