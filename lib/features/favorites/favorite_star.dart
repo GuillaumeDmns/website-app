@@ -305,36 +305,40 @@ Future<void> showFavoriteMenu(BuildContext context, WidgetRef ref, FavoriteTarge
     // Above the whole app, not inside the panel or the bottom sheet
     useRootNavigator: true,
     showDragHandle: true,
+    // As high as its lines, scrolled when they don't fit (landscape, large text)
+    isScrollControlled: true,
     builder: (context) {
       final theme = Theme.of(context);
       return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(name, style: theme.textTheme.titleSmall),
-              subtitle: place != null && place.kind != FavoriteKind.place && place.label != null ? Text(place.label!) : null,
-            ),
-            ListTile(
-              leading: Icon(saved == null ? Icons.star_border : Icons.star, color: saved == null ? null : context.colors.warning),
-              title: Text(saved == null ? context.l10n.favoriteAdd : context.l10n.favoriteRemove),
-              onTap: () => Navigator.pop(context, () => toggleFavorite(context, ref, target)),
-            ),
-            if (place != null && place.kind == FavoriteKind.place)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                leading: const Icon(Icons.drive_file_rename_outline),
-                title: Text(context.l10n.favoriteRename),
-                onTap: () => Navigator.pop(context, () => renamePlace(context, ref, place)),
+                title: Text(name, style: theme.textTheme.titleSmall),
+                subtitle: place != null && place.kind != FavoriteKind.place && place.label != null ? Text(place.label!) : null,
               ),
-            if (place != null)
               ListTile(
-                leading: const Icon(Icons.edit_location_alt_outlined),
-                title: Text(context.l10n.editAddress),
-                onTap: () => Navigator.pop(context, () => moveSavedPlace(context, ref, place)),
+                leading: Icon(saved == null ? Icons.star_border : Icons.star, color: saved == null ? null : context.colors.warning),
+                title: Text(saved == null ? context.l10n.favoriteAdd : context.l10n.favoriteRemove),
+                onTap: () => Navigator.pop(context, () => toggleFavorite(context, ref, target)),
               ),
-            for (final item in more)
-              ListTile(leading: Icon(item.icon), title: Text(item.label), onTap: () => Navigator.pop(context, item.onTap)),
-          ],
+              if (place != null && place.kind == FavoriteKind.place)
+                ListTile(
+                  leading: const Icon(Icons.drive_file_rename_outline),
+                  title: Text(context.l10n.favoriteRename),
+                  onTap: () => Navigator.pop(context, () => renamePlace(context, ref, place)),
+                ),
+              if (place != null)
+                ListTile(
+                  leading: const Icon(Icons.edit_location_alt_outlined),
+                  title: Text(context.l10n.editAddress),
+                  onTap: () => Navigator.pop(context, () => moveSavedPlace(context, ref, place)),
+                ),
+              for (final item in more)
+                ListTile(leading: Icon(item.icon), title: Text(item.label), onTap: () => Navigator.pop(context, item.onTap)),
+            ],
+          ),
         ),
       );
     },

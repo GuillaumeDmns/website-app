@@ -201,49 +201,60 @@ class _StopBlockLinesState extends ConsumerState<_StopBlockLines> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(departures.stop.name, style: theme.textTheme.titleMedium),
-                SectionTitle(context.l10n.blockLinesTitle, padding: const EdgeInsets.fromLTRB(0, 12, 0, 8)),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilterChip(
-                      label: Text(context.l10n.blockAllLines),
-                      selected: _lines == null,
-                      onSelected: (_) => setState(() {
-                        _lines = null;
-                        _destinations = null;
-                      }),
-                    ),
-                    for (final line in lines.values)
-                      FilterChip(
-                        tooltip: line.label,
-                        label: LineBadge(line, size: 24),
-                        selected: _lines?.contains(line.id) ?? false,
-                        onSelected: (_) => _toggleLine(line.id),
-                      ),
-                  ],
-                ),
-                if (single != null && destinations.isNotEmpty) ...[
-                  SectionTitle(context.l10n.blockDirectionsTitle, padding: const EdgeInsets.fromLTRB(0, 16, 0, 8)),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilterChip(
-                        label: Text(context.l10n.blockAllDirections),
-                        selected: _destinations == null,
-                        onSelected: (_) => setState(() => _destinations = null),
-                      ),
-                      for (final destination in destinations)
-                        FilterChip(
-                          label: Text(context.l10n.towards(destination)),
-                          selected: _destinations?.contains(destination) ?? false,
-                          onSelected: (_) => _toggleDestination(destination),
+                // Scrolled when it doesn't fit (a big stop, landscape, large text): its button always within reach
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(departures.stop.name, style: theme.textTheme.titleMedium),
+                        SectionTitle(context.l10n.blockLinesTitle, padding: const EdgeInsets.fromLTRB(0, 12, 0, 8)),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilterChip(
+                              label: Text(context.l10n.blockAllLines),
+                              selected: _lines == null,
+                              onSelected: (_) => setState(() {
+                                _lines = null;
+                                _destinations = null;
+                              }),
+                            ),
+                            for (final line in lines.values)
+                              FilterChip(
+                                tooltip: line.label,
+                                label: LineBadge(line, size: 24),
+                                selected: _lines?.contains(line.id) ?? false,
+                                onSelected: (_) => _toggleLine(line.id),
+                              ),
+                          ],
                         ),
-                    ],
+                        if (single != null && destinations.isNotEmpty) ...[
+                          SectionTitle(context.l10n.blockDirectionsTitle, padding: const EdgeInsets.fromLTRB(0, 16, 0, 8)),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilterChip(
+                                label: Text(context.l10n.blockAllDirections),
+                                selected: _destinations == null,
+                                onSelected: (_) => setState(() => _destinations = null),
+                              ),
+                              for (final destination in destinations)
+                                FilterChip(
+                                  label: Text(context.l10n.towards(destination)),
+                                  selected: _destinations?.contains(destination) ?? false,
+                                  onSelected: (_) => _toggleDestination(destination),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
+                ),
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: () => Navigator.pop(context, widget.block.filtered(lineIds: _lines, destinations: _destinations)),
