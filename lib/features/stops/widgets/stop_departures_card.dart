@@ -120,7 +120,7 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
   final joined = items.length == 1
       ? items.single
       : '${items.sublist(0, items.length - 1).join(', ')} ${currentL10n.and} ${items.last}';
-  return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
+  return currentL10n.thenDepartures(allMinutes ? '$joined\u00a0min' : joined);
 }
 
 /// A destination's or a stop's name on two lines with a large text rather than cut: `Marne-la-Vallée C…`

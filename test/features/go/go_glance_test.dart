@@ -176,7 +176,7 @@ void main() {
     // A time before the action (G6): the 8:06 in 2 min
     expect((glance.hero, glance.heroUnit, glance.heroLabel), ('2', currentL10n.minutesUnit, currentL10n.goFigureLeaves));
     expect(glance.place, startsWith('RER A · '));
-    expect(glance.place, matches(RegExp(r'\d m\b')));
+    expect(glance.place, matches(RegExp(r'\d\u00a0m\b')));
     expect(glance.tone, GoTone.warn);
   });
 
@@ -186,7 +186,7 @@ void main() {
     expect(update.title, goGlance(walking, at(0), turns: false).action);
     final arrived = state(tracker.initial().copyWith(phase: GoPhase.arrived, step: 3));
     expect(goLiveUpdate(arrived, at(20)).chip, isEmpty);
-    expect(goLiveUpdate(arrived, at(20)).status, isNot(contains('0 min')));
+    expect(goLiveUpdate(arrived, at(20)).status, isNot(contains('0\u00a0min')));
   });
 
   test('a warning holds 20 s: no flicker back to the walk, the weightier one kept', () {
