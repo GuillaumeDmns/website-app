@@ -6,10 +6,12 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/day_chips.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/widgets/ui.dart';
 import 'package:website_app/features/bikes/bike_widgets.dart';
+import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/features/journey/widgets/journey_timeline.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -133,5 +135,14 @@ void main() {
         expect(tester.takeException(), isNull);
       }
     }
+  });
+
+  testWidgets('a way walked from end to end says its duration once', (tester) async {
+    final start = DateTime.utc(2026, 11, 14, 7);
+    final journey = JourneyOption(departure: start, arrival: start.add(const Duration(hours: 2)), duration: 7200, sections: [walk(start, 7200)]);
+    await tester.pumpWidget(ProviderScope(child: page(JourneyCard(journey: journey, now: start, onTap: () {}))));
+    expect(find.text(formatDuration(7200)), findsOneWidget);
+    expect(find.text('120'), findsNothing);
+    expect(find.byIcon(Icons.directions_walk), findsOneWidget);
   });
 }
