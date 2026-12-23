@@ -289,6 +289,18 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets("the header's figure with its unit on one line, as every time of the app", (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)));
+
+    final label = tester.getRect(find.text(currentL10n.goFigureArrives));
+    final unit = find.text(currentL10n.minutesUnit).evaluate().map((e) => tester.getRect(find.byElementPredicate((other) => other == e)));
+    // The one of the header, against the same edge as its label, right under it
+    final own = unit.where((rect) => (rect.right - label.right).abs() < 1 && rect.top > label.top).first;
+    expect(own.top - label.bottom, lessThan(20));
+
+    await closeApp(tester);
+  });
+
   testWidgets('a small phone (360 dp): the figure under the title too, which keeps its line', (tester) async {
     await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)), size: const Size(360, 740));
 
