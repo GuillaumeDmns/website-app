@@ -11,6 +11,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/utils/geo.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/journey/journey_labels.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_instruction.dart';
@@ -306,6 +307,15 @@ void main() {
     expect(own.top - label.bottom, lessThan(20));
 
     await closeApp(tester);
+  });
+
+  testWidgets("on board from the start (\"Je suis à bord\"): the ride's first stop isn't said the user's", (tester) async {
+    for (final (type, said) in [(null, findsOneWidget), (aboardJourneyType, findsNothing)]) {
+      final state = followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0));
+      await openGo(tester, state.copyWith(tracker: GoTracker(plan.copyWith(type: type))));
+      expect(find.descendant(of: find.byType(GoRideCard), matching: find.textContaining(currentL10n.rideYourStop)), said);
+      await closeApp(tester);
+    }
   });
 
   testWidgets('a small phone (360 dp): the figure under the title too, which keeps its line', (tester) async {
