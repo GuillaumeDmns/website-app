@@ -1,4 +1,5 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,6 +11,7 @@ import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/widgets/ui.dart';
 import 'package:website_app/features/bikes/bike_widgets.dart';
 import 'package:website_app/features/journey/widgets/journey_timeline.dart';
+import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../../support/android_text_scaler.dart';
@@ -115,5 +117,21 @@ void main() {
     await show(8);
     expect(find.byType(LineBadge), findsNWidgets(8));
     expect(find.textContaining('+'), findsNothing);
+  });
+
+  testWidgets("a departure's destination on two lines rather than cut", (tester) async {
+    final now = DateTime.utc(2026, 11, 14, 7);
+    const destination = 'Marne-la-Vallée Chessy';
+    final next = departure(now.add(const Duration(minutes: 12)));
+    for (final row in [
+      LineDeparturesRow(now: now, row: LineDepartures(line: rerA, destination: destination, departures: [next])),
+      TrainDepartureRow(now: now, line: rerA, destination: destination, departure: next.copyWith(mission: 'QIKY')),
+    ]) {
+      for (final large in [true, false]) {
+        await tester.pumpWidget(ProviderScope(child: page(row, large: large)));
+        expect(tester.widget<Text>(find.text(destination)).maxLines, large ? 2 : 1, reason: '${row.runtimeType}');
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 }
