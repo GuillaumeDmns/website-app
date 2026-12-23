@@ -18,22 +18,22 @@ void main() {
   group('the departures after the first one', () {
     test('their minutes counted once', () {
       final departures = [for (final minutes in [7, 12, 47]) departure(inMinutes(minutes))];
-      expect(followingDepartures(departures, now), 'puis 12 et 47 min');
-      expect(followingDepartures(departures.take(2).toList(), now), 'puis 12 min');
-      expect(followingDepartures(departures, now, count: 1), 'puis 12 min');
+      expect(followingDepartures(departures, now), 'puis 12 et 47\u00a0min');
+      expect(followingDepartures(departures.take(2).toList(), now), 'puis 12\u00a0min');
+      expect(followingDepartures(departures, now, count: 1), 'puis 12\u00a0min');
     });
 
     test('on the scale of nearness, lowered within the sentence; the same one twice said once', () {
       final atPlatform = Departure(time: now.add(const Duration(seconds: 10)), realtime: true, atStop: true);
       expect(
         followingDepartures([departure(inMinutes(1)), atPlatform, departure(inMinutes(10))], now, mode: TransportMode.metro),
-        'puis à quai et 10 min',
+        'puis à quai et 10\u00a0min',
       );
       expect(
         followingDepartures([departure(inMinutes(1)), Departure(time: now.add(const Duration(seconds: 50)), realtime: true)], now),
         'puis en approche',
       );
-      expect(followingDepartures([departure(inMinutes(1)), departure(inMinutes(2)), departure(inMinutes(2))], now), 'puis 2 min ×2');
+      expect(followingDepartures([departure(inMinutes(1)), departure(inMinutes(2)), departure(inMinutes(2))], now), 'puis 2\u00a0min ×2');
     });
 
     test('none after it: nothing', () {
@@ -50,7 +50,7 @@ void main() {
       ];
       expect(followingDepartures(departures, now), 'puis ${formatClock(departures[2].time)} et ${formatClock(departures[3].time)}');
       // Within the hour, minutes
-      expect(followingDepartures(departures.take(3).toList(), now), 'puis 58 min');
+      expect(followingDepartures(departures.take(3).toList(), now), 'puis 58\u00a0min');
     });
   });
 
@@ -98,14 +98,14 @@ void main() {
         )));
     String details() => tester.widget<Text>(find.byWidgetPredicate((widget) => widget is Text && widget.textSpan != null)).textSpan!.toPlainText();
     await show(departures[2]);
-    expect(details(), '${currentL10n.lastDepartureAt(formatClock(departures[2].time))} · puis 12 min');
+    expect(details(), '${currentL10n.lastDepartureAt(formatClock(departures[2].time))} · puis 12\u00a0min');
     // The next but one: nothing in between to list
     await show(departures[1]);
     expect(details(), currentL10n.lastDepartureAt(formatClock(departures[1].time)));
     await show(departures[0]);
     expect(details(), currentL10n.lastDeparture);
     await show(null);
-    expect(details(), 'puis 12 et 47 min');
+    expect(details(), 'puis 12 et 47\u00a0min');
   });
 
   test('a short train said only when another one is long', () {
@@ -132,7 +132,7 @@ void main() {
       ]));
 
       expect(find.text('Gare de Lyon'), findsOneWidget);
-      expect(find.text('puis 12 et 47 min'), findsOneWidget);
+      expect(find.text('puis 12 et 47\u00a0min'), findsOneWidget);
       // Not three times side by side, squeezing the destination
       expect(find.byType(DepartureTime), findsOneWidget);
     });
@@ -142,7 +142,7 @@ void main() {
         departure(inMinutes(15), realtime: false).copyWith(platform: '2'),
         departure(inMinutes(51), realtime: false),
       ]));
-      expect(find.text('puis 51 min · horaire prévu · voie\u00a02'), findsOneWidget);
+      expect(find.text('puis 51\u00a0min · horaire prévu · voie\u00a02'), findsOneWidget);
 
       // The whole stop without real time is said above its rows, not on each
       await pump(tester, LineDepartures(line: rerA, destination: 'Saint-Germain-en-Laye', departures: [
@@ -159,7 +159,7 @@ void main() {
         departure(inMinutes(51), realtime: false),
       ]));
 
-      final details = tester.widget<Text>(find.text('puis 51 min · horaire prévu · voie\u00a02'));
+      final details = tester.widget<Text>(find.text('puis 51\u00a0min · horaire prévu · voie\u00a02'));
       expect(details.maxLines, 2);
     });
 

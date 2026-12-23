@@ -52,7 +52,7 @@ String walkingDistance(int meters) =>
     meters <= walkableMeters ? currentL10n.minutesOnFoot(walkingMinutes(meters)) : formatDistance(meters);
 
 String formatDistance(int meters) =>
-    meters < 1000 ? '$meters m' : '${NumberFormat('0.0', currentL10n.localeName).format(meters / 1000)} km';
+    meters < 1000 ? '$meters\u00a0m' : '${NumberFormat('0.0', currentL10n.localeName).format(meters / 1000)}\u00a0km';
 
 /// `12 min`, `1 h 05` (non-breaking spaces: never split across lines)
 String formatDuration(int seconds) {

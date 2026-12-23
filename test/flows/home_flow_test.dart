@@ -224,7 +224,7 @@ void main() {
     await scrollTo(tester, station);
     expect(find.descendant(of: station, matching: find.byType(WalkingDistance)), findsOneWidget);
     expect(find.descendant(of: station, matching: find.text(currentL10n.minutesShort(2))), findsOneWidget);
-    expect(find.descendant(of: station, matching: find.text('99 m')), findsNothing);
+    expect(find.descendant(of: station, matching: find.text('99\u00a0m')), findsNothing);
     await closeApp(tester);
   });
 

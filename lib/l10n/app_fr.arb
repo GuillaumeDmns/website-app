@@ -16,7 +16,7 @@
     "description": "The vehicle is at the platform (metro, train, tram)"
   },
   "departureApproaching": "En approche",
-  "minutesShort": "{minutes} min",
+  "minutesShort": "{minutes} min",
   "@minutesShort": {
     "placeholders": {
       "minutes": {
@@ -26,7 +26,7 @@
   },
   "today": "aujourd'hui",
   "tomorrow": "demain",
-  "errorServerUnreachable": "Hors ligne : le serveur ne répond pas",
+  "errorServerUnreachable": "Hors ligne : le serveur ne répond pas",
   "errorSessionExpired": "Session expirée, reconnectez-vous",
   "errorNotFound": "Introuvable",
   "errorTooManyRequests": "Trop de requêtes, réessayez dans un instant",
@@ -39,7 +39,7 @@
   "updateRequiredOther": "Cette version de l'application n'est plus prise en charge. Installez la dernière version pour continuer.",
   "updateRequiredAction": "Mettre à jour",
   "updateRequiredReload": "Recharger",
-  "homeSearchHint": "Où allez-vous ?",
+  "homeSearchHint": "Où allez-vous ?",
   "homeNearby": "À proximité",
   "filterTrain": "RER · Train",
   "mapKindShown": "{kind} affiché, toucher pour le masquer",
@@ -58,7 +58,7 @@
   "filterBus": "Bus",
   "filterTram": "Tram",
   "nearbyNothingForMode": "Aucun départ de ces types à proximité",
-  "homeNoPosition": "Position indisponible : autour du centre de la carte",
+  "homeNoPosition": "Position indisponible : autour du centre de la carte",
   "nearbySearchedHere": "Recherche autour de ce point",
   "dailyTripsTitle": "Mes trajets",
   "dailyTripReverse": "Trajet retour",
@@ -117,14 +117,14 @@
   "@otherLanguage": {
     "description": "Menu item switching to the other language, written in that language"
   },
-  "nearbyNoStop": "Aucun arrêt à moins de 500 m",
+  "nearbyNoStop": "Aucun arrêt à moins de 500 m",
   "back": "Retour",
   "savePlaceShort": "Enregistrer",
   "placeAlreadySaved": "Enregistré",
   "goThere": "Y aller",
   "departuresNearby": "Départs à proximité",
   "modeMetro": "Métro",
-  "searchPickHint": "{title} : arrêt, adresse, lieu…",
+  "searchPickHint": "{title} : arrêt, adresse, lieu…",
   "@searchPickHint": {
     "placeholders": {
       "title": {
@@ -139,9 +139,9 @@
   "home": "Maison",
   "work": "Travail",
   "recent": "Récents",
-  "searchExamples": "Exemples : « Châtelet », « 10 rue de Rivoli », « Tour Eiffel », « RER B », « 38 »",
+  "searchExamples": "Exemples : « Châtelet », « 10 rue de Rivoli », « Tour Eiffel », « RER B », « 38 »",
   "departuresAround": "Départs autour",
-  "favoriteNotSaved": "Favori non enregistré : {error}",
+  "favoriteNotSaved": "Favori non enregistré : {error}",
   "@favoriteNotSaved": {
     "placeholders": {
       "error": {
@@ -197,16 +197,16 @@
   "welcomeText": "Tous les transports d'Île-de-France, en temps réel.",
   "welcomeNearbyTitle": "Autour de vous",
   "welcomeGoTitle": "GO vous guide",
-  "welcomeGoText": "Lancez GO depuis un itinéraire : il suit votre trajet et vous dit quand partir, où monter et quand descendre.",
+  "welcomeGoText": "Lancez GO depuis un itinéraire : il suit votre trajet et vous dit quand partir, où monter et quand descendre.",
   "welcomeLiveTitle": "Suivez votre train en direct",
-  "welcomeLiveText": "Touchez un départ : où est le train ou le bus, arrêt par arrêt, et une alerte à son approche.",
+  "welcomeLiveText": "Touchez un départ : où est le train ou le bus, arrêt par arrêt, et une alerte à son approche.",
   "welcomeNearbyText": "Les prochains passages aux arrêts proches, sans rien chercher.",
   "welcomeTrafficTitle": "Info trafic",
   "welcomeTrafficText": "Perturbations, travaux et ascenseurs en panne sur vos lignes.",
   "welcomeLocationTitle": "Votre position",
   "welcomeLocationText": "Elle sert à afficher les départs autour de vous et à partir de là où vous êtes. Elle n'est envoyée que pour trouver les arrêts proches et calculer vos trajets.",
   "locationFound": "Position trouvée",
-  "welcomeLocationUnavailable": "Position indisponible : vous pourrez toujours choisir un point de départ.",
+  "welcomeLocationUnavailable": "Position indisponible : vous pourrez toujours choisir un point de départ.",
   "addAddress": "Ajouter une adresse",
   "welcomePlacesTitle": "Maison et travail",
   "welcomePlacesText": "Pour y aller en un geste depuis l'accueil. Vous pourrez les changer plus tard.",
@@ -323,7 +323,7 @@
       }
     }
   },
-  "timetableHour": "{hour} h",
+  "timetableHour": "{hour} h",
   "@timetableHour": {
     "placeholders": {
       "hour": {
@@ -331,7 +331,7 @@
       }
     }
   },
-  "timetableNoLetter": "Sans lettre : vers {destination}",
+  "timetableNoLetter": "Sans lettre : vers {destination}",
   "@timetableNoLetter": {
     "placeholders": {
       "destination": {
@@ -339,7 +339,7 @@
       }
     }
   },
-  "timetableLetter": "{letter} : vers {destination}",
+  "timetableLetter": "{letter} : vers {destination}",
   "@timetableLetter": {
     "placeholders": {
       "letter": {
@@ -350,7 +350,7 @@
       }
     }
   },
-  "timetableNotice": "Horaires prévus, hors travaux et perturbations du jour : le temps réel est sur la fiche de l'arrêt.",
+  "timetableNotice": "Horaires prévus, hors travaux et perturbations du jour : le temps réel est sur la fiche de l'arrêt.",
   "timeTowards": "{time} vers {destination}",
   "@timeTowards": {
     "placeholders": {
@@ -372,7 +372,7 @@
   },
   "vehicleAtStop": "à l'arrêt",
   "vehicleAtPlatform": "à quai",
-  "inMinutes": "dans {minutes} min",
+  "inMinutes": "dans {minutes} min",
   "@inMinutes": {
     "placeholders": {
       "minutes": {
@@ -381,7 +381,7 @@
     }
   },
   "nextStopsUnavailable": "Prochains arrêts indisponibles",
-  "vehicleStale": "Position estimée : absent du dernier temps réel",
+  "vehicleStale": "Position estimée : absent du dernier temps réel",
   "vehicleTimesNotice": "Horaires estimés d'après le temps réel, jusqu'où il est connu",
   "platform": "Voie {platform}",
   "@platform": {
@@ -439,7 +439,7 @@
     }
   },
   "journeyNotAccessible": "Ce trajet n'est pas accessible",
-  "elevatorsOutAt": "Ascenseur en panne : {stops}",
+  "elevatorsOutAt": "Ascenseur en panne : {stops}",
   "@elevatorsOutAt": {"placeholders": {"stops": {"type": "String"}}},
   "otherAccessibleOption": "Voir l'option sans ascenseur en panne (arrivée {time})",
   "@otherAccessibleOption": {"placeholders": {"time": {"type": "String"}}},
@@ -474,10 +474,10 @@
   "trafficFilterAround": "Autour de moi",
   "trafficFilterMine": "Mes lignes",
   "trafficFilterAll": "Toutes",
-  "trafficAroundNone": "Aucune ligne de bus perturbée à moins de 500 m",
+  "trafficAroundNone": "Aucune ligne de bus perturbée à moins de 500 m",
   "trafficMineNone": "Aucune de vos lignes de bus n'est perturbée",
   "trafficMineHint": "Mettez une ligne ou un arrêt en favori pour voir ici le trafic de ses bus",
-  "lineSeverity": "{line} : {severity}",
+  "lineSeverity": "{line} : {severity}",
   "@lineSeverity": {
     "placeholders": {
       "line": {
@@ -577,7 +577,7 @@
   },
   "sectionBike": "Vélo",
   "sectionCar": "Voiture",
-  "bikePickUp": "Prendre un vélo : {station}",
+  "bikePickUp": "Prendre un vélo : {station}",
   "@bikePickUp": {
     "placeholders": {
       "station": {
@@ -585,7 +585,7 @@
       }
     }
   },
-  "bikeDropOff": "Déposer le vélo : {station}",
+  "bikeDropOff": "Déposer le vélo : {station}",
   "@bikeDropOff": {
     "placeholders": {
       "station": {
@@ -648,7 +648,7 @@
   "boardFront": "à l'avant",
   "boardMiddle": "au milieu",
   "boardBack": "à l'arrière",
-  "goWhereToBoard": "Où monter ?",
+  "goWhereToBoard": "Où monter ?",
   "goDirectionOfTravel": "Sens de la marche",
   "boardAnywhere": "Montez n'importe où",
   "boardAt": "Montez {positions}",
@@ -669,7 +669,7 @@
   "walkingFast": "Rapide",
   "journeyFrom": "Départ",
   "journeyTo": "Arrivée",
-  "wheelchairJourneysOn": "Trajets accessibles en fauteuil roulant : activé",
+  "wheelchairJourneysOn": "Trajets accessibles en fauteuil roulant : activé",
   "wheelchairJourneys": "Trajets accessibles en fauteuil roulant",
   "chooseFromTo": "Choisissez un départ et une arrivée",
   "swap": "Inverser",
@@ -717,7 +717,7 @@
   "walkingSpeed": "Vitesse de marche",
   "walkingSpeedKept": "Gardée pour vos prochains trajets",
   "apply": "Appliquer",
-  "locationUnavailableChooseStart": "Position indisponible : choisissez un point de départ",
+  "locationUnavailableChooseStart": "Position indisponible : choisissez un point de départ",
   "allDepartures": "Tous les départs",
   "fewerDepartures": "Moins de départs",
   "now": "maintenant",
@@ -793,7 +793,7 @@
       }
     }
   },
-  "alertPlatform": "{line} : voie {platform}",
+  "alertPlatform": "{line} : voie {platform}",
   "@alertPlatform": {
     "placeholders": {
       "line": {
@@ -804,7 +804,7 @@
       }
     }
   },
-  "alertPlatformChanged": "Changement de voie : {line} voie {platform}",
+  "alertPlatformChanged": "Changement de voie : {line} voie {platform}",
   "@alertPlatformChanged": {
     "placeholders": {
       "line": {
@@ -836,7 +836,7 @@
       }
     }
   },
-  "goNextStop": "Prochain arrêt : {stop}",
+  "goNextStop": "Prochain arrêt : {stop}",
   "@goNextStop": {
     "placeholders": {
       "stop": {
@@ -854,7 +854,7 @@
   },
   "goVerbBike": "Pédalez",
   "goVerbCar": "Roulez",
-  "goVerbTransferWalk": "Correspondance : marchez",
+  "goVerbTransferWalk": "Correspondance : marchez",
   "goVerbWalk": "Marchez",
   "goVerbTo": "{verb} jusqu'à {place}",
   "@goVerbTo": {
@@ -885,8 +885,8 @@
     }
   },
   "goNoJourney": "Aucun trajet en cours",
-  "goGpsWaiting": "GPS : en attente d'une position",
-  "goGpsStats": "GPS ±{accuracy} m · une position toutes les {interval} s · il y a {age} s",
+  "goGpsWaiting": "GPS : en attente d'une position",
+  "goGpsStats": "GPS ±{accuracy} m · une position toutes les {interval} s · il y a {age} s",
   "@goGpsStats": {
     "placeholders": {
       "accuracy": {"type": "int"},
@@ -904,10 +904,10 @@
     "description": "The map's name for screen readers"
   },
   "goStop": "Terminer le trajet",
-  "goReplaceQuestion": "Remplacer le trajet suivi ?",
-  "goReplaceText": "GO suit déjà un autre trajet : il suivra celui-ci à la place.",
+  "goReplaceQuestion": "Remplacer le trajet suivi ?",
+  "goReplaceText": "GO suit déjà un autre trajet : il suivra celui-ci à la place.",
   "goReplace": "Remplacer",
-  "goStopQuestion": "Terminer le trajet ?",
+  "goStopQuestion": "Terminer le trajet ?",
   "goStopText": "Le guidage et les alertes s'arrêtent.",
   "continueAction": "Continuer",
   "finish": "Terminer",
@@ -954,7 +954,7 @@
   "goArrivalTitle": "Arrivée",
   "goImArrived": "Je suis arrivé",
   "goOnTime": "À l'heure",
-  "goMinutesLate": "{minutes} min de retard",
+  "goMinutesLate": "{minutes} min de retard",
   "@goMinutesLate": {
     "placeholders": {
       "minutes": {
@@ -962,7 +962,7 @@
       }
     }
   },
-  "goMinutesEarly": "{minutes} min d'avance",
+  "goMinutesEarly": "{minutes} min d'avance",
   "@goMinutesEarly": {
     "placeholders": {
       "minutes": {
@@ -998,7 +998,7 @@
     }
   },
   "goLocationUnavailable": "Position indisponible",
-  "goRecalculateFailed": "Recalcul impossible : {error}",
+  "goRecalculateFailed": "Recalcul impossible : {error}",
   "@goRecalculateFailed": {
     "placeholders": {
       "error": {
@@ -1007,7 +1007,7 @@
     }
   },
   "alertHurry": "Pressez le pas",
-  "alertHurryBody": "{line} dans {minutes} min, encore {meters} m",
+  "alertHurryBody": "{line} dans {minutes} min, encore {meters} m",
   "@alertHurryBody": {
     "placeholders": {
       "line": {
@@ -1039,7 +1039,7 @@
       }
     }
   },
-  "alertSoon": "{line} dans {minutes} min",
+  "alertSoon": "{line} dans {minutes} min",
   "@alertSoon": {
     "placeholders": {
       "line": {
@@ -1063,7 +1063,7 @@
   "alertGetOffNow": "Descendez maintenant",
   "goNoJourneyFound": "Aucun itinéraire trouvé",
   "widgetNoDeparture": "Aucun départ prochainement",
-  "widgetUpdated": "Mis à jour : {time}",
+  "widgetUpdated": "Mis à jour : {time}",
   "@widgetUpdated": {
     "placeholders": {
       "time": {
@@ -1071,7 +1071,7 @@
       }
     }
   },
-  "widgetUpdateFailed": "Mis à jour : {time} (échec)",
+  "widgetUpdateFailed": "Mis à jour : {time} (échec)",
   "@widgetUpdateFailed": {
     "placeholders": {
       "time": {
@@ -1097,7 +1097,7 @@
   "guestModeHint": "Favoris sur tous vos appareils, sans limite",
   "continueAsGuest": "Continuer sans compte",
   "welcomeAccountTitle": "Un compte, si vous voulez",
-  "welcomeAccountText": "Sans compte, tout fonctionne, avec un nombre d'itinéraires par jour limité. Avec un compte, vos favoris vous suivent sur tous vos appareils ; vos trajets du quotidien restent sur ce téléphone.",
+  "welcomeAccountText": "Sans compte, tout fonctionne, avec un nombre d'itinéraires par jour limité. Avec un compte, vos favoris vous suivent sur tous vos appareils ; vos trajets du quotidien restent sur ce téléphone.",
   "about": "À propos",
   "aboutTitle": "À propos",
   "aboutData": "Données",
@@ -1107,10 +1107,10 @@
   "aboutCopyVersion": "Copier les informations de version",
   "aboutVersionCopied": "Informations de version copiées",
   "aboutContact": "Nous écrire",
-  "aboutContactHint": "Un bug, une idée, une question ?",
+  "aboutContactHint": "Un bug, une idée, une question ?",
   "contactMailSubject": "Retour sur Nav'",
-  "contactMailDiagnosis": "Pour le diagnostic, à garder si vous signalez un bug :",
-  "contactAddressCopied": "Adresse copiée : contact@guillaumedamiens.com",
+  "contactMailDiagnosis": "Pour le diagnostic, à garder si vous signalez un bug :",
+  "contactAddressCopied": "Adresse copiée : contact@guillaumedamiens.com",
   "aboutServerVersion": "serveur {version}",
   "@aboutServerVersion": {
     "placeholders": {
@@ -1121,23 +1121,23 @@
   },
   "privacy": "Mentions légales et confidentialité",
   "privacyPublisherTitle": "Éditeur",
-  "privacyPublisher": "Guillaume Damiens, à titre personnel et non commercial. Contact : contact@guillaumedamiens.com",
+  "privacyPublisher": "Guillaume Damiens, à titre personnel et non commercial. Contact : contact@guillaumedamiens.com",
   "privacyHostTitle": "Hébergeur",
   "privacyHost": "ZAP-Hosting GmbH, Hafenweg 8, 48155 Münster, Allemagne, +49 251 149 811 80.",
   "privacyDataTitle": "Vos données",
-  "privacyGuest": "Sans compte, l'app utilise un identifiant anonyme et aléatoire propre à l'appareil, qui sert seulement à limiter l'usage : il change tous les 30 jours et n'est enregistré dans aucune base, seuls les compteurs d'usage du jour s'y rattachent. Vos favoris et recherches récentes restent sur l'appareil.",
-  "privacyAccount": "Avec un compte, Google nous transmet votre identifiant Google, votre adresse e-mail et votre prénom. Ils sont gardés avec vos favoris (qui peuvent contenir des adresses, comme votre domicile) jusqu'à la suppression du compte. Aucun mot de passe n'est stocké. Votre photo de profil Google est affichée depuis les serveurs de Google ; seule son adresse est gardée, sur cet appareil.",
+  "privacyGuest": "Sans compte, l'app utilise un identifiant anonyme et aléatoire propre à l'appareil, qui sert seulement à limiter l'usage : il change tous les 30 jours et n'est enregistré dans aucune base, seuls les compteurs d'usage du jour s'y rattachent. Vos favoris et recherches récentes restent sur l'appareil.",
+  "privacyAccount": "Avec un compte, Google nous transmet votre identifiant Google, votre adresse e-mail et votre prénom. Ils sont gardés avec vos favoris (qui peuvent contenir des adresses, comme votre domicile) jusqu'à la suppression du compte. Aucun mot de passe n'est stocké. Votre photo de profil Google est affichée depuis les serveurs de Google ; seule son adresse est gardée, sur cet appareil.",
   "privacyLocation": "Votre position est envoyée au serveur pour trouver les arrêts proches, classer les résultats de recherche et calculer vos itinéraires (avec le calculateur d'Île-de-France Mobilités). Elle n'est pas conservée.",
-  "privacyStatistics": "Pour améliorer l'app, elle envoie des compteurs techniques additionnés pour tous les appareils : système et type d'appareil (téléphone, tablette, ordinateur, jamais le modèle), version de l'app, fonctions ouvertes, erreurs (leur type et l'endroit du code, sans leur message) et temps de chargement. Sans identifiant, ni arrêt, ligne ou position : on sait combien, jamais qui. Vous pouvez les couper ci-dessous.",
+  "privacyStatistics": "Pour améliorer l'app, elle envoie des compteurs techniques additionnés pour tous les appareils : système et type d'appareil (téléphone, tablette, ordinateur, jamais le modèle), version de l'app, fonctions ouvertes, erreurs (leur type et l'endroit du code, sans leur message) et temps de chargement. Sans identifiant, ni arrêt, ligne ou position : on sait combien, jamais qui. Vous pouvez les couper ci-dessous.",
   "privacyStatisticsSwitch": "Envoyer ces statistiques anonymes",
-  "privacyWebVisits": "Sur le web, comme pour le site guillaumedamiens.com, le serveur compte aussi chaque jour, à partir du journal des pages chargées (gardé 3 jours), les pages ouvertes (leur adresse, sans paramètres), les visiteurs et les sites d'où ils viennent (leur nom seulement). Un visiteur n'est reconnu que le temps d'une journée, par une empreinte de son adresse IP et de son navigateur dont la clé est effacée chaque nuit : il ne reste que des totaux. Sans cookie.",
-  "privacyNoTracking": "Pas de publicité, pas de traceur, aucun suivi personnel, et rien n'est revendu. Le serveur garde 14 jours des journaux techniques (adresse IP, heure, page demandée, sans position), pour sa sécurité.",
-  "privacyServices": "Services utilisés : Google pour la connexion (Google LLC, qui peut traiter ces données aux États-Unis, dans le cadre du Data Privacy Framework reconnu par la Commission européenne), Île-de-France Mobilités pour les horaires, le temps réel et les itinéraires, OpenFreeMap pour le fond de carte (chargé directement par l'appareil), l'IGN pour la recherche d'adresses (avec une position arrondie à environ 1 km).",
-  "privacyLegalBases": "Bases légales : votre compte, vos favoris et le calcul de vos trajets servent à vous rendre le service que vous demandez (exécution du contrat) ; votre position n'est utilisée que si vous l'autorisez sur l'appareil ; la limite d'usage sans compte, les journaux techniques et les statistiques anonymes reposent sur l'intérêt légitime de l'éditeur (protéger le service des abus, l'améliorer), et vous pouvez vous opposer aux statistiques ci-dessus.",
+  "privacyWebVisits": "Sur le web, comme pour le site guillaumedamiens.com, le serveur compte aussi chaque jour, à partir du journal des pages chargées (gardé 3 jours), les pages ouvertes (leur adresse, sans paramètres), les visiteurs et les sites d'où ils viennent (leur nom seulement). Un visiteur n'est reconnu que le temps d'une journée, par une empreinte de son adresse IP et de son navigateur dont la clé est effacée chaque nuit : il ne reste que des totaux. Sans cookie.",
+  "privacyNoTracking": "Pas de publicité, pas de traceur, aucun suivi personnel, et rien n'est revendu. Le serveur garde 14 jours des journaux techniques (adresse IP, heure, page demandée, sans position), pour sa sécurité.",
+  "privacyServices": "Services utilisés : Google pour la connexion (Google LLC, qui peut traiter ces données aux États-Unis, dans le cadre du Data Privacy Framework reconnu par la Commission européenne), Île-de-France Mobilités pour les horaires, le temps réel et les itinéraires, OpenFreeMap pour le fond de carte (chargé directement par l'appareil), l'IGN pour la recherche d'adresses (avec une position arrondie à environ 1 km).",
+  "privacyLegalBases": "Bases légales : votre compte, vos favoris et le calcul de vos trajets servent à vous rendre le service que vous demandez (exécution du contrat) ; votre position n'est utilisée que si vous l'autorisez sur l'appareil ; la limite d'usage sans compte, les journaux techniques et les statistiques anonymes reposent sur l'intérêt légitime de l'éditeur (protéger le service des abus, l'améliorer), et vous pouvez vous opposer aux statistiques ci-dessus.",
   "privacyRightsTitle": "Vos droits",
-  "privacyRights": "Vous disposez des droits d'accès, de rectification, d'effacement, de limitation, de portabilité et d'opposition. Depuis la page Compte, vous pouvez exporter vos données ou supprimer votre compte : la suppression est immédiate et définitive, favoris compris. Pour exercer vos autres droits ou pour toute question : contact@guillaumedamiens.com, réponse sous un mois. Vous pouvez aussi adresser une réclamation à la CNIL (cnil.fr).",
+  "privacyRights": "Vous disposez des droits d'accès, de rectification, d'effacement, de limitation, de portabilité et d'opposition. Depuis la page Compte, vous pouvez exporter vos données ou supprimer votre compte : la suppression est immédiate et définitive, favoris compris. Pour exercer vos autres droits ou pour toute question : contact@guillaumedamiens.com, réponse sous un mois. Vous pouvez aussi adresser une réclamation à la CNIL (cnil.fr).",
   "creditIdfmTitle": "Île-de-France Mobilités",
-  "creditIdfm": "Horaires, temps réel et info trafic, via la plateforme PRIM, sous Licence Mobilités ; tracés du réseau ferré (métro, RER, train, tram), sous Licence Ouverte (Etalab)",
+  "creditIdfm": "Horaires, temps réel et info trafic, via la plateforme PRIM, sous Licence Mobilités ; tracés du réseau ferré (métro, RER, train, tram), sous Licence Ouverte (Etalab)",
   "creditNavitiaTitle": "Navitia (Hove)",
   "creditNavitia": "Calcul des itinéraires, via PRIM",
   "creditIgnTitle": "IGN",
@@ -1149,7 +1149,7 @@
   "creditVelibTitle": "Vélib' Métropole",
   "creditVelib": "Disponibilité des stations en temps réel (open data GBFS)",
   "accountTitle": "Mon compte",
-  "accountGuest": "Vous utilisez l'app sans compte : vos favoris restent sur cet appareil.",
+  "accountGuest": "Vous utilisez l'app sans compte : vos favoris restent sur cet appareil.",
   "accountDataHint": "Le serveur garde votre email, votre prénom et vos favoris (dont Maison et Travail).",
   "accountDeviceHint": "Vos trajets du quotidien et la disposition de l'accueil restent sur cet appareil.",
   "accountExport": "Exporter mes données",
@@ -1157,24 +1157,24 @@
   "exportFailed": "Impossible d'exporter les données",
   "accountDangerZone": "Suppression",
   "accountDelete": "Supprimer mon compte",
-  "accountDeleteQuestion": "Supprimer votre compte ?",
+  "accountDeleteQuestion": "Supprimer votre compte ?",
   "accountDeleteText": "Votre compte et vos favoris seront supprimés définitivement du serveur, sur tous vos appareils. Vous pourrez continuer à utiliser l'app sans compte.",
   "accountDeleteConfirm": "Supprimer",
   "accountDeleted": "Compte supprimé",
   "continueWithGoogle": "Continuer avec Google",
   "googleSignInFailed": "Connexion avec Google impossible",
-  "googleSignInUnavailable": "La connexion avec Google n'est pas encore disponible sur cet appareil : utilisez l'app Android ou l'app web pour vous connecter.",
+  "googleSignInUnavailable": "La connexion avec Google n'est pas encore disponible sur cet appareil : utilisez l'app Android ou l'app web pour vous connecter.",
   "browserSignInWaiting": "Terminez la connexion dans votre navigateur, puis revenez ici.",
   "browserSignInDone": "Vous pouvez fermer cet onglet et revenir à l'application.",
   "browserSignInCancelled": "Connexion annulée. Vous pouvez fermer cet onglet.",
   "browserOpenFailed": "Impossible d'ouvrir le navigateur",
   "apiTokensTitle": "Jetons d'API",
-  "apiTokensHint": "Pour Bruno et les scripts : un jeton s'échange contre un accès à votre compte administrateur. Gardez-le secret.",
+  "apiTokensHint": "Pour Bruno et les scripts : un jeton s'échange contre un accès à votre compte administrateur. Gardez-le secret.",
   "apiTokensEmpty": "Aucun jeton.",
   "apiTokenCreate": "Créer un jeton",
-  "apiTokenName": "Nom (par exemple « Bruno »)",
+  "apiTokenName": "Nom (par exemple « Bruno »)",
   "apiTokenCreated": "Jeton créé",
-  "apiTokenCopyNow": "Copiez-le maintenant : il ne sera plus affiché.",
+  "apiTokenCopyNow": "Copiez-le maintenant : il ne sera plus affiché.",
   "apiTokenCopy": "Copier",
   "apiTokenCopied": "Jeton copié",
   "apiTokenRevoke": "Révoquer le jeton {name}",
@@ -1233,7 +1233,7 @@
   "goTraceTaken": "Train indiqué",
   "goTraceWalk": "À pied",
   "settingsDevelopment": "Développement",
-  "goWhichTrain": "Quel {vehicle} as-tu pris ? {line} · {stop}",
+  "goWhichTrain": "Quel {vehicle} as-tu pris ? {line} · {stop}",
   "@goWhichTrain": {"placeholders": {"vehicle": {"type": "String"}, "line": {"type": "String"}, "stop": {"type": "String"}}},
   "goWhichTrainHint": "Pour tester GO (versions de test seulement)",
   "goTrainWord": "train",
@@ -1241,10 +1241,10 @@
   "goNoGps": "Pas de GPS · suivi d'après l'horaire",
   "goLocationOff": "Localisation désactivée · suivi d'après l'horaire",
   "goTurnLocationOn": "Activer",
-  "goApproximateLocation": "Position approximative seulement : GO ne peut pas vous suivre. Autoriser la position exacte",
-  "goNotificationsOff": "Notifications désactivées : rien ne s'affichera écran éteint. Les activer",
-  "goLiveUpdatesOff": "Infos en direct désactivées : pas de suivi dans la barre d'état. Les activer",
-  "goMarginAhead": "{minutes} min d'avance",
+  "goApproximateLocation": "Position approximative seulement : GO ne peut pas vous suivre. Autoriser la position exacte",
+  "goNotificationsOff": "Notifications désactivées : rien ne s'affichera écran éteint. Les activer",
+  "goLiveUpdatesOff": "Infos en direct désactivées : pas de suivi dans la barre d'état. Les activer",
+  "goMarginAhead": "{minutes} min d'avance",
   "@goMarginAhead": {"placeholders": {"minutes": {"type": "int"}}},
   "goMarginHurry": "Pressez le pas",
   "goMarginLate": "Vous allez le rater",
@@ -1258,17 +1258,17 @@
   "@goDepartsAt": {"placeholders": {"time": {"type": "String"}}},
   "goNextMove": "{duration} jusqu'à {place}",
   "@goNextMove": {"placeholders": {"duration": {"type": "String"}, "place": {"type": "String"}}},
-  "goIfMissed": "Si vous le ratez : suivant à {time}, {minutes} min plus tard",
+  "goIfMissed": "Si vous le ratez : suivant à {time}, {minutes} min plus tard",
   "@goIfMissed": {"placeholders": {"time": {"type": "String"}, "minutes": {"type": "int"}}},
   "goWayBack": "Itinéraire retour",
   "arrivalAt": "arrivée {time}",
   "@arrivalAt": {"placeholders": {"time": {"type": "String"}}},
-  "leaveInMinutes": "Dans {minutes} min",
+  "leaveInMinutes": "Dans {minutes} min",
   "@leaveInMinutes": {"placeholders": {"minutes": {"type": "int"}}},
   "homeSuggestHome": "Rentrer à la maison",
   "homeSuggestWork": "Aller au travail",
   "notServed": "Non desservi",
-  "notServedLines": "Ne s'arrête pas ici en ce moment : {lines}",
+  "notServedLines": "Ne s'arrête pas ici en ce moment : {lines}",
   "@notServedLines": {"placeholders": {"lines": {"type": "String"}}},
   "vehicleFollow": "Suivre sur la carte",
   "vehicleNextStop": "Prochain arrêt",
@@ -1289,16 +1289,16 @@
   "vehiclePlatformAt": "{platform} à {stop}",
   "@vehiclePlatformAt": {"placeholders": {"platform": {"type": "String"}, "stop": {"type": "String"}}},
   "departureFollowed": "Vous serez notifié de ce départ",
-  "followNotificationsOff": "Notifications désactivées : les activer",
-  "followNotificationsOffLong": "Notifications désactivées : ce départ ne s'affichera pas hors de l'app. Les activer",
-  "followGoRunning": "GO suit un trajet : ses notifications passent d'abord.",
+  "followNotificationsOff": "Notifications désactivées : les activer",
+  "followNotificationsOffLong": "Notifications désactivées : ce départ ne s'affichera pas hors de l'app. Les activer",
+  "followGoRunning": "GO suit un trajet : ses notifications passent d'abord.",
   "rideOnTheWay": "En route · {stop} {when}",
   "@rideOnTheWay": {"placeholders": {"stop": {"type": "String"}, "when": {"type": "String"}}},
   "loading": "Chargement",
   "updatedJustNow": "À jour",
-  "updatedSecondsAgo": "Il y a {seconds} s",
+  "updatedSecondsAgo": "Il y a {seconds} s",
   "@updatedSecondsAgo": {"placeholders": {"seconds": {"type": "int"}}},
-  "updatedMinutesAgo": "Il y a {minutes} min",
+  "updatedMinutesAgo": "Il y a {minutes} min",
   "@updatedMinutesAgo": {"placeholders": {"minutes": {"type": "int"}}},
   "dataFrom": "Données de {time}",
   "@dataFrom": {"placeholders": {"time": {"type": "String"}}},
@@ -1316,15 +1316,15 @@
   "goStopsUnit": "{count, plural, =1{arrêt} other{arrêts}}",
   "@goStopsUnit": {"placeholders": {"count": {"type": "int"}}},
   "goCorrect": "Corriger",
-  "goCorrectTitle": "Où en êtes-vous ?",
-  "goMarginAheadOf": "{minutes} min d'avance sur le {line} de {time}",
+  "goCorrectTitle": "Où en êtes-vous ?",
+  "goMarginAheadOf": "{minutes} min d'avance sur le {line} de {time}",
   "@goMarginAheadOf": {"placeholders": {"minutes": {"type": "int"}, "line": {"type": "String"}, "time": {"type": "String"}}},
   "goOnTimeLive": "À l'heure, suivi en temps réel",
   "goNextStopShort": "Prochain arrêt {stop}",
   "@goNextStopShort": {"placeholders": {"stop": {"type": "String"}}},
   "leaveBefore": "Partez avant {time}",
   "@leaveBefore": {"placeholders": {"time": {"type": "String"}}},
-  "lineTrafficNotice": "{line} : {title}",
+  "lineTrafficNotice": "{line} : {title}",
   "@lineTrafficNotice": {"placeholders": {"line": {"type": "String"}, "title": {"type": "String"}}},
   "goPlatformChangedKicker": "Changement de voie",
   "goGoToPlatform": "Allez {platform}",
@@ -1336,7 +1336,7 @@
   "goCancelledShort": "{line} supprimé",
   "@goCancelledShort": {"placeholders": {"line": {"type": "String"}}},
   "goRecalculateJourney": "Recalculer l'itinéraire",
-  "timeSheetTitle": "Quand partir ?",
+  "timeSheetTitle": "Quand partir ?",
   "timeNow": "Maintenant",
   "timeLeaveAt": "Partir à",
   "timeArriveBy": "Arriver à",
@@ -1366,11 +1366,11 @@
   "transferWait": "Correspondance · {duration} d'attente",
   "@transferWait": {"placeholders": {"duration": {"type": "String"}}},
   "goCancelledStatus": "Supprimé",
-  "goUnderAMinute": "< 1 min",
+  "goUnderAMinute": "< 1 min",
   "goCardNow": "en cours",
   "goCardOf": "Étape {index} sur {count}",
   "@goCardOf": {"placeholders": {"index": {"type": "int"}, "count": {"type": "int"}}},
-  "goTimeLeftAndArrival": "{minutes} min, arrivée à {time}",
+  "goTimeLeftAndArrival": "{minutes} min, arrivée à {time}",
   "@goTimeLeftAndArrival": {"placeholders": {"minutes": {"type": "int"}, "time": {"type": "String"}}},
   "goArrivalWord": "Arrivée",
   "goFigureAway": "à",
@@ -1379,25 +1379,25 @@
   "goFigureArrives": "arrivée dans",
   "goFigureLeaves": "départ dans",
   "goArrivesLater": "arrive plus tard",
-  "goArrivalLater": "arrivée {minutes} min plus tard",
+  "goArrivalLater": "arrivée {minutes} min plus tard",
   "@goArrivalLater": {"placeholders": {"minutes": {"type": "int"}}},
   "goNotAtStart": "Vous n'êtes pas au départ",
   "goRecalculatedHere": "Itinéraire recalculé depuis votre position",
-  "goGaveUp": "Aucun départ du {line} pris depuis {minutes} min",
+  "goGaveUp": "Aucun départ du {line} pris depuis {minutes} min",
   "@goGaveUp": {"placeholders": {"line": {"type": "String"}, "minutes": {"type": "int"}}},
   "goGaveUpTitle": "GO arrêté",
   "goLineAt": "{line} de {time}",
   "@goLineAt": {"placeholders": {"line": {"type": "String"}, "time": {"type": "String"}}},
   "goTakeInstead": "Prenez plutôt le {name}",
   "@goTakeInstead": {"placeholders": {"name": {"type": "String"}}},
-  "goNextOneAt": "Prochain départ : {line} de {time}",
+  "goNextOneAt": "Prochain départ : {line} de {time}",
   "@goNextOneAt": {"placeholders": {"line": {"type": "String"}, "time": {"type": "String"}}},
   "goNotLeftYet": "Le {line} de {time} n'est pas encore parti",
   "@goNotLeftYet": {"placeholders": {"line": {"type": "String"}, "time": {"type": "String"}}},
   "goStillAt": "Toujours à {stop}",
   "@goStillAt": {"placeholders": {"stop": {"type": "String"}}},
   "rideAlerts": "Alertes du trajet",
-  "rideAlertsOf": "Alertes du trajet : {summary}",
+  "rideAlertsOf": "Alertes du trajet : {summary}",
   "@rideAlertsOf": {"placeholders": {"summary": {"type": "String"}}},
   "atStop": "À {stop}",
   "@atStop": {"placeholders": {"stop": {"type": "String"}}},
@@ -1406,7 +1406,7 @@
   "widgetFailedAt": "Échec à {time}",
   "@widgetFailedAt": {"placeholders": {"time": {"type": "String"}}},
   "trafficWidgetNoLine": "Mettez vos lignes en favori dans l'app (étoile sur la page d'une ligne) pour suivre leur trafic ici",
-  "widgetSetupTitle": "Quel arrêt afficher ?",
+  "widgetSetupTitle": "Quel arrêt afficher ?",
   "widgetSetupHint": "Rechercher un arrêt",
   "widgetSetupFavorites": "Arrêts favoris",
   "widgetSetupEmpty": "Cherchez l'arrêt dont le widget affichera les prochains départs.",
@@ -1415,9 +1415,9 @@
   "widgetSetupBothWays": "Les deux sens",
   "widgetSetupChange": "Changer d'arrêt",
   "widgetSetupConfirm": "Afficher sur le widget",
-  "widgetSetupNoLine": "Aucun départ prochainement à cet arrêt : le widget affichera toutes ses lignes.",
+  "widgetSetupNoLine": "Aucun départ prochainement à cet arrêt : le widget affichera toutes ses lignes.",
   "widgetTimeLeftTitle": "Afficher le temps restant",
-  "widgetTimeLeftBody": "« 4 min » plutôt que l'heure pour les départs dans l'heure : autorisez l'app à mettre le widget à jour chaque minute (Alarmes et rappels).",
+  "widgetTimeLeftBody": "« 4 min » plutôt que l'heure pour les départs dans l'heure : autorisez l'app à mettre le widget à jour chaque minute (Alarmes et rappels).",
   "walkFor": "{duration} à pied",
   "@walkFor": {"placeholders": {"duration": {"type": "String"}}},
   "waitAfterMove": "{duration}\u00a0d'attente",
@@ -1427,7 +1427,7 @@
   "transfersShort": "{count, plural, =1{1 corresp.} other{{count} corresp.}}",
   "@transfersShort": {"placeholders": {"count": {"type": "int"}}},
   "avoidModes": "Éviter",
-  "avoidMode": "Éviter : {mode}",
+  "avoidMode": "Éviter : {mode}",
   "@avoidMode": {"placeholders": {"mode": {"type": "String"}}},
   "modeAvoided": "{mode} évité, toucher pour le reprendre",
   "@modeAvoided": {"placeholders": {"mode": {"type": "String"}}},
@@ -1446,7 +1446,7 @@
   "accountSheetGuest": "Sans compte",
   "dailyTripAdd": "Ajouter un trajet",
   "dailyTripAddHint": "Ses prochains départs, ici à chaque ouverture",
-  "dailyTripAtStop": "Départs à {stop} : {times}",
+  "dailyTripAtStop": "Départs à {stop} : {times}",
   "@dailyTripAtStop": {"placeholders": {"stop": {"type": "String"}, "times": {"type": "String"}}},
   "journeyAsap": "Arrivée au plus tôt",
   "nowShort": "Maintenant",
@@ -1473,9 +1473,9 @@
   "@liveTrams": {"placeholders": {"count": {"type": "int"}, "destination": {"type": "String"}}},
   "liveBuses": "{count, plural, =1{1 bus} other{{count} bus}} vers {destination}",
   "@liveBuses": {"placeholders": {"count": {"type": "int"}, "destination": {"type": "String"}}},
-  "liveFetchedSecondsAgo": "relevé il y a {seconds} s",
+  "liveFetchedSecondsAgo": "relevé il y a {seconds} s",
   "@liveFetchedSecondsAgo": {"placeholders": {"seconds": {"type": "int"}}},
-  "liveFetchedMinutesAgo": "relevé il y a {minutes} min",
+  "liveFetchedMinutesAgo": "relevé il y a {minutes} min",
   "@liveFetchedMinutesAgo": {"placeholders": {"minutes": {"type": "int"}}},
   "liveTrainsCount": "{count, plural, =1{1 train} other{{count} trains}}",
   "@liveTrainsCount": {"placeholders": {"count": {"type": "int"}}},
@@ -1506,9 +1506,9 @@
   "@moreAlertsHere": {"placeholders": {"count": {"type": "int"}}},
   "moreLines": "{count, plural, =1{1 autre ligne} other{{count} autres lignes}}",
   "@moreLines": {"placeholders": {"count": {"type": "int"}}},
-  "favoriteAddedNamed": "« {name} » ajouté à vos favoris",
+  "favoriteAddedNamed": "« {name} » ajouté à vos favoris",
   "@favoriteAddedNamed": {"placeholders": {"name": {"type": "String"}}},
-  "favoriteRemovedNamed": "« {name} » retiré de vos favoris",
+  "favoriteRemovedNamed": "« {name} » retiré de vos favoris",
   "@favoriteRemovedNamed": {"placeholders": {"name": {"type": "String"}}},
   "favoriteRename": "Renommer",
   "favoriteRenameTitle": "Nom du lieu",
@@ -1525,7 +1525,7 @@
   "favoriteSetPlace": "Choisir l'adresse",
   "homeEdit": "Modifier l'accueil",
   "homeBlocksShown": "Sur l'accueil",
-  "homeBlocksNone": "Rien pour l'instant : ajoutez un bloc ci-dessous.",
+  "homeBlocksNone": "Rien pour l'instant : ajoutez un bloc ci-dessous.",
   "homeBlocksAdd": "Ajouter un bloc",
   "blockTraffic": "Trafic",
   "blockAroundHint": "Les départs et les Vélib autour de vous",
@@ -1544,15 +1544,15 @@
   "blockRemoved": "{title} retiré de l'accueil",
   "@blockRemoved": {"placeholders": {"title": {"type": "String"}}},
   "blockMove": "Déplacer",
-  "blockChooseStop": "Quel arrêt ?",
+  "blockChooseStop": "Quel arrêt ?",
   "blockSearchStop": "Chercher un arrêt",
   "blockNotAStop": "Choisissez un arrêt, pas une adresse",
   "dailyTripFrom": "Depuis {start} · arrivée {time}",
   "@dailyTripFrom": {"placeholders": {"start": {"type": "String"}, "time": {"type": "String"}}},
   "dailyTripChoose": "Choisir ce trajet",
   "dailyTripChooseHint": "Choisissez le trajet à retrouver sur l'accueil",
-  "nearbyAllSaved": "Les arrêts autour de vous sont dans « Mes arrêts ».",
-  "minutesOnFoot": "{minutes} min à pied",
+  "nearbyAllSaved": "Les arrêts autour de vous sont dans « Mes arrêts ».",
+  "minutesOnFoot": "{minutes} min à pied",
   "@minutesOnFoot": {"placeholders": {"minutes": {"type": "int"}}},
   "onBoardTitle": "Je suis à bord",
   "onBoardPillHint": "Reconnaître le train dans lequel vous êtes",
@@ -1567,14 +1567,14 @@
   "onBoardDepartures": "Prochains départs à {stop}",
   "@onBoardDepartures": {"placeholders": {"stop": {"type": "String"}}},
   "onBoardNoDeparture": "Aucun départ de train, RER ou tram annoncé",
-  "onBoardWhich": "Dans lequel êtes-vous ?",
+  "onBoardWhich": "Dans lequel êtes-vous ?",
   "onBoardWhichHint": "La liste se réduit à mesure que vous roulez. Touchez le vôtre dès que vous le reconnaissez.",
-  "onBoardMaybe": "Est-ce celui-ci ?",
+  "onBoardMaybe": "Est-ce celui-ci ?",
   "onBoardMaybeHint": "Touchez-le si c'est le vôtre. Sinon, la recherche continue.",
   "onBoardFound": "Vous êtes à bord",
   "onBoardMine": "C'est le mien",
   "onBoardOthers": "Sinon, l'un de ceux-ci",
-  "onBoardNextStop": "Prochain arrêt : {stop}",
+  "onBoardNextStop": "Prochain arrêt : {stop}",
   "@onBoardNextStop": {"placeholders": {"stop": {"type": "String"}}},
   "onBoardUntracked": "Pas encore suivi en temps réel",
   "onBoardUnsupported": "Métro pas encore reconnu",
@@ -1583,9 +1583,9 @@
   "onBoardNotFoundHint": "Aucun train suivi en temps réel ne correspond à votre trajet.",
   "onBoardAgain": "Chercher encore",
   "onBoardLines": "Les lignes autour de vous",
-  "onBoardTracesTitle": "Exporter les recherches « Je suis à bord »",
-  "onBoardTracesNone": "Aucune recherche « Je suis à bord » pour l'instant",
+  "onBoardTracesTitle": "Exporter les recherches « Je suis à bord »",
+  "onBoardTracesNone": "Aucune recherche « Je suis à bord » pour l'instant",
   "onBoardGetOff": "Me prévenir de descendre",
-  "onBoardGetOffTitle": "Où descendez-vous ?",
+  "onBoardGetOffTitle": "Où descendez-vous ?",
   "onBoardGetOffHint": "GO vous prévient à l'approche de votre arrêt, puis quand descendre, même l'écran éteint."
 }

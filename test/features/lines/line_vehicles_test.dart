@@ -220,14 +220,14 @@ void main() {
   });
 
   test('says when a vehicle gets to its next stop, and its delay', () {
-    expect(vehicleWhen(vehicle(toNext: const Duration(seconds: 70)), fetchedAt, TransportMode.metro, atStop: false), '2 min');
+    expect(vehicleWhen(vehicle(toNext: const Duration(seconds: 70)), fetchedAt, TransportMode.metro, atStop: false), '2\u00a0min');
     expect(vehicleWhen(vehicle(), fetchedAt, TransportMode.metro, atStop: true), 'à quai');
     // Due but still on its way: never "à quai" between two stops
-    expect(vehicleWhen(vehicle(toNext: const Duration(seconds: -20)), fetchedAt, TransportMode.metro, atStop: false), '1 min');
+    expect(vehicleWhen(vehicle(toNext: const Duration(seconds: -20)), fetchedAt, TransportMode.metro, atStop: false), '1\u00a0min');
     expect(vehicleDelay(vehicle()), isNull);
     expect(vehicleDelay(vehicle().copyWith(delaySeconds: 30)), isNull);
     expect(vehicleDelay(vehicle().copyWith(delaySeconds: 100)), isNull);
-    expect(vehicleDelay(vehicle().copyWith(delaySeconds: 180)), '3 min de retard');
+    expect(vehicleDelay(vehicle().copyWith(delaySeconds: 180)), '3\u00a0min de retard');
   });
 
   test('measures the callout over the selected vehicle to hold its text', () {
@@ -240,7 +240,7 @@ void main() {
 
   test('labels a vehicle with its next stop', () {
     expect(vehicleLabel(vehicle(toNext: const Duration(minutes: 2)), fetchedAt, TransportMode.metro),
-        '→ Nation · Gare de Lyon dans 2 min');
+        '→ Nation · Gare de Lyon dans 2\u00a0min');
     // At the stop: "à quai" on a platform, "à l'arrêt" for a bus
     expect(vehicleLabel(vehicle(toNext: Duration.zero), fetchedAt, TransportMode.rer), '→ Nation · Gare de Lyon à quai');
     expect(vehicleLabel(vehicle(toNext: Duration.zero), fetchedAt, TransportMode.bus), "→ Nation · Gare de Lyon à l'arrêt");

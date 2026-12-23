@@ -169,7 +169,7 @@ void main() {
     }
     // A third line only where something goes wrong, said in words
     // IDFM's level, in the one word the whole app gives it
-    expect(find.descendant(of: cards.at(0), matching: find.text('1 : perturbation majeure')), findsOneWidget);
+    expect(find.descendant(of: cards.at(0), matching: find.text('1\u00a0: perturbation majeure')), findsOneWidget);
     expect(find.descendant(of: cards.at(1), matching: find.textContaining('perturbation')), findsNothing);
     // The same fare on every card is not worth a place
     expect(find.textContaining('2,50'), findsNothing);
@@ -239,7 +239,7 @@ void main() {
     expect(find.text(currentL10n.getOffAt('Gare de Lyon')), findsOneWidget);
     expect(find.textContaining('(Paris)'), findsNothing);
     // On foot, then the transfer and its wait on one line: no row of its own for the wait
-    expect(find.textContaining(RegExp(r'^5.min à pied · 360 m')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^5.min à pied · 360\u00a0m')), findsOneWidget);
     expect(find.textContaining(RegExp(r"^Correspondance · 4.min à pied, 6.min.d'attente$")), findsOneWidget);
     expect(find.textContaining('Attendre'), findsNothing);
     // The departures stay a list, one under the other
