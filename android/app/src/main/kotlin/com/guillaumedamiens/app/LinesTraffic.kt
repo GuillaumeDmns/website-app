@@ -202,7 +202,9 @@ class LinesTraffic : HomeWidgetProvider() {
         val alone = if (rest) wrong else fitting(rows, room).ifEmpty { rows.take(1) }
         val left = room - alone.sumOf(::height) - if (rest) normalHeight else 0
         val twoLines = left >= alone.count { it.title.isNotEmpty() } * WidgetLayout.line(context, 12)
-        alone.forEach { addView(R.id.rows, row(context, it, small, twoLines, old)) }
+        // "Perturbation majeure" whole rather than its sign beside it cut: three cells wide, or a large text
+        val noSign = width > 0 && width < 84 + 10 * WidgetLayout.sp(context, 14)
+        alone.forEach { addView(R.id.rows, row(context, it, small, twoLines, noSign, old)) }
         if (rest) {
             addView(R.id.rows, normalRow(context, normal, if (width <= 0) 250 else width, small, old))
         }
@@ -215,7 +217,7 @@ class LinesTraffic : HomeWidgetProvider() {
     /** Old data ([OLD_MS]) are no longer said normal in green */
     private fun normalColor(context: Context, old: Boolean) = ContextCompat.getColor(context, if (old) R.color.widget_text else R.color.widget_live)
 
-    private fun row(context: Context, row: Row, small: Boolean, twoLines: Boolean, old: Boolean) =
+    private fun row(context: Context, row: Row, small: Boolean, twoLines: Boolean, noSign: Boolean, old: Boolean) =
         RemoteViews(context.packageName, R.layout.lines_traffic_row).apply {
             setBadge(row)
             val (text, icon, color) = when (row.state) {
@@ -228,10 +230,12 @@ class LinesTraffic : HomeWidgetProvider() {
             setTextColor(R.id.tv_state, color)
             setImageViewResource(R.id.iv_state, icon)
             setInt(R.id.iv_state, "setColorFilter", color)
-            // Two cells wide: the state alone, whole on two lines; no room for its sign either with the largest texts
-            setViewVisibility(R.id.iv_state, if (small || WidgetLayout.sp(context, 14) > 24) View.GONE else View.VISIBLE)
+            // Two cells wide: the state alone, whole on two lines
+            setViewVisibility(R.id.iv_state, if (small || noSign) View.GONE else View.VISIBLE)
             setInt(R.id.tv_state, "setMaxLines", if (small) 2 else 1)
-            setViewVisibility(R.id.tv_title, if (small || row.title.isEmpty()) View.GONE else View.VISIBLE)
+            // A disruption IDFM titles "Trafic perturbé" too: said once
+            val titled = !small && row.title.isNotEmpty() && row.title != context.getString(text)
+            setViewVisibility(R.id.tv_title, if (!titled) View.GONE else View.VISIBLE)
             setInt(R.id.tv_title, "setMaxLines", if (twoLines) 2 else 1)
             setTextViewText(R.id.tv_title, row.title)
             setContentDescription(R.id.row_root, "${row.name}, ${context.getString(text)}. ${row.title}".trim())

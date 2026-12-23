@@ -6,7 +6,9 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:minHeight="46sp"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
 
     <FrameLayout
         android:layout_width="wrap_content"
@@ -46,6 +48,7 @@
 
         <TextView
             android:id="@+id/tv_destination"
+            android:breakStrategy="simple"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
