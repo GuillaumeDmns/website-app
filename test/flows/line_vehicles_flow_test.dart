@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/core/api/models.dart';
@@ -126,6 +127,20 @@ void main() {
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(find.byType(LineScreen), findsOneWidget);
+
+    // With a keyboard too: reached with Tab, opened with Enter
+    bool reached() =>
+        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<LineVehicleMark>()?.vehicles.first.id == 'moving';
+    for (var tabs = 0; tabs < 40 && !reached(); tabs++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(reached(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(page, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
 
     // Both ways, a metro's directions run side by side: one path, the other direction's only where it serves other
     // stops (a bus's two ways are both drawn, often by other streets); one direction, its own
