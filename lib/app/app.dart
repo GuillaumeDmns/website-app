@@ -12,6 +12,7 @@ import '../features/home_widget/home_widget_sync.dart';
 import '../features/remote_config/remote_config.dart';
 import '../features/remote_config/remote_config_widgets.dart';
 import '../l10n/l10n.dart';
+import 'page_names.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -100,7 +101,7 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
           // ignore: deprecated_member_use
           child: MaterialUiCompatibilityBridge(
             // A version the backend no longer supports: nothing else to show
-            child: ref.watch(updateRequiredProvider) ? const UpdateRequiredScreen() : child!,
+            child: ref.watch(updateRequiredProvider) ? const UpdateRequiredScreen() : PageNamedWindow(child: child!),
           ),
         );
         // Never mistaken for the production app
