@@ -142,7 +142,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   value: ref.watch(_searchResultsProvider(_query)),
                   onRetry: () => ref.invalidate(_searchResultsProvider(_query)),
                   data: (result) => result.lines.isEmpty && result.places.isEmpty
-                      ? Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.noResults))
+                      ? _NoResults(isPicking: widget.isPicking)
                       : _Results(result: result, isPicking: widget.isPicking, onPlace: _openPlace, onLine: _openLine),
                 )
               : _Suggestions(
@@ -169,6 +169,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 }
 
 /// Before typing: "Ma position" (picking), saved places, recent searches
+/// Nothing found: what can be searched, and the way to a point no name leads to (the map's long press, not when
+/// choosing a journey's end: the map gives none there)
+class _NoResults extends StatelessWidget {
+  const _NoResults({required this.isPicking});
+
+  final bool isPicking;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: context.colors.muted);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.l10n.noResults, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 6),
+          Text(context.l10n.noResultsHint, textAlign: TextAlign.center, style: muted),
+          if (!isPicking) ...[
+            const SizedBox(height: 6),
+            Text(context.l10n.noResultsMapHint, textAlign: TextAlign.center, style: muted),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _Suggestions extends ConsumerWidget {
   const _Suggestions({
     required this.isPicking,

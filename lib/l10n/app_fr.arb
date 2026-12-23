@@ -135,6 +135,8 @@
   "searchHint": "Arrêt, adresse, lieu, ligne…",
   "clear": "Effacer",
   "noResults": "Aucun résultat",
+  "noResultsHint": "Cherchez un arrêt, une adresse, un lieu ou une ligne d'Île-de-France.",
+  "noResultsMapHint": "Un endroit précis ? Appuyez longuement dessus sur la carte.",
   "myLocation": "Ma position",
   "home": "Maison",
   "work": "Travail",
@@ -690,6 +692,7 @@
     }
   },
   "noJourneyFound": "Aucun itinéraire trouvé à cette heure",
+  "searchEveryMode": "Chercher avec tous les transports",
   "earlier": "Plus tôt",
   "later": "Plus tard",
   "journeyBest": "Suggéré",

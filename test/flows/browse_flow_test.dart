@@ -21,6 +21,7 @@ import 'package:website_app/features/stops/widgets/stop_line_chips.dart';
 
 import '../support/fake_live_journey.dart';
 import '../support/memory_store.dart';
+import '../support/fake_backend.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
@@ -217,6 +218,20 @@ void main() {
     final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
     expect(request['from'], '48.859,2.345');
     expect(request['to'], 'IDFM:70001');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a search without result says what can be searched, and the long press on the map', (tester) async {
+    final backend = standardBackend()..on('GET', '/api/v2/search', (_) => FakeResponse(const SearchResult(places: [], lines: []).toJson()));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text(currentL10n.homeSearchHint));
+    await tester.enterText(find.byType(TextField), 'xyzzy');
+    await settle(tester);
+
+    expect(find.text(currentL10n.noResults), findsOneWidget);
+    expect(find.text(currentL10n.noResultsHint), findsOneWidget);
+    expect(find.text(currentL10n.noResultsMapHint), findsOneWidget);
 
     await closeApp(tester);
   });
