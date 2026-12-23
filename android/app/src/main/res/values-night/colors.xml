@@ -6,4 +6,6 @@
     <color name="widget_live">#FF3DD68C</color>
     <color name="widget_late">#FFFB923C</color>
     <color name="widget_cancelled">#FFFF6B60</color>
+    <!-- The window before the first frame and behind the app: its page's color (AppTheme.darkPage) -->
+    <color name="page">#FF101215</color>
 </resources>
