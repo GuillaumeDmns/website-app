@@ -217,7 +217,7 @@ class _TimeSheetState extends State<_TimeSheet> {
           children: [
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: Text(context.l10n.timeSheetTitle, style: theme.textTheme.titleLarge?.copyWith(fontSize: 20)),
+              child: Semantics(header: true, child: Text(context.l10n.timeSheetTitle, style: theme.textTheme.titleLarge?.copyWith(fontSize: 20))),
             ),
             // Now, leave at, arrive by
             Container(

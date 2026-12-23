@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/shell.dart';
 import '../../core/telemetry/statistics.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 
 /// Legal notice and privacy policy (`/privacy`: the URL given to Google's consent screen and the Play Store). Open
@@ -29,7 +30,7 @@ class PrivacyScreen extends ConsumerWidget {
           children: [
             const PageBackButton(),
             Expanded(
-              child: Text(l10n.privacy, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              child: PageTitle(l10n.privacy),
             ),
           ],
         ),

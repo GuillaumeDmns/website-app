@@ -110,10 +110,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                context.l10n.scheduledTimetable,
-                                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-                              ),
+                              PageTitle(context.l10n.scheduledTimetable),
                               Text(
                                 detail?.name ?? '',
                                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),

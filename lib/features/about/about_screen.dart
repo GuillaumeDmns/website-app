@@ -8,6 +8,7 @@ import '../../app/shell.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/config.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import 'contact.dart';
 
@@ -36,7 +37,7 @@ class AboutScreen extends ConsumerWidget {
           children: [
             const PageBackButton(),
             Expanded(
-              child: Text(l10n.aboutTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              child: PageTitle(l10n.aboutTitle),
             ),
           ],
         ),

@@ -24,6 +24,28 @@ class SectionTitle extends StatelessWidget {
       );
 }
 
+/// The title of a page (or of a sheet as large as one), a heading for the screen readers, which go from one to the next.
+/// [large]: the pages of an object (a line, a stop) and the traffic's
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {super.key, this.large = false});
+
+  final String text;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final styles = Theme.of(context).textTheme;
+    return Semantics(
+      header: true,
+      // Alone: not one heading with what is beside it (how fresh the traffic is)
+      container: true,
+      child: large
+          ? Text(text, style: styles.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis)
+          : Text(text, style: styles.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
 /// White rounded card of the pages (grey background), tappable when [onTap] is given
 class AppCard extends StatelessWidget {
   const AppCard({super.key, required this.child, this.onTap, this.onLongPress, this.padding = const EdgeInsets.all(16), this.color, this.border});

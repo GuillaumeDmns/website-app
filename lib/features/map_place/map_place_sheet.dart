@@ -109,7 +109,7 @@ class MapPlaceSheet extends StatelessWidget {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(parts.name, style: theme.textTheme.titleMedium),
+                          Semantics(header: true, child: Text(parts.name, style: theme.textTheme.titleMedium)),
                           if (under.isNotEmpty) Text(under, style: theme.textTheme.bodySmall),
                         ],
                       ),

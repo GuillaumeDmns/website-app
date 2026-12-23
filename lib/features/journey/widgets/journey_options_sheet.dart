@@ -44,7 +44,7 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(context.l10n.walkingSpeed, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+            PageTitle(context.l10n.walkingSpeed),
             const SizedBox(height: 4),
             Text(context.l10n.walkingSpeedKept, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
             const SizedBox(height: 16),
