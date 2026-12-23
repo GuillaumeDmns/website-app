@@ -590,6 +590,7 @@
   "widgetSetupHint": "Search for a stop",
   "widgetSetupFavorites": "Favorite stops",
   "widgetSetupEmpty": "Search for the stop whose next departures the widget will show.",
+  "widgetSetupPreview": "Preview",
   "widgetSetupLines": "Lines to show",
   "widgetSetupBothWays": "Both ways",
   "widgetSetupAll": "All",

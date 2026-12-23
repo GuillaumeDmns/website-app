@@ -71,6 +71,17 @@ class WidgetDirection {
   }
 }
 
+/// What a widget shows of a stop's departures: those of [lines] (null: all of them) in the [directions] kept, without
+/// the cancelled ones, the soonest first
+List<({LineDepartures line, List<Departure> upcoming})> widgetDepartures(StopDepartures departures,
+        {Set<String>? lines, Map<String, WidgetDirection> directions = const {}}) =>
+    [
+      for (final line in departures.lines)
+        if ((lines == null || lines.contains(line.line.id)) && (directions[line.line.id]?.goesTo(line.destination) ?? true))
+          if (line.departures.where((departure) => !departure.cancelled).toList() case final upcoming when upcoming.isNotEmpty)
+            (line: line, upcoming: upcoming),
+    ]..sort((a, b) => a.upcoming.first.time.compareTo(b.upcoming.first.time));
+
 /// The widget's rows: one per line and direction (of [lines] when given), the soonest first, at most
 /// [androidWidgetMaxRows], one per line of text, each `line|background|text color|mode|destination|times`, `times`
 /// being the next departures as `seconds since the epoch:state` joined by commas (`state`: `l` real time, `d` late,
@@ -78,13 +89,7 @@ class WidgetDirection {
 @visibleForTesting
 String androidWidgetRows(StopDepartures departures, {Set<String>? lines, Map<String, WidgetDirection> directions = const {}}) {
   String field(String? value) => (value ?? '').replaceAll('|', '/').replaceAll('\n', ' ');
-  final groups = [
-    for (final line in departures.lines)
-      if ((lines == null || lines.contains(line.line.id)) && (directions[line.line.id]?.goesTo(line.destination) ?? true))
-        if (line.departures.where((departure) => !departure.cancelled).toList() case final upcoming when upcoming.isNotEmpty)
-          (line: line, upcoming: upcoming),
-  ]..sort((a, b) => a.upcoming.first.time.compareTo(b.upcoming.first.time));
-  return groups.take(androidWidgetMaxRows).map((group) {
+  return widgetDepartures(departures, lines: lines, directions: directions).take(androidWidgetMaxRows).map((group) {
     return [
       field(group.line.line.name),
       field(group.line.line.color),

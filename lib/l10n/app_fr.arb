@@ -1410,6 +1410,7 @@
   "widgetSetupHint": "Rechercher un arrêt",
   "widgetSetupFavorites": "Arrêts favoris",
   "widgetSetupEmpty": "Cherchez l'arrêt dont le widget affichera les prochains départs.",
+  "widgetSetupPreview": "Aperçu",
   "widgetSetupLines": "Lignes à afficher",
   "widgetSetupAll": "Toutes",
   "widgetSetupBothWays": "Les deux sens",
