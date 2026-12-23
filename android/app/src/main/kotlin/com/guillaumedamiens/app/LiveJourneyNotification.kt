@@ -6,12 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
 import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
@@ -115,7 +110,7 @@ object LiveJourneyNotification {
         if (longInfo.isNotEmpty()) {
             builder.setSubText(longInfo)
         }
-        line?.let { badge(context, it) }?.let(builder::setLargeIcon)
+        line?.let { LineBadgeImage.of(context, it) }?.let(builder::setLargeIcon)
 
         val trackerIcon = IconCompat.createWithResource(context, modeIcon(currentMode))
 
@@ -143,6 +138,8 @@ object LiveJourneyNotification {
         } else {
             val total = segments.sumOf { maxOf((it["length"] as? Int) ?: 0, 1) }
             builder.setProgress(maxOf(total, 1), progress.coerceIn(0, maxOf(total, 1)), false)
+            // Unfolded, the stop and its platform whole: one line cuts them
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(status))
             builder.setSmallIcon(trackerIcon)
         }
         return builder.build()
@@ -178,6 +175,7 @@ object LiveJourneyNotification {
             .setColor(brand(context))
             .setContentTitle(semantic(title, tone))
             .setContentText(status)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(status))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
@@ -193,7 +191,7 @@ object LiveJourneyNotification {
         } else {
             builder.setWhen(departureAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
         }
-        line?.let { badge(context, it) }?.let(builder::setLargeIcon)
+        line?.let { LineBadgeImage.of(context, it) }?.let(builder::setLargeIcon)
         return builder.build()
     }
 
@@ -230,6 +228,7 @@ object LiveJourneyNotification {
             .setColor(brand(context))
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             // Before Android 8 (no channels): heads-up, sound and vibration
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -242,31 +241,6 @@ object LiveJourneyNotification {
 
     fun showAlert(context: Context, title: String, body: String?) {
         context.getSystemService(NotificationManager::class.java).notify(ALERT_ID, alert(context, title, body))
-    }
-
-    /** The line's badge in its IDFM shape (round metro, rounded train, square bus and tram), for the large icon */
-    private fun badge(context: Context, line: Map<String, String>): Bitmap? {
-        val name = line["name"]?.takeIf { it.isNotEmpty() } ?: return null
-        val size = (48 * context.resources.displayMetrics.density).toInt()
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = runCatching { (line["color"] ?: "").toColorInt() }.getOrDefault(Color.DKGRAY)
-        }
-        val box = RectF(0f, 0f, size.toFloat(), size.toFloat())
-        when (line["mode"]) {
-            "metro" -> canvas.drawOval(box, fill)
-            "bus", "noctilien", "tram" -> canvas.drawRoundRect(box, size * 0.12f, size * 0.12f, fill)
-            else -> canvas.drawRoundRect(box, size * 0.25f, size * 0.25f, fill)
-        }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = runCatching { (line["textColor"] ?: "").toColorInt() }.getOrDefault(Color.WHITE)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            textAlign = Paint.Align.CENTER
-            textSize = size * if (name.length > 3) 0.3f else 0.46f
-        }
-        canvas.drawText(name, size / 2f, size / 2f - (text.descent() + text.ascent()) / 2, text)
-        return bitmap
     }
 
     /**

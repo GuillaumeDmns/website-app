@@ -108,14 +108,7 @@ LiveDeparture departureLive(FollowedDeparture followed) {
       TransportMode.tram => 'tram',
       _ => 'bus',
     },
-    line: (followed.line.name ?? '').isEmpty
-        ? null
-        : LiveJourneyLine(
-            name: followed.line.name!,
-            color: '#${followed.line.color ?? '666666'}',
-            textColor: '#${followed.line.textColor ?? 'FFFFFF'}',
-            mode: followed.line.mode.name,
-          ),
+    line: LiveJourneyLine.of(followed.line),
     tone: departure.cancelled
         ? LiveJourneyTone.danger
         : late >= 3

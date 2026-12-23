@@ -62,6 +62,9 @@ void main() {
     expect(onTime.mode, 'train');
     expect(onTime.tone, LiveJourneyTone.fine);
 
+    expect(onTime.line?.mode, 'rer');
+    // The buses replacing it share its name and color, not its badge
+    expect(LiveJourneyLine.of(rerA.copyWith(mode: TransportMode.bus, replacement: true))?.mode, 'replacement');
     final late = departureLive(followedTrain(departure(time.add(const Duration(minutes: 4)), aimed: time)));
     expect(late.status, contains(currentL10n.goMinutesLate(4)));
     expect(late.tone, LiveJourneyTone.caution);

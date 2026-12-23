@@ -55,12 +55,7 @@ LiveJourneyUpdate goLiveUpdate(GoState state, DateTime now) {
     chip: chip,
     info: currentL10n.goArrival(formatClock(goEta(state, now))),
     line: switch (step?.section.line) {
-      final line? when step!.isRide && (line.name ?? '').isNotEmpty => LiveJourneyLine(
-          name: line.name!,
-          color: '#${line.color ?? '666666'}',
-          textColor: '#${line.textColor ?? 'FFFFFF'}',
-          mode: line.mode.name,
-        ),
+      final line? when step!.isRide => LiveJourneyLine.of(line),
       _ => null,
     },
     segments: [
