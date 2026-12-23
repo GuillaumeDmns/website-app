@@ -542,28 +542,30 @@ class _StationDepartures extends StatelessWidget {
     final theme = Theme.of(context);
     final stop = stopName(from.name);
     final times = [for (final ride in rides) formatClock(ride.departure)];
+    final station = [
+      if (first.line case final line?) ...[LineBadge(line, size: 20), const SizedBox(width: 8)],
+      Flexible(child: Text(stop, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+    ];
+    Widget departures({required int maxLines}) => Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: times.first, style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+              if (times.length > 1) TextSpan(text: '\u00a0· ${times.skip(1).join('\u00a0· ')}'),
+            ],
+          ),
+          maxLines: maxLines,
+          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, letterSpacing: 0, color: context.colors.muted),
+        );
     return Semantics(
       label: context.l10n.dailyTripAtStop(stop, times.join(', ')),
       excludeSemantics: true,
-      child: Row(
-        children: [
-          if (first.line case final line?) ...[LineBadge(line, size: 20), const SizedBox(width: 8)],
-          Flexible(
-            child: Text(stop, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-          ),
-          const SizedBox(width: 10),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: times.first, style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-                if (times.length > 1) TextSpan(text: ' · ${times.skip(1).join(' · ')}'),
-              ],
-            ),
-            maxLines: 1,
-            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, letterSpacing: 0, color: context.colors.muted),
-          ),
-        ],
-      ),
+      // The times under the stop with a large text: they ran out of the card on a small phone
+      child: MediaQuery.textScalerOf(context).scale(1) >= 1.3
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Row(children: station), const SizedBox(height: 2), departures(maxLines: 2)],
+            )
+          : Row(children: [...station, const SizedBox(width: 10), departures(maxLines: 1)]),
     );
   }
 }
