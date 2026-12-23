@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -158,20 +159,23 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                         child: DayChips(day: date, today: today, daysAhead: 60, onChanged: (day) => _open(date: day)),
                       ),
                       if (directions.length > 1)
-                        // As high as its chips, whatever the text size
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              for (final (index, option) in directions.indexed)
-                                ChoiceChip(
-                                  label: Text(context.l10n.towards(option.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  selected: index == _direction.clamp(0, directions.length - 1),
-                                  onSelected: (_) => setState(() => _direction = index),
-                                ),
-                            ],
+                        // As high as its chips, whatever the text size; dragged with a mouse too
+                        ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              spacing: 8,
+                              children: [
+                                for (final (index, option) in directions.indexed)
+                                  ChoiceChip(
+                                    label: Text(context.l10n.towards(option.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    selected: index == _direction.clamp(0, directions.length - 1),
+                                    onSelected: (_) => setState(() => _direction = index),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                     ],
