@@ -15,6 +15,7 @@ import 'package:website_app/features/auth/account_photo.dart';
 import 'package:website_app/features/auth/google/browser_sign_in.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/android_text_scaler.dart';
 import '../support/fake_backend.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
@@ -205,6 +206,21 @@ void main() {
 
     await closeApp(tester);
   });
+
+  for (final locale in const [Locale('fr'), Locale('en')]) {
+    testWidgets('welcome pages: the buttons whole on a small phone with a large text ($locale)', (tester) async {
+      await pumpApp(tester, standardBackend(),
+          onboardingDone: false, locale: locale, size: const Size(320, 640), textScaler: const AndroidTextScaler());
+      // An overflow would fail the test
+      while (find.text(currentL10n.next).evaluate().isNotEmpty) {
+        await tapOn(tester, find.text(currentL10n.next));
+      }
+      expect(tester.getRect(find.widgetWithText(OutlinedButton, currentL10n.continueAsGuest)).right, lessThanOrEqualTo(320 - 24));
+      await tapOn(tester, find.text(currentL10n.continueAsGuest));
+      expect(find.text(currentL10n.homeNearby), findsOneWidget);
+      await closeApp(tester);
+    });
+  }
 
   testWidgets('welcome pages: GO and a vehicle followed first, the home icons, going on without account secondary (audit OB1)',
       (tester) async {
