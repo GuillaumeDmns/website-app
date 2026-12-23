@@ -10,6 +10,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/page_back_button.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import 'bike_widgets.dart';
 
@@ -62,7 +63,7 @@ class BikeStationScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(context.l10n.bikeStation, style: theme.textTheme.labelLarge?.copyWith(fontSize: 13, color: context.colors.muted)),
-                    Text(station?.name ?? name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                    PageTitle(station?.name ?? name),
                   ],
                 ),
               ),

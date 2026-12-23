@@ -62,7 +62,7 @@ class FavoritesScreen extends ConsumerWidget {
             children: [
               const PageBackButton(),
               Expanded(
-                child: Text(context.l10n.favoritesTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                child: PageTitle(context.l10n.favoritesTitle),
               ),
             ],
           ),

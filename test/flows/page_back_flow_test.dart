@@ -10,7 +10,7 @@ import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
 
-/// The back button of a page: always there, always leading somewhere
+/// The top of a page: its back button, always there and always leading somewhere, and its title, a heading
 void main() {
   ProviderContainer containerOf(WidgetTester tester) => ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
 
@@ -40,6 +40,29 @@ void main() {
     await tapOn(tester, find.byTooltip(currentL10n.back).last);
 
     expect(containerOf(tester).read(routerLocationProvider), Routes.home);
+    await closeApp(tester);
+  });
+
+  testWidgets("each page's title is a heading, which a screen reader goes to", (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, standardBackend());
+    for (final (location, title) in [
+      (Routes.stop(chatelet.id), chatelet.name),
+      (Routes.line(metro1.id), metro1.label),
+      (Routes.favorites, currentL10n.favoritesTitle),
+      (Routes.traffic, currentL10n.trafficTitle),
+      (Routes.settings, currentL10n.settingsTitle),
+      (Routes.privacy, currentL10n.privacy),
+    ]) {
+      containerOf(tester).read(routerProvider).go(location);
+      await settle(tester);
+      expect(
+        find.semantics.byPredicate((node) => node.label == title && node.flagsCollection.isHeader),
+        findsOne,
+        reason: location,
+      );
+    }
+    semantics.dispose();
     await closeApp(tester);
   });
 }

@@ -210,7 +210,7 @@ Future<void> showRideAlertsSheet(BuildContext context, {required JourneySection 
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
-            Text(context.l10n.rideAlerts, style: theme.textTheme.titleLarge),
+            Semantics(header: true, child: Text(context.l10n.rideAlerts, style: theme.textTheme.titleLarge)),
             const SizedBox(height: 10),
             Row(
               children: [

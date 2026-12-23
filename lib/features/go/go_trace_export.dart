@@ -8,6 +8,7 @@ import '../../core/platform/share.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../journey/journey_labels.dart';
 import 'go_trace.dart';
@@ -127,7 +128,7 @@ class GoTraceList extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text(l10n.goTracesTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              child: PageTitle(l10n.goTracesTitle),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),

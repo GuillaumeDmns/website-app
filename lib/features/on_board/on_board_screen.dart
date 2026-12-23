@@ -43,7 +43,6 @@ class OnBoardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final search = ref.watch(onBoardSearchProvider);
     final around = {for (final line in search.lines) line.id};
     final network = ref.watch(guidedLinePathsProvider).value ?? const <KindLine>[];
@@ -64,7 +63,7 @@ class OnBoardScreen extends ConsumerWidget {
             child: Row(
               children: [
                 const PageBackButton(),
-                Expanded(child: Text(context.l10n.onBoardTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600))),
+                Expanded(child: PageTitle(context.l10n.onBoardTitle)),
               ],
             ),
           ),

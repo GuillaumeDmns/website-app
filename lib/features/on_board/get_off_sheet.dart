@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../vehicle/vehicle_ride.dart';
 import 'get_off.dart';
@@ -28,7 +29,7 @@ Future<int?> chooseGetOff(BuildContext context, {required RideData ride}) => sho
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                  child: Text(l10n.onBoardGetOffTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                  child: PageTitle(l10n.onBoardGetOffTitle),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

@@ -165,7 +165,7 @@ class _StopContentState extends ConsumerState<_StopContent> {
                     children: [
                       const PageBackButton(),
                       Expanded(
-                        child: Text(detail.name, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        child: PageTitle(detail.name, large: true),
                       ),
                       if (detail.wheelchairBoarding == 1)
                         Tooltip(

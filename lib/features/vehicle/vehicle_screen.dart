@@ -467,9 +467,12 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
                           ),
                           Row(
                             children: [
