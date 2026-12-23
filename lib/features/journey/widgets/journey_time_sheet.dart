@@ -87,11 +87,16 @@ class _TimeSheetState extends State<_TimeSheet> {
     });
   }
 
+  /// A phone in landscape: three rows of the wheel instead of five, and no title (its three choices say it)
+  bool get _short => MediaQuery.sizeOf(context).height < 480;
+
+  double get _wheelHeight => _itemExtent * (_short ? 3 : 5);
+
   /// The row under a click, [dy] from the wheel's top: the rows away from the band are drawn closer together on the
   /// cylinder, at its radius × sin(their angle)
   void _pickRow(FixedExtentScrollController controller, double dy) {
-    const height = _itemExtent * 5;
-    const radius = height * _diameterRatio / 2;
+    final height = _wheelHeight;
+    final radius = height * _diameterRatio / 2;
     final angle = math.asin(((dy - height / 2) / radius).clamp(-1.0, 1.0));
     final rows = (angle * radius / _itemExtent).round();
     if (rows != 0) {
@@ -215,97 +220,109 @@ class _TimeSheetState extends State<_TimeSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Semantics(header: true, child: Text(context.l10n.timeSheetTitle, style: theme.textTheme.titleLarge?.copyWith(fontSize: 20))),
-            ),
-            // Now, leave at, arrive by
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(color: colors.subtle, borderRadius: BorderRadius.circular(12)),
-              child: Row(
-                children: [
-                  for (final (choice, label) in [
-                    (_When.now, context.l10n.timeNow),
-                    (_When.leaveAt, context.l10n.timeLeaveAt),
-                    (_When.arriveBy, context.l10n.timeArriveBy),
-                  ])
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: _when == choice,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _choose(choice),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(14) + 24),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: _when == choice ? colors.card : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              boxShadow: _when == choice ? const [BoxShadow(color: Color(0x24000000), blurRadius: 3, offset: Offset(0, 1))] : null,
-                            ),
-                            child: SegmentLabel(
-                              label,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontSize: 14,
-                                fontWeight: _when == choice ? FontWeight.w600 : FontWeight.w500,
-                                color: _when == choice ? null : colors.muted,
+            // Scrolled when it doesn't fit (landscape, large text): its button always within reach
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                  if (!_short)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Semantics(header: true, child: Text(context.l10n.timeSheetTitle, style: theme.textTheme.titleLarge?.copyWith(fontSize: 20))),
+                    ),
+                  // Now, leave at, arrive by
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(color: colors.subtle, borderRadius: BorderRadius.circular(12)),
+                    child: Row(
+                      children: [
+                        for (final (choice, label) in [
+                          (_When.now, context.l10n.timeNow),
+                          (_When.leaveAt, context.l10n.timeLeaveAt),
+                          (_When.arriveBy, context.l10n.timeArriveBy),
+                        ])
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: _when == choice,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _choose(choice),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 150),
+                                  constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(14) + 24),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: _when == choice ? colors.card : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(10),
+                                    boxShadow: _when == choice ? const [BoxShadow(color: Color(0x24000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+                                  ),
+                                  child: SegmentLabel(
+                                    label,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      fontSize: 14,
+                                      fontWeight: _when == choice ? FontWeight.w600 : FontWeight.w500,
+                                      color: _when == choice ? null : colors.muted,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (timed) ...[
-              const SizedBox(height: 8),
-              DayChips(day: _day, today: _today, onChanged: (day) => setState(() => _day = day)),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: _itemExtent * 5,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // The band of the time chosen
-                    Container(
-                      height: _itemExtent,
-                      decoration: BoxDecoration(color: colors.subtle, borderRadius: BorderRadius.circular(12)),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        wheel(
-                          controller: _hours,
-                          count: 24,
-                          label: (i) => i.toString().padLeft(2, '0'),
-                          onChanged: (i) => setState(() => _hour = i),
-                          semantics: context.l10n.timeHours,
-                        ),
-                        Text(':', style: theme.textTheme.headlineSmall),
-                        wheel(
-                          controller: _minutes,
-                          count: 60,
-                          label: (i) => i.toString().padLeft(2, '0'),
-                          onChanged: (i) => setState(() => _minute = i),
-                          semantics: context.l10n.timeMinutes,
-                        ),
                       ],
                     ),
+                  ),
+                  if (timed) ...[
+                    const SizedBox(height: 8),
+                    DayChips(day: _day, today: _today, onChanged: (day) => setState(() => _day = day)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: _wheelHeight,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // The band of the time chosen
+                          Container(
+                            height: _itemExtent,
+                            decoration: BoxDecoration(color: colors.subtle, borderRadius: BorderRadius.circular(12)),
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              wheel(
+                                controller: _hours,
+                                count: 24,
+                                label: (i) => i.toString().padLeft(2, '0'),
+                                onChanged: (i) => setState(() => _hour = i),
+                                semantics: context.l10n.timeHours,
+                              ),
+                              Text(':', style: theme.textTheme.headlineSmall),
+                              wheel(
+                                controller: _minutes,
+                                count: 60,
+                                label: (i) => i.toString().padLeft(2, '0'),
+                                onChanged: (i) => setState(() => _minute = i),
+                                semantics: context.l10n.timeMinutes,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      (_when == _When.arriveBy ? context.l10n.timeSummaryArrive : context.l10n.timeSummaryLeave)(
+                          formatClock(_chosen.toUtc()), _dayWords(context)),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, color: colors.muted),
+                    ),
+                  ],
                   ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                (_when == _When.arriveBy ? context.l10n.timeSummaryArrive : context.l10n.timeSummaryLeave)(
-                    formatClock(_chosen.toUtc()), _dayWords(context)),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, color: colors.muted),
-              ),
-            ],
+            ),
             const SizedBox(height: 16),
             FilledButton(onPressed: _apply, child: Text(context.l10n.apply)),
           ],

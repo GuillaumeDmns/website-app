@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -23,9 +25,18 @@ export 'panel_scope.dart';
 /// Width from which the page is shown in a side panel next to the map instead of a bottom sheet
 const wideLayoutBreakpoint = 840.0;
 
-/// Whether the shell shows the pages in a side panel next to the map (web, desktop, tablet) rather than in a bottom sheet
-bool isWideLayout(BuildContext context) => MediaQuery.sizeOf(context).width >= wideLayoutBreakpoint;
+/// Below this height, a screen this wide is a phone held sideways: a sheet over the map would leave a strip of each
+const _landscapeHeight = 480.0;
+const _landscapeWidth = 640.0;
 
+/// Whether the shell shows the pages in a side panel next to the map (web, desktop, tablet, a phone in landscape) rather
+/// than in a bottom sheet
+bool isWideLayout(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width >= wideLayoutBreakpoint || (size.width >= _landscapeWidth && size.height < _landscapeHeight);
+}
+
+/// The side panel's width, half of a small phone's in landscape at most
 const _sidePanelWidth = 420.0;
 
 /// Map behind, current page in a side panel (wide) or a draggable bottom sheet (narrow), like Citymapper.
@@ -53,11 +64,7 @@ class AppShell extends ConsumerWidget {
         },
         child: Focus(
           autofocus: true,
-          child: LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth >= wideLayoutBreakpoint
-                ? _WideLayout(child: child)
-                : _NarrowLayout(child: child),
-          ),
+          child: isWideLayout(context) ? _WideLayout(child: child) : _NarrowLayout(child: child),
         ),
       ),
     );
@@ -84,7 +91,7 @@ class _WideLayout extends StatelessWidget {
       body: Row(
         children: [
           SizedBox(
-            width: _sidePanelWidth,
+            width: math.min(_sidePanelWidth, MediaQuery.sizeOf(context).width / 2),
             child: Material(
               color: scheme.surface,
               child: SafeArea(
