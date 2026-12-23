@@ -267,7 +267,11 @@ class NoticeLine extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 16, color: tint),
+        // In the middle of the first line, whatever the text size
+        Text.rich(TextSpan(
+          style: const TextStyle(fontSize: 13),
+          children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(icon, size: 16, color: tint))],
+        )),
         const SizedBox(width: 6),
         Expanded(child: Text(text, style: TextStyle(color: tint, fontSize: 13, fontWeight: FontWeight.w600))),
       ],
