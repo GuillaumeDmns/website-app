@@ -699,7 +699,7 @@
   "dailyTripChoose": "Choose this trip",
   "dailyTripChooseHint": "Choose the trip to find on the home page",
   "nearbyAllSaved": "The stops around you are in “My stops”.",
-  "minutesOnFoot": "{minutes} min walk",
+  "minutesOnFoot": "{minutes} min walk",
   "onBoardTitle": "I'm on board",
   "onBoardPillHint": "Recognize the train you are in",
   "onBoardNoPosition": "Your location is needed to recognize your train",

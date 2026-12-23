@@ -8,6 +8,7 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/journey/journey_labels.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
 import 'package:website_app/features/lines/line_vehicles.dart';
@@ -103,6 +104,7 @@ void main() {
     expect((state.progress.step, state.progress.phase), (0, GoPhase.onBoard));
     expect(state.progress.away, isFalse);
     expect(state.request.to?.name, 'Vincennes');
+    expect(state.tracker.journey.type, aboardJourneyType);
     expect(state.alightAlertsOff, isEmpty, reason: 'told when to get off, as on any ride');
     container.read(goControllerProvider.notifier).stop();
   });

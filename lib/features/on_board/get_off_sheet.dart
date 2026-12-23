@@ -36,7 +36,7 @@ Future<int?> chooseGetOff(BuildContext context, {required RideData ride}) => sho
                 ),
                 for (final index in getOffStops(ride))
                   ListTile(
-                    title: Text(ride.stops[index].name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(ride.stops[index].name, maxLines: 2, overflow: TextOverflow.ellipsis),
                     trailing: ride.stops[index].time == null
                         ? null
                         : Text(
