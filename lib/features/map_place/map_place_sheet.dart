@@ -9,6 +9,7 @@ import '../../core/api/models.dart';
 import '../../app/shell.dart';
 import '../../core/map/map_overlay.dart';
 import '../../app/theme.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_star.dart';
@@ -68,15 +69,7 @@ class MapPlaceScreen extends ConsumerWidget {
         controller: PanelScrollScope.of(context),
         padding: const EdgeInsets.fromLTRB(4, 8, 16, 24),
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
-              Expanded(
-                child: MapPlaceSheet(position: position, name: shown, address: address, category: category),
-              ),
-            ],
-          ),
+          MapPlaceSheet(position: position, name: shown, address: address, category: category),
         ],
       ),
     );
@@ -107,6 +100,7 @@ class MapPlaceSheet extends StatelessWidget {
         children: [
           Row(
             children: [
+              const PageBackButton(),
               IconBubble(placeCategoryIcon(category) ?? Icons.location_on, color: theme.colorScheme.error, size: 40),
               const SizedBox(width: 12),
               Expanded(

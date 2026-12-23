@@ -18,6 +18,7 @@ import '../../core/utils/punctuality.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/size_reporter.dart';
 import '../../l10n/l10n.dart';
 import '../../core/platform/go_system.dart';
@@ -423,7 +424,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+            const PageBackButton(),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 6),

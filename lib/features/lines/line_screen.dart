@@ -19,6 +19,7 @@ import '../../core/utils/colors.dart';
 import '../../core/utils/kept.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/location/location_providers.dart';
 import '../../l10n/l10n.dart';
@@ -432,7 +433,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         // As a stop's page: the title with its star, then a row of labelled actions
         Row(
           children: [
-            IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+            const PageBackButton(),
             LineBadge(line, size: 32),
             const SizedBox(width: 10),
             Expanded(

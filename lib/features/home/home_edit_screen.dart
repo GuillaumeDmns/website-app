@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorites_controller.dart';
@@ -39,7 +40,7 @@ class HomeEditScreen extends ConsumerWidget {
           sliver: SliverToBoxAdapter(
             child: Row(
               children: [
-                IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+                const PageBackButton(),
                 Expanded(
                   child: Text(context.l10n.homeEdit, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
                 ),
