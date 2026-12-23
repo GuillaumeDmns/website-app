@@ -12,6 +12,8 @@
     <string name="widget_minutes">%1$d min</string>
     <!-- The following departure, small widget -->
     <string name="widget_then">then %1$s</string>
+    <string name="widget_then_two">then %1$s and %2$s</string>
+    <string name="widget_then_minutes">then %1$d and %2$d min</string>
     <string name="widget_departures_of">Next departures at %1$s</string>
     <!-- "Mes lignes" widget: the traffic of the favorite lines -->
     <string name="traffic_widget_label">My lines</string>
@@ -19,6 +21,7 @@
     <string name="traffic_widget_title">My lines</string>
     <string name="traffic_widget_normal">Normal service</string>
     <string name="traffic_widget_disrupted">Disrupted</string>
+    <string name="traffic_widget_works">Works</string>
     <string name="traffic_widget_interrupted">Major disruption</string>
     <string name="traffic_widget_loading">Loading…</string>
     <string name="traffic_widget_open_app">Open the app to show your lines</string>
