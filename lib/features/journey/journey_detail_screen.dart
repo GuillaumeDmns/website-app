@@ -183,6 +183,9 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
   Widget _content(BuildContext context, JourneyOption journey, RetimedJourney retimed, JourneyOption planned, JourneyRequest? request,
       VoidCallback back, DateTime now, void Function(int index, Ride ride) choose) {
     final theme = Theme.of(context);
+    final durationStyle = theme.textTheme.titleLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final arrivalStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w500, letterSpacing: 0, color: context.colors.muted);
+    final arrival = context.l10n.arrivalAt(formatClock(journey.arrival));
     return ListView(
         controller: PanelScrollScope.of(context),
         padding: const EdgeInsets.fromLTRB(4, 0, 16, 24),
@@ -196,16 +199,24 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: formatDuration(journey.duration)),
-                        TextSpan(
-                          text: '\u00a0· ${context.l10n.arrivalAt(formatClock(journey.arrival))}',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, letterSpacing: 0, color: context.colors.muted),
+                    // With a large text the arrival under the duration, made smaller rather than cut ("arrivée 22:4 / 3")
+                    if (MediaQuery.textScalerOf(context).scale(1) >= 1.3) ...[
+                      Semantics(header: true, child: Text(formatDuration(journey.duration), style: durationStyle)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(arrival, maxLines: 1, softWrap: false, style: durationStyle?.merge(arrivalStyle)),
+                      ),
+                    ] else
+                      Semantics(
+                        header: true,
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: formatDuration(journey.duration)),
+                            TextSpan(text: '\u00a0· $arrival', style: arrivalStyle),
+                          ]),
+                          style: durationStyle,
                         ),
-                      ]),
-                      style: theme.textTheme.titleLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                    ),
+                      ),
                     Text.rich(
                       TextSpan(children: [
                         TextSpan(

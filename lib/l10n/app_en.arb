@@ -172,7 +172,7 @@
   "fromDate": "From {when}",
   "betweenStops": "Between {from} and {to}",
   "untilDate": "Until {when}",
-  "brokenElevators": "{count, plural, =1{1 broken elevator} other{{count} broken elevators}}",
+  "brokenElevators": "{count, plural, =1{1 broken elevator} other{{count} broken elevators}}",
   "journeyNotAccessible": "This journey isn't accessible",
   "elevatorsOutAt": "Elevator out of order: {stops}",
   "@elevatorsOutAt": {"placeholders": {"stops": {"type": "String"}}},

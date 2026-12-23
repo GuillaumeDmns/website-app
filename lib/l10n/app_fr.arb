@@ -430,7 +430,7 @@
       }
     }
   },
-  "brokenElevators": "{count, plural, =1{1 ascenseur en panne} other{{count} ascenseurs en panne}}",
+  "brokenElevators": "{count, plural, =1{1 ascenseur en panne} other{{count} ascenseurs en panne}}",
   "@brokenElevators": {
     "placeholders": {
       "count": {
