@@ -14,6 +14,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/utils/paris_time.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
+import '../../core/widgets/sideways.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trips.dart';
@@ -400,8 +401,7 @@ class _Filters extends ConsumerWidget {
       visualDensity: VisualDensity.compact,
     );
     // Few chips: all built (scrolled to when focused or tapped)
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return SidewaysScroll(
       child: Row(
         children: [
           ActionChip(

@@ -17,6 +17,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../../core/widgets/day_chips.dart';
+import '../../core/widgets/sideways.dart';
 import '../home/map_stops.dart';
 import '../service_hours/service_hours.dart';
 import '../traffic/traffic_providers.dart';
@@ -138,8 +139,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     if (detail != null && line != null) ...[
                       SizedBox(
                         height: 46,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
+                        child: SidewaysList(
                           padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                           children: [
                             for (final option in detail.lines)

@@ -7,6 +7,7 @@ import '../../app/routes.dart';
 import '../../core/api/models.dart';
 import '../../core/utils/disruption_title.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/sideways.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
@@ -66,8 +67,7 @@ class FavoriteShortcuts extends ConsumerWidget {
     Favorite? find(FavoriteKind kind) => favorites.where((favorite) => favorite.kind == kind).firstOrNull;
     final places = favorites.where((favorite) => favorite.kind == FavoriteKind.place);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return SidewaysScroll(
       clipBehavior: Clip.none,
       child: Row(
         children: [

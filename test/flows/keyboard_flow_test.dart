@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/app.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/widgets/sideways.dart';
 import 'package:website_app/features/search/search_screen.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -13,7 +15,7 @@ import 'package:website_app/l10n/l10n.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
 
-/// The app without a mouse nor a touch screen (web, desktop)
+/// The app with a keyboard and a mouse (web, desktop)
 void main() {
   final search = find.byType(SearchScreen, skipOffstage: false);
 
@@ -67,4 +69,15 @@ void main() {
     }
     await closeApp(tester);
   }, variant: const TargetPlatformVariant({TargetPlatform.linux, TargetPlatform.android}));
+
+  testWidgets('a row wider than the page is dragged sideways with the mouse', (tester) async {
+    await pumpApp(tester, standardBackend(), size: const Size(320, 800));
+    final favorites = find.text(currentL10n.favoritesShort);
+    final before = tester.getTopLeft(favorites).dx;
+    final row = find.ancestor(of: find.text(currentL10n.home), matching: find.byType(SidewaysScroll));
+    await tester.drag(row, const Offset(-300, 0), kind: PointerDeviceKind.mouse);
+    await settle(tester);
+    expect(tester.getTopLeft(favorites).dx, lessThan(before));
+    await closeApp(tester);
+  });
 }
