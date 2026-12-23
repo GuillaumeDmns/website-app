@@ -99,6 +99,9 @@ class GoCardHeader extends StatelessWidget {
   final bool done;
   final GoTone tone;
 
+  /// The width (dp) of the many phones where the title and its figure don't fit side by side
+  static const _smallPhone = 360.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -128,9 +131,10 @@ class GoCardHeader extends StatelessWidget {
           );
     final unitStyle = theme.textTheme.labelMedium?.copyWith(color: soft);
     final label = figure != null && RegExp(r'^[+\d.,]+$').hasMatch(figure!) ? figureLabel : null;
-    // Large text (from ×1.3): the figure under the title, on its own line, rather than a column beside it that leaves
-    // the title a word per line
-    final stacked = figure != null && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    // Large text (from ×1.3) or a small phone: the figure under the title, on its own line, rather than a column beside
+    // it that leaves the title a word per line
+    final stacked = figure != null &&
+        (MediaQuery.textScalerOf(context).scale(1) >= 1.3 || MediaQuery.sizeOf(context).width <= _smallPhone);
     final content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

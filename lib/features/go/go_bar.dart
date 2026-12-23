@@ -81,11 +81,12 @@ class _Compact extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(alert?.title ?? instruction.title,
-                        maxLines: 1,
+                        // An alert is what to do now: said whole
+                        maxLines: alert == null ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(color: foreground, fontWeight: FontWeight.w600)),
                     if ((alert?.body ?? instruction.subtitle) case final text?)
-                      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: foreground)),
+                      Text(text, maxLines: alert == null ? 1 : 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: foreground)),
                   ],
                 ),
               ),
