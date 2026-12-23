@@ -267,11 +267,18 @@ class _RenameDialogState extends State<_RenameDialog> {
         autofocus: true,
         maxLength: 200,
         textCapitalization: TextCapitalization.sentences,
-        onSubmitted: (value) => Navigator.pop(context, value),
+        onSubmitted: (value) => value.trim().isEmpty ? null : Navigator.pop(context, value),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(MaterialLocalizations.of(context).cancelButtonLabel)),
-        TextButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(context.l10n.favoriteRename)),
+        // Off without a name: a place always has one
+        ValueListenableBuilder(
+          valueListenable: _controller,
+          builder: (context, value, _) => TextButton(
+            onPressed: value.text.trim().isEmpty ? null : () => Navigator.pop(context, value.text),
+            child: Text(context.l10n.favoriteRename),
+          ),
+        ),
       ],
     );
   }

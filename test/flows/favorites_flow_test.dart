@@ -138,7 +138,12 @@ void main() {
 
     await tapOn(tester, find.byTooltip(currentL10n.favoriteOptions('Piscine')));
     await tapOn(tester, find.text(currentL10n.favoriteRename));
+    // No name, nothing to rename to
+    await tester.enterText(find.byType(TextField), ' ');
+    await tester.pump();
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, currentL10n.favoriteRename)).onPressed, isNull);
     await tester.enterText(find.byType(TextField), 'Piscine Pontoise');
+    await tester.pump();
     await tapOn(tester, find.widgetWithText(TextButton, currentL10n.favoriteRename));
     expect(inFavorites('Piscine Pontoise'), findsOneWidget);
     // In its place: before the bakery
