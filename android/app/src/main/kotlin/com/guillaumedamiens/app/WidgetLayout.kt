@@ -24,6 +24,20 @@ internal object WidgetLayout {
         return ceil(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size.toFloat(), metrics) / metrics.density).toInt()
     }
 
+    /**
+     * The text [view] of [size] sp in a small widget, [width] by [height] dp free for it: with a large system text it
+     * grows as far as it is whole there, never cut nor broken within a word
+     */
+    fun fitText(views: RemoteViews, context: Context, view: Int, text: String, size: Int, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val longest = text.split(' ').maxOf { it.length }
+        var dp = sp(context, size)
+        // About 0.55 em a letter, a line more than the letters fill for the words that don't end where the lines do
+        fun fits() = longest * dp * 0.55 <= width && ceil(text.length * dp * 0.5 / width) * dp * 1.34 <= height
+        while (dp > size && !fits()) dp--
+        views.setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_DIP, dp.toFloat())
+    }
+
     /** The height in dp of a line of text of [size] sp, its font's own margins included */
     fun line(context: Context, size: Int): Int = ceil(sp(context, size) * 1.34).toInt()
 
