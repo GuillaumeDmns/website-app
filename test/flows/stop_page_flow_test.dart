@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/utils/disruption_title.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
@@ -133,7 +134,7 @@ void main() {
     await tapOn(tester, find.text('Châtelet'));
 
     // What touches the stop over its departures, one row each; works elsewhere on its lines folded under them
-    expect(find.descendant(of: find.byType(StopAlerts), matching: find.text(metroStopped.title!)), findsOneWidget);
+    expect(find.descendant(of: find.byType(StopAlerts), matching: find.text(titleBeside(metro1, metroStopped.title!))), findsOneWidget);
     expect(find.descendant(of: find.byType(StopAlerts), matching: find.text(currentL10n.brokenElevators(1))), findsOneWidget);
     expect(find.text(currentL10n.elsewhereOnLines(1)), findsOneWidget);
     expect(find.text('RER A : travaux à Boissy'), findsNothing);
@@ -148,7 +149,7 @@ void main() {
     await tapOn(tester, chip(rerA.id));
     expect(find.text('UPAC'), findsOneWidget);
     expect(find.text('Nation'), findsNothing);
-    expect(find.text(metroStopped.title!), findsNothing);
+    expect(find.text(titleBeside(metro1, metroStopped.title!)), findsNothing);
     expect(find.text(currentL10n.brokenElevators(1)), findsOneWidget);
     expect(find.text(currentL10n.elsewhereOnLines(1)), findsOneWidget);
     // Its timetable from there
@@ -157,7 +158,7 @@ void main() {
     // Again: every line
     await tapOn(tester, chip(rerA.id));
     expect(find.text('Nation'), findsOneWidget);
-    expect(find.text(metroStopped.title!), findsOneWidget);
+    expect(find.text(titleBeside(metro1, metroStopped.title!)), findsOneWidget);
 
     await closeApp(tester);
   });
@@ -261,7 +262,7 @@ void main() {
 
     // The bus 38 not stopping here (standard backend's closed lines): its chip crossed, its card, nothing else
     expect(find.descendant(of: find.byType(StopLineChips), matching: find.byIcon(Icons.block)), findsOneWidget);
-    expect(find.text('Bus 38 : arrêt Châtelet non desservi'), findsOneWidget);
+    expect(find.text('Arrêt Châtelet non desservi'), findsOneWidget);
     expect(find.text(currentL10n.notServedLines('Bus 38')), findsNothing);
     // Every train short: none says so
     expect(find.text('Train court'), findsNothing);

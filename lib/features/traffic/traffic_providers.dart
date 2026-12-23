@@ -25,6 +25,13 @@ final lineSeveritiesProvider = Provider.autoDispose<Map<String, DisruptionSeveri
   };
 });
 
+/// Ids of the lines whose only trouble is works ([LineTraffic.works]): said "Travaux", with their own sign, wherever the
+/// line is marked, as on the traffic page
+final lineWorksProvider = Provider.autoDispose<Set<String>>((ref) {
+  final traffic = ref.watch(trafficProvider).value ?? const <LineTraffic>[];
+  return {for (final line in traffic) if (line.works) line.line.id};
+});
+
 /// What touches a line or a stop, asked again while its page stays open: with its departures or its vehicles, never on
 /// its own (they were as the page opened, whatever came meanwhile)
 const _openPage = Duration(minutes: 2);

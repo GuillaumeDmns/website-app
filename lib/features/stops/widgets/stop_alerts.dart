@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
+import '../../../core/utils/disruption_title.dart';
 import '../../../core/widgets/line_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../../traffic/disruption_widgets.dart';
@@ -50,7 +51,7 @@ class _StopAlertsState extends State<StopAlerts> {
       for (final disruption in others)
         _AlertRow(
           leading: _leading(context, disruption),
-          title: disruption.title ?? severityLabel(disruption.severity),
+          title: _title(disruption),
           onTap: () => _show(context, disruption.title ?? severityLabel(disruption.severity), [
             ...DisruptionCard.sections(disruption),
             ?DisruptionCard.period(disruption, DateTime.now()),
@@ -92,10 +93,18 @@ class _StopAlertsState extends State<StopAlerts> {
         ),
       ),
     );
+  List<LineSummary> _badges(Disruption disruption) => disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
+
+  String _title(Disruption disruption) => switch ((disruption.title, _badges(disruption))) {
+        (null, _) => severityLabel(disruption.severity),
+        (final title?, [final line]) => titleBeside(line, title),
+        (final title?, _) => title,
+      };
+
   }
 
   Widget _leading(BuildContext context, Disruption disruption) {
-    final badges = disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
+    final badges = _badges(disruption);
     if (badges.isEmpty) {
       return Icon(
         disruption.category == DisruptionCategory.works ? worksIcon : severityIcon(disruption.severity),

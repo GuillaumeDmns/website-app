@@ -87,3 +87,31 @@ void main() {
   });
 }
 
+  Widget card(JourneyOption option, DateTime now, {List<LineTraffic> traffic = const []}) => ProviderScope(
+        overrides: [trafficProvider.overrideWith((ref) async => traffic)],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          locale: const Locale('fr'),
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: JourneyCard(journey: option, now: now, onTap: () {})),
+        ),
+      );
+
+  testWidgets('a way walked from end to end says its duration once', (tester) async {
+    await tester.pumpWidget(card(journey([walk(start, 7200)]), start));
+    expect(find.text(formatDuration(7200)), findsOneWidget);
+    expect(find.text('120'), findsNothing);
+    expect(find.byIcon(Icons.directions_walk), findsOneWidget);
+  });
+
+  testWidgets('a line in works says so with its own sign, as on the traffic page', (tester) async {
+    await tester.pumpWidget(card(direct(18), start, traffic: const [
+      LineTraffic(line: metro1, severity: DisruptionSeverity.disrupted, works: true, titles: ['Métro 1 : travaux']),
+    ]));
+    await tester.pump();
+    expect(find.byType(WorksSign), findsOneWidget);
+    expect(find.text('1\u00a0: travaux'), findsOneWidget);
+    expect(find.byType(SeverityDot), findsNothing);
+  });
+}

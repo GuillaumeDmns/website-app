@@ -229,7 +229,7 @@ void main() {
     await scrollTo(tester, find.byType(TrafficSummaryCard));
     expect(find.descendant(of: find.byType(TrafficSummaryCard), matching: find.textContaining('perturbée')), findsOneWidget);
     await tapOn(tester, find.byType(TrafficSummaryCard));
-    expect(find.textContaining('Métro 1 : trafic interrompu'), findsWidgets);
+    expect(find.textContaining('Trafic interrompu'), findsWidgets);
     // Bus lines under their own title, the ones around the user
     expect(find.textContaining('ligne de bus perturbée'), findsOneWidget);
     // The RER A in works: the works sign on its badge, not a severity dot, and said so to a screen reader (the

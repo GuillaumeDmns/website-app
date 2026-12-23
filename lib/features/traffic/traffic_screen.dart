@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes.dart';
 import '../../app/shell.dart';
 import '../../core/api/models.dart';
+import '../../core/utils/disruption_title.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/skeleton.dart';
@@ -275,7 +276,7 @@ class _LineTrafficTile extends StatelessWidget {
                     ],
                   ),
                   for (final title in traffic.titles.take(3))
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                    Text(titleBeside(traffic.line, title), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                 ],
               ),
             ),

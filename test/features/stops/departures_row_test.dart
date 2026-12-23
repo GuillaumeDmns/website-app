@@ -168,4 +168,20 @@ void main() {
       expect(find.text('Horaire prévu'), findsOneWidget);
     });
   });
+
+  testWidgets('a departure cancelled: the word as it is, its planned time struck through', (tester) async {
+    final cancelled = departure(inMinutes(12), status: DepartureStatus.cancelled);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
+      theme: AppTheme.lightTheme,
+      locale: const Locale('fr'),
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: LineDeparturesRow(now: now, row: LineDepartures(line: bus38, destination: 'Porte d’Orléans', departures: [cancelled])),
+      ),
+    )));
+    TextDecoration? decoration(String text) => tester.widget<Text>(find.text(text)).style?.decoration;
+    expect(decoration(currentL10n.departureCancelled), isNot(TextDecoration.lineThrough));
+    expect(decoration(formatClock(cancelled.aimedTime ?? cancelled.time)), TextDecoration.lineThrough);
+  });
 }

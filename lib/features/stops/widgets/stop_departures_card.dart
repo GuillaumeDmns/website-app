@@ -283,7 +283,17 @@ class LineDeparturesRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          if (first != null) DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
+          if (first != null && first.cancelled)
+            // Which one is cancelled: its planned time, struck through
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
+                Text(formatClock(first.aimedTime ?? first.time), style: mutedStyle?.copyWith(decoration: TextDecoration.lineThrough)),
+              ],
+            )
+          else if (first != null)
+            DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
         ],
       ),
     );

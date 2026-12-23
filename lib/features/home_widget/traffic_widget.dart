@@ -3,6 +3,7 @@ import 'package:home_widget/home_widget.dart';
 
 import '../../core/api/mobility_api.dart';
 import '../../core/api/models.dart';
+import '../../core/utils/disruption_title.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 
@@ -74,7 +75,10 @@ String trafficWidgetRows(List<LineSummary> lines, List<LineTraffic> traffic) {
       _field(row.line.textColor),
       row.line.mode.name,
       row.state,
-      row.state == 'n' ? '' : _field(row.traffic?.titles.firstOrNull),
+      switch (row.traffic?.titles.firstOrNull) {
+        final title? when row.state != 'n' => _field(titleBeside(row.line, title)),
+        _ => '',
+      },
     ].join('|');
   }).map((row) => '$row\n').join();
 }
