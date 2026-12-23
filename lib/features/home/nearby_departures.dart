@@ -17,6 +17,7 @@ import '../../core/storage/local_store.dart';
 import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
+import '../../core/widgets/sideways.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_star.dart';
@@ -132,8 +133,7 @@ class MapKindChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hidden = ref.watch(mapHiddenKindsProvider);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return SidewaysScroll(
       child: Row(
         children: [
           for (final kind in ModeKind.values)

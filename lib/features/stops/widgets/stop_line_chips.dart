@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api/models.dart';
 import '../../../core/utils/mode_kind.dart';
 import '../../../core/widgets/line_badge.dart';
+import '../../../core/widgets/sideways.dart';
 import '../../../l10n/l10n.dart';
 
 /// A filter of a stop's departures: one of its lines, or its buses together
@@ -73,8 +74,7 @@ class StopLineChips extends StatelessWidget {
     final height = 36 * MediaQuery.textScalerOf(context).scale(12) / 12;
     return SizedBox(
       height: height + 12,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
+      child: SidewaysList(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
         children: [
           _Chip(
