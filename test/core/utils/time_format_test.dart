@@ -37,10 +37,10 @@ void main() {
     });
 
     test('says how far a place is in minutes on foot, in km beyond 2 km (audit H6)', () {
-      expect(walkingDistance(99), '2 min à pied');
-      expect(walkingDistance(400), '5 min à pied');
-      expect(walkingDistance(2000), '25 min à pied');
-      expect(walkingDistance(2400), '2,4 km');
+      expect(walkingDistance(99), currentL10n.minutesOnFoot(2));
+      expect(walkingDistance(400), currentL10n.minutesOnFoot(5));
+      expect(walkingDistance(2000), currentL10n.minutesOnFoot(25));
+      expect(walkingDistance(2400), formatDistance(2400));
     });
 
     test('formats distances, durations and fares', () {
