@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
+import '../../../core/utils/disruption_title.dart';
 import '../../../core/widgets/line_badge.dart';
 import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
@@ -109,8 +110,8 @@ List<({String stop, List<Disruption> elevators})> watchElevatorOutages(WidgetRef
     elevatorOutages(journey, (id) => ref.watch(stopDisruptionsProvider(id)).value);
 
 /// What a ride's [RideAlerts] say in one line: the worst disruption's title (`Travaux sur la ligne J`), else what it
-/// is (`Trafic perturbé`), then its elevators out of order
-String rideAlertsText(RideAlerts alerts) {
+/// is (`Trafic perturbé`), then its elevators out of order. Under the badge of [line], without its name
+String rideAlertsText(RideAlerts alerts, {LineSummary? line}) {
   final severity = alerts.severity;
   final worst = [...alerts.line, for (final stop in alerts.stops) ...stop.disruptions]
       .where((disruption) => disruption.severity == severity)
@@ -118,7 +119,7 @@ String rideAlertsText(RideAlerts alerts) {
   final title = worst?.title?.trim();
   final elevators = alerts.elevatorCount;
   return [
-    if (title != null && title.isNotEmpty) title else if (severity != null) severityLabel(severity),
+    if (title != null && title.isNotEmpty) line == null ? title : titleBeside(line, title) else if (severity != null) severityLabel(severity),
     if (elevators > 0) currentL10n.brokenElevators(elevators),
   ].join(' · ');
 }
@@ -174,7 +175,8 @@ class RideAlertsLine extends ConsumerWidget {
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      rideAlertsText(alerts),
+                      // Several lines over it (`A / L`): which one is said
+                      rideAlertsText(alerts, line: section.alternatives.isEmpty ? line : null),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),

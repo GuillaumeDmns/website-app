@@ -5,6 +5,8 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
+import 'package:website_app/features/traffic/disruption_widgets.dart';
+import 'package:website_app/features/traffic/traffic_providers.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../../../support/samples.dart';
@@ -85,5 +87,25 @@ void main() {
     ));
     expect(find.textContaining(currentL10n.leaveNowShort, findRichText: true), findsOneWidget);
   });
-}
 
+  Widget card(JourneyOption option, DateTime now, {List<LineTraffic> traffic = const []}) => ProviderScope(
+        overrides: [trafficProvider.overrideWith((ref) async => traffic)],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          locale: const Locale('fr'),
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: JourneyCard(journey: option, now: now, onTap: () {})),
+        ),
+      );
+
+  testWidgets('a line in works says so with its own sign, as on the traffic page', (tester) async {
+    await tester.pumpWidget(card(direct(18), start, traffic: const [
+      LineTraffic(line: metro1, severity: DisruptionSeverity.disrupted, works: true, titles: ['Métro 1 : travaux']),
+    ]));
+    await tester.pump();
+    expect(find.byType(WorksSign), findsOneWidget);
+    expect(find.text(currentL10n.lineSeverity('1', 'travaux')), findsOneWidget);
+    expect(find.byType(SeverityDot), findsNothing);
+  });
+}

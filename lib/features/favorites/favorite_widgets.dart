@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
+import '../../core/utils/disruption_title.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -255,7 +256,7 @@ class FavoriteLinesSection extends ConsumerWidget {
                                     color: trafficColor(context, severity, works: works),
                                   ),
                                   if (titles.isNotEmpty)
-                                    Text(titles.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                                    Text(titleBeside(line, titles.first), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                                 ],
                               ),
                             _ => _TrafficState(icon: Icons.check_circle, text: severityLabel(null), color: colors.live),

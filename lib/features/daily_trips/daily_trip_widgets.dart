@@ -12,6 +12,7 @@ import '../go/widgets/go_top_bar.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
+import '../../core/utils/disruption_title.dart';
 import '../../core/utils/geo.dart';
 import '../../core/utils/paris_time.dart';
 import '../../core/utils/refresh.dart';
@@ -536,14 +537,14 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
             Padding(
               padding: const EdgeInsets.only(top: 10, right: 12),
               child: NoticeLine(
-                icon: severityIcon(disrupted.severity),
-                color: severityColor(disrupted.severity, Theme.of(context).colorScheme),
+                icon: disrupted.works ? worksIcon : severityIcon(disrupted.severity),
+                color: trafficColor(context, disrupted.severity, works: disrupted.works),
                 text: switch (disrupted.titles.firstOrNull) {
-                  // Titles often name the line already
-                  final title? when title.contains(disrupted.line.label) => title,
+                  // Titles often name the line already, in their own words (`Ligne L : …` for the Transilien L)
+                  final title? when title.contains(disrupted.line.label) || titleBeside(disrupted.line, title) != title => title,
                   final title => context.l10n.lineTrafficNotice(
                       disrupted.line.label,
-                      title ?? severityLabel(disrupted.severity),
+                      title ?? trafficLabel(disrupted.severity, works: disrupted.works),
                     ),
                 },
               ),
