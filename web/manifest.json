@@ -6,7 +6,7 @@
     "background_color": "#F3F4F6",
     "theme_color": "#0A8F4E",
     "description": "Transports d'Île-de-France en temps réel : départs, itinéraires, info trafic.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

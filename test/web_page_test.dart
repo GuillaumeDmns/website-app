@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/app/theme.dart';
 
 void main() {
   test('the web page loads no file of another site itself, and MapLibre at exact versions', () {
@@ -18,6 +20,22 @@ void main() {
       expect(page, contains(RegExp("$option: '\\d+\\.\\d+\\.\\d+'")), reason: option);
     }
     expect(page, isNot(contains('maplibreGlBaseUrl')));
+  });
+
+  test("the page waits in the app's colors, until its first frame", () {
+    final page = File('web/index.html').readAsStringSync();
+    String css(Color color) => '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+    expect(page, contains('background-color: ${css(AppTheme.lightPage)}'));
+    expect(page, contains(RegExp('prefers-color-scheme: dark[^}]*background-color: ${css(AppTheme.darkPage)}')));
+    expect(page, contains("addEventListener('flutter-first-frame'"));
+    // Its icon is a file of the app
+    expect(File('web/${RegExp(r'<img src="([^"]+)"').firstMatch(page)![1]}').existsSync(), isTrue);
+
+    // Android's window before the first frame too
+    for (final (folder, color) in [('values', AppTheme.lightPage), ('values-night', AppTheme.darkPage)]) {
+      final colors = File('android/app/src/main/res/$folder/colors.xml').readAsStringSync();
+      expect(colors, contains('<color name="page">#FF${css(color).substring(1)}</color>'));
+    }
   });
 
   test('the web page names the app and links its privacy policy without JavaScript', () {

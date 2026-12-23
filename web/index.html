@@ -32,6 +32,16 @@
   <title>Nav'</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- What shows while the app's files load (several megabytes the first time): its icon on its page's color
+       (AppTheme.lightPage, darkPage), taken off once Flutter has drawn -->
+  <style>
+    body { background-color: #F3F4F6; }
+    #starting { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background-color: #F3F4F6; }
+    @media (prefers-color-scheme: dark) {
+      body, #starting { background-color: #101215; }
+    }
+  </style>
+
   <!-- MapLibre GL JS and PMTiles, which the package maplibre loads itself on the web from jsDelivr (npm): these exact
        versions, never a range, so that an update is a change of this page (test/web_page_test.dart). -->
   <script>
@@ -49,6 +59,10 @@
     <p>Transports d'Île-de-France en temps réel : départs, itinéraires, info trafic.</p>
     <p><a href="/legal/privacy.html">Mentions légales et confidentialité</a></p>
   </noscript>
+  <div id="starting"><img src="icons/Icon-192.png" width="96" height="96" alt="Nav'"></div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('starting')?.remove(), { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
