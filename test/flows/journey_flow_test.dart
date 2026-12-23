@@ -68,7 +68,7 @@ void main() {
     expect(find.byType(RideDepartureList), findsWidgets);
     expect(find.textContaining(currentL10n.goIfMissed('', 0).split(':').first), findsNothing);
     // The essentials once, in the header: the arrival, when to leave
-    expect(find.textContaining(RegExp(r'· arrivée \d\d:\d\d$'), findRichText: true), findsWidgets);
+    expect(find.textContaining(RegExp(r'·.arrivée.\d\d:\d\d$'), findRichText: true), findsWidgets);
     // GO at hand at the bottom
     expect(find.widgetWithText(FilledButton, currentL10n.go), findsOneWidget);
 
