@@ -170,40 +170,58 @@ class _TimeSheetState extends State<_TimeSheet> {
     final colors = context.colors;
     final timed = _when != _When.now;
 
-    Widget wheel({required FixedExtentScrollController controller, required int count, required String Function(int) label,
-        required ValueChanged<int> onChanged, required String semantics}) {
+    Widget wheel({required FixedExtentScrollController controller, required int count, required int selected,
+        required String Function(int) label, required ValueChanged<int> onChanged, required String semantics}) {
+      void turn(int rows) => controller.animateToItem(controller.selectedItem + rows,
+          duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
       final style = theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w500, fontFeatures: const [FontFeature.tabularFigures()]);
       return SizedBox(
         width: 64,
+        // One control for a screen reader, its value said and changed by a swipe, not a list of numbers; with a
+        // keyboard, the arrows turn it the way they point
         child: Semantics(
+          container: true,
+          excludeSemantics: true,
           label: semantics,
-          // With a mouse too (desktop, web): Flutter drags scroll views with touch and trackpads only; a click picks
-          // the row clicked
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTapUp: (details) => _pickRow(controller, details.localPosition.dy),
-                child: ListWheelScrollView.useDelegate(
-                  controller: controller,
-                  itemExtent: _itemExtent,
-                  diameterRatio: _diameterRatio,
-                  overAndUnderCenterOpacity: 0.35,
-                  physics: const FixedExtentScrollPhysics(),
-                  onSelectedItemChanged: (index) {
-                    HapticFeedback.selectionClick();
-                    onChanged(index);
-                  },
-                  childDelegate: ListWheelChildLoopingListDelegate(
-                    children: [
-                      for (var i = 0; i < count; i++)
-                        // Taken before the scroll view's own handling: one row per notch of a mouse wheel
-                        Listener(
-                          onPointerSignal: (event) => _wheelStep(controller, event),
-                          child: Center(child: Text(label(i), style: style)),
-                        ),
-                    ],
+          value: label(selected),
+          increasedValue: label((selected + 1) % count),
+          decreasedValue: label((selected - 1) % count),
+          onIncrease: () => turn(1),
+          onDecrease: () => turn(-1),
+          child: _Focused(
+            radius: 12,
+            keys: {
+              const SingleActivator(LogicalKeyboardKey.arrowDown): () => turn(1),
+              const SingleActivator(LogicalKeyboardKey.arrowUp): () => turn(-1),
+            },
+            // With a mouse too (desktop, web): Flutter drags scroll views with touch and trackpads only; a click picks
+            // the row clicked
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTapUp: (details) => _pickRow(controller, details.localPosition.dy),
+                  child: ListWheelScrollView.useDelegate(
+                    controller: controller,
+                    itemExtent: _itemExtent,
+                    diameterRatio: _diameterRatio,
+                    overAndUnderCenterOpacity: 0.35,
+                    physics: const FixedExtentScrollPhysics(),
+                    onSelectedItemChanged: (index) {
+                      HapticFeedback.selectionClick();
+                      onChanged(index);
+                    },
+                    childDelegate: ListWheelChildLoopingListDelegate(
+                      children: [
+                        for (var i = 0; i < count; i++)
+                          // Taken before the scroll view's own handling: one row per notch of a mouse wheel
+                          Listener(
+                            onPointerSignal: (event) => _wheelStep(controller, event),
+                            child: Center(child: Text(label(i), style: style)),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -247,24 +265,31 @@ class _TimeSheetState extends State<_TimeSheet> {
                             child: Semantics(
                               button: true,
                               selected: _when == choice,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => _choose(choice),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 150),
-                                  constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(14) + 24),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: _when == choice ? colors.card : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                    boxShadow: _when == choice ? const [BoxShadow(color: Color(0x24000000), blurRadius: 3, offset: Offset(0, 1))] : null,
-                                  ),
-                                  child: SegmentLabel(
-                                    label,
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: _when == choice ? FontWeight.w600 : FontWeight.w500,
-                                      color: _when == choice ? null : colors.muted,
+                              child: _Focused(
+                                radius: 10,
+                                keys: {
+                                  const SingleActivator(LogicalKeyboardKey.enter): () => _choose(choice),
+                                  const SingleActivator(LogicalKeyboardKey.space): () => _choose(choice),
+                                },
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _choose(choice),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(14) + 24),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: _when == choice ? colors.card : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(10),
+                                      boxShadow: _when == choice ? const [BoxShadow(color: Color(0x24000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+                                    ),
+                                    child: SegmentLabel(
+                                      label,
+                                      style: theme.textTheme.labelLarge?.copyWith(
+                                        fontSize: 14,
+                                        fontWeight: _when == choice ? FontWeight.w600 : FontWeight.w500,
+                                        color: _when == choice ? null : colors.muted,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -294,6 +319,7 @@ class _TimeSheetState extends State<_TimeSheet> {
                               wheel(
                                 controller: _hours,
                                 count: 24,
+                                selected: _hour,
                                 label: (i) => i.toString().padLeft(2, '0'),
                                 onChanged: (i) => setState(() => _hour = i),
                                 semantics: context.l10n.timeHours,
@@ -302,6 +328,7 @@ class _TimeSheetState extends State<_TimeSheet> {
                               wheel(
                                 controller: _minutes,
                                 count: 60,
+                                selected: _minute,
                                 label: (i) => i.toString().padLeft(2, '0'),
                                 onChanged: (i) => setState(() => _minute = i),
                                 semantics: context.l10n.timeMinutes,
@@ -330,4 +357,36 @@ class _TimeSheetState extends State<_TimeSheet> {
       ),
     );
   }
+}
+
+/// [child] reached with the Tab key, outlined while it is, [keys] acting on it (desktop, web)
+class _Focused extends StatefulWidget {
+  const _Focused({required this.keys, required this.radius, required this.child});
+
+  final Map<ShortcutActivator, VoidCallback> keys;
+  final double radius;
+  final Widget child;
+
+  @override
+  State<_Focused> createState() => _FocusedState();
+}
+
+class _FocusedState extends State<_Focused> {
+  bool _outlined = false;
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+        bindings: widget.keys,
+        child: FocusableActionDetector(
+          onShowFocusHighlight: (outlined) => setState(() => _outlined = outlined),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              border: _outlined ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2) : null,
+            ),
+            child: widget.child,
+          ),
+        ),
+      );
 }

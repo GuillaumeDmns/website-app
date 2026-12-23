@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -836,6 +838,44 @@ void main() {
     expect((datetime.year, datetime.month, datetime.day), (tomorrow.year, tomorrow.month, tomorrow.day));
 
     await closeApp(tester);
+  });
+
+  testWidgets('when to leave: the hour turned by a screen reader, and by the keyboard', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.text(currentL10n.nowShort));
+    // "Partir à" with the keyboard alone: the first choice, then the next one
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+
+    SemanticsNode hours() => tester.getSemantics(find.bySemanticsLabel(currentL10n.timeHours));
+    final before = int.parse(hours().value);
+    // One control with its value, not a list of 24 numbers
+    expect(hours().childrenCount, 0);
+    tester.semantics.increase(find.semantics.byLabel(currentL10n.timeHours));
+    await settle(tester);
+    expect(int.parse(hours().value), (before + 1) % 24);
+
+    // The day's chips, then the hours: the arrows turn the wheel focused
+    final wheel = find.ancestor(of: find.byType(ListWheelScrollView).first, matching: find.byType(FocusableActionDetector)).first;
+    for (var i = 0; i < 12 && !Focus.of(tester.element(find.descendant(of: wheel, matching: find.byType(DecoratedBox)).first)).hasPrimaryFocus; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(tester);
+    expect(int.parse(hours().value), (before - 1) % 24);
+
+    await closeApp(tester);
+    semantics.dispose();
   });
 
   testWidgets('when to leave: "Arriver à" from now proposes half an hour later', (tester) async {
