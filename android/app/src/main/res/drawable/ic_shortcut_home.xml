@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcut before Android 8: the journeys home, in the color of its pill in the app, on its disc -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@color/shortcut_background"
+        android:pathData="M2,24a22,22 0,1 1,44 0a22,22 0,1 1,-44 0z" />
+    <group
+        android:scaleX="1"
+        android:scaleY="1"
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#077A42"
+            android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
+    </group>
+</vector>

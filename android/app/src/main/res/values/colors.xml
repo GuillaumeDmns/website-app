@@ -12,4 +12,6 @@
     <color name="widget_live">#FF077A42</color>
     <color name="widget_late">#FFC2410C</color>
     <color name="widget_cancelled">#FFD92D20</color>
+    <!-- Behind the launcher shortcuts' pictograms, in both themes -->
+    <color name="shortcut_background">#FFF3F4F5</color>
 </resources>
