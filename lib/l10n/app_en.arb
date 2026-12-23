@@ -487,7 +487,7 @@
   "goNextMove": "{duration} to {place}",
   "goIfMissed": "If you miss it: next at {time}, {minutes} min later",
   "goWayBack": "Way back",
-  "arrivalAt": "arrives {time}",
+  "arrivalAt": "arrives\u00a0{time}",
   "leaveInMinutes": "In {minutes} min",
   "homeSuggestHome": "Go home",
   "homeSuggestWork": "Go to work",
