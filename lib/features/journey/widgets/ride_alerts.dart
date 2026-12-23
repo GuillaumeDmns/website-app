@@ -155,6 +155,7 @@ class RideAlertsLine extends ConsumerWidget {
     }
     final severity = alerts.severity;
     final color = severity == null ? context.colors.warning : severityColor(severity, Theme.of(context).colorScheme);
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     return Padding(
       padding: padding,
       child: Semantics(
@@ -177,12 +178,13 @@ class RideAlertsLine extends ConsumerWidget {
                     child: Text(
                       // Several lines over it (`A / L`): which one is said
                       rideAlertsText(alerts, line: section.alternatives.isEmpty ? line : null),
-                      maxLines: 2,
+                      maxLines: largeText ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
-                  Icon(Icons.chevron_right, size: 18, color: color),
+                  // A large text needs its room: "Trafic inte / rrompu" on a small phone
+                  if (!largeText) Icon(Icons.chevron_right, size: 18, color: color),
                 ],
               ),
             ),
