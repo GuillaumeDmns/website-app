@@ -927,6 +927,21 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('no journey, a large text on a small phone: an hour earlier or later both within reach', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(const JourneyPlan(journeys: []).toJson()));
+    await pumpApp(tester, backend, size: const Size(320, 640), textScaler: const TextScaler.linear(1.8));
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.journey(JourneyRequest(
+          from: JourneyPlace.stopArea(name: chatelet.name, id: chatelet.id, lat: chatelet.lat, lon: chatelet.lon),
+          to: JourneyPlace.stopArea(name: nation.name, id: nation.id, lat: nation.lat, lon: nation.lon),
+        )));
+    await settle(tester);
+    // An overflow would fail the test
+    expect(tester.getRect(find.text(currentL10n.journeyEarlier)).left, greaterThan(0));
+    expect(tester.getRect(find.text(currentL10n.journeyLater)).right, lessThan(320));
+    await closeApp(tester);
+  });
+
   testWidgets('no journey with modes avoided: searched again with every mode in one tap', (tester) async {
     final backend = standardBackend();
     backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(const JourneyPlan(journeys: []).toJson()));

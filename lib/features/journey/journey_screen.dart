@@ -569,15 +569,16 @@ class _Results extends StatelessWidget {
             const SizedBox(height: 10),
             Text(context.l10n.noJourneyFound, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            // One under the other on a small phone with a large text
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
               children: [
                 OutlinedButton.icon(
                   icon: const Icon(Icons.chevron_left, size: 18),
                   label: Text(context.l10n.journeyEarlier),
                   onPressed: () => plan.earlier != null ? onPage(plan.earlier!) : onShift(const Duration(hours: -1)),
                 ),
-                const SizedBox(width: 8),
                 OutlinedButton.icon(
                   iconAlignment: IconAlignment.end,
                   icon: const Icon(Icons.chevron_right, size: 18),
