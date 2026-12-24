@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/platform/live_journey.dart';
+import 'package:website_app/features/auth/auth_controller.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_glance.dart';
 import 'package:website_app/features/go/go_live.dart';
@@ -26,8 +27,8 @@ void main() {
   final plan = journey([walk(now, 240), transit(now.add(const Duration(minutes: 6)), 480, via: [gareDeLyon])]);
 
   /// GO's providers on [store], with the notification [live]
-  ProviderContainer app(MemoryStore store, {_LiveJourney? live}) {
-    final container = testContainer(standardBackend(), store: store, overrides: [
+  ProviderContainer app(MemoryStore store, {_LiveJourney? live, String? refreshToken}) {
+    final container = testContainer(standardBackend(), store: store, refreshToken: refreshToken, overrides: [
       positionFeedProvider.overrideWithValue(PositionFeed(open: (_) => StreamController<Position>().stream)),
       liveJourneyProvider.overrideWithValue(live ?? _LiveJourney()),
       userLocationProvider.overrideWith((ref) => Stream.value(const LatLng(48.8584, 2.3470))),
@@ -70,6 +71,22 @@ void main() {
     live.tapStop();
     await pumpEventQueue();
     expect(container.read(goControllerProvider), isNull);
+    expect(store.values, isNot(contains('go_session')));
+  });
+
+  test('signed out while a journey is followed: its notification goes with it', () async {
+    final live = _LiveJourney();
+    final store = MemoryStore();
+    final container = app(store, live: live, refreshToken: 'refresh-token');
+    expect(await sessionOf(container), AuthStatus.signedIn);
+    container.read(goControllerProvider.notifier).start(plan, const JourneyRequest());
+    await pumpEventQueue();
+    expect(live.stopped, 0);
+
+    await container.read(authControllerProvider.notifier).onSessionLost();
+    await pumpEventQueue();
+    expect(container.read(goControllerProvider), isNull);
+    expect(live.stopped, 1);
     expect(store.values, isNot(contains('go_session')));
   });
 
@@ -116,8 +133,10 @@ class _LiveJourney implements LiveJourney {
   @override
   Future<void> update(LiveJourneyUpdate update) async => updates.add(update);
 
+  int stopped = 0;
+
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async => stopped++;
 
   @override
   Future<void> keepScreenOn(bool on) async {}

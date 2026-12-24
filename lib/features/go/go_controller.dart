@@ -234,10 +234,10 @@ class GoController extends Notifier<GoState?> {
   @override
   GoState? build() {
     ref.listen(authControllerProvider, (previous, status) {
-      // Signed out: the followed journey was the account's
-      if (previous == AuthStatus.signedIn && status == AuthStatus.guest) {
-        _stopFeeds();
-        state = null;
+      // Signed out: the followed journey was the account's. Ended as "Terminer" does, its notification and the service
+      // keeping the app running included
+      if (previous == AuthStatus.signedIn && status == AuthStatus.guest && state != null) {
+        stop();
       }
     });
     // Off screen (screen off, app in the background): nothing to draw, fewer fixes
@@ -524,7 +524,7 @@ class GoController extends Notifier<GoState?> {
 
     state = current.copyWith(recalculating: true, error: () => null);
     try {
-      if (await _walkAgain(current, position)) {
+      if (await _walkAgain(current, position) || !ref.mounted || state?.startedAt != current.startedAt) {
         return;
       }
       final request = current.request;
@@ -536,6 +536,10 @@ class GoController extends Notifier<GoState?> {
             walkingSpeed: request.walkingSpeed.apiName,
             bikeShare: request.bikeShare,
           );
+      // Ended meanwhile, or another journey followed: not started again
+      if (!ref.mounted || state?.startedAt != current.startedAt) {
+        return;
+      }
       final journey = plan.journeys.firstOrNull;
       if (journey == null) {
         state = state?.copyWith(recalculating: false, error: () => currentL10n.goNoJourneyFound);
@@ -559,7 +563,9 @@ class GoController extends Notifier<GoState?> {
         );
       }
     } catch (e) {
-      state = state?.copyWith(recalculating: false, error: () => currentL10n.goRecalculateFailed('$e'));
+      if (ref.mounted && state?.startedAt == current.startedAt) {
+        state = state?.copyWith(recalculating: false, error: () => currentL10n.goRecalculateFailed('$e'));
+      }
     }
   }
 

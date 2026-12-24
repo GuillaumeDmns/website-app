@@ -34,7 +34,7 @@ void main() {
   late LatLng away;
 
   /// GO following [plan], the user led 450 m off its walk for two minutes: off the way
-  Future<({GoController controller, FakeBackend backend, GoState Function() state})> offTheWay(
+  Future<({GoController controller, FakeBackend backend, GoState Function() state, bool Function() ended, void Function(Duration) moveOn})> offTheWay(
       JourneyOption plan, FakeBackend backend, {MemoryStore? store}) async {
     var time = base;
     final fixes = StreamController<Position>.broadcast();
@@ -68,7 +68,13 @@ void main() {
     }
     expect(container.read(goControllerProvider)!.progress.issue, GoIssue.offRoute);
     addTearDown(controller.stop);
-    return (controller: controller, backend: backend, state: () => container.read(goControllerProvider)!);
+    return (
+      controller: controller,
+      backend: backend,
+      state: () => container.read(goControllerProvider)!,
+      ended: () => container.read(goControllerProvider) == null,
+      moveOn: (Duration elapsed) => time = time.add(elapsed),
+    );
   }
 
   /// Navitia's walking path from [away] to Châtelet, [seconds] long
@@ -193,5 +199,36 @@ void main() {
     expect(backend.requestsTo('/api/v2/journeys/walk'), hasLength(1));
     expect(backend.requestsTo('/api/v2/journeys'), hasLength(1));
     expect(go.state().journey.rides, isNotEmpty);
+  });
+
+  test('ended while the journey is made again: GO stays ended', () async {
+    final go = await offTheWay(journey([walk(base, 600)]), standardBackend());
+    final answer = go.backend.held = Completer<void>();
+    final recalculation = go.controller.recalculate();
+    await pumpEventQueue();
+    expect(go.state().recalculating, isTrue);
+
+    go.controller.stop();
+    answer.complete();
+    await recalculation;
+    await pumpEventQueue();
+    // No walking path here: a new journey would have been followed, notification included
+    expect(go.ended(), isTrue);
+    expect(go.backend.requestsTo('/api/v2/journeys'), isEmpty);
+  });
+
+  test('another journey followed while the first one is made again: it is not replaced', () async {
+    final go = await offTheWay(journey([walk(base, 600)]), standardBackend());
+    final answer = go.backend.held = Completer<void>();
+    final recalculation = go.controller.recalculate();
+    await pumpEventQueue();
+
+    go.moveOn(const Duration(seconds: 1));
+    final other = journey([walk(base, 900)]);
+    go.controller.start(other, const JourneyRequest());
+    answer.complete();
+    await recalculation;
+    await pumpEventQueue();
+    expect(go.state().journey, other);
   });
 }
