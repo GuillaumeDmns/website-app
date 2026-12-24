@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
 import '../../core/utils/time_format.dart';
-import '../../l10n/l10n.dart';
+import '../vehicle/vehicle_ride.dart';
 import 'line_vehicles.dart';
 import '../../app/theme.dart';
 
@@ -52,9 +52,7 @@ Future<Vehicle?> showVehicleChooser(
                 ListTile(
                   leading: VehicleCapsule(line: line, scale: 0.8),
                   title: Text(
-                    vehicle.name == null || vehicle.name!.isEmpty
-                        ? context.l10n.towards(vehicle.destination ?? '?')
-                        : '${vehicle.name} · ${vehicle.destination ?? '?'}',
+                    vehicleTitle(line, vehicle.name, vehicle.destination),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
