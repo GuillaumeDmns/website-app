@@ -9,6 +9,7 @@ import '../../core/utils/time_format.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
+import '../journey/journey_labels.dart';
 import '../lines/line_vehicles.dart';
 
 /// A stop of a vehicle's ride, as [VehicleRide] shows it
@@ -595,7 +596,7 @@ class _StopRow extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 16, left: 8),
               child: Text(
-                context.l10n.platform(stop.platform!),
+                platformTitle(mode, stop.platform) ?? '',
                 style: theme.textTheme.bodySmall?.copyWith(color: faded ? muted : null),
               ),
             )

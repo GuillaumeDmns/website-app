@@ -66,7 +66,7 @@ void main() {
     expect(inSheet(find.text('Auber')), findsOneWidget);
     expect(inSheet(find.text(formatClock(at(-9)))), findsOneWidget);
     expect(inSheet(find.text(formatClock(at(-11)))), findsOneWidget);
-    expect(inSheet(find.text(currentL10n.platform('1'))), findsOneWidget);
+    expect(inSheet(find.text('Voie 1')), findsOneWidget);
     // In time order, before its next stops
     expect(tester.getCenter(inSheet(find.text('La Défense'))).dy, lessThan(tester.getCenter(inSheet(find.text('Auber'))).dy));
     expect(tester.getCenter(inSheet(find.text('Auber'))).dy, lessThan(tester.getCenter(inSheet(find.text('Nation'))).dy));

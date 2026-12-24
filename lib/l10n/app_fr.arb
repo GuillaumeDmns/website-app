@@ -383,14 +383,6 @@
   "nextStopsUnavailable": "Prochains arrêts indisponibles",
   "vehicleStale": "Position estimée : absent du dernier temps réel",
   "vehicleTimesNotice": "Horaires estimés d'après le temps réel, jusqu'où il est connu",
-  "platform": "Voie {platform}",
-  "@platform": {
-    "placeholders": {
-      "platform": {
-        "type": "String"
-      }
-    }
-  },
   "severityBlocking": "Perturbation majeure",
   "severityDisrupted": "Trafic perturbé",
   "severityInfo": "Information",
@@ -1302,6 +1294,14 @@
   "@updatedMinutesAgo": {"placeholders": {"minutes": {"type": "int"}}},
   "dataFrom": "Données de {time}",
   "@dataFrom": {"placeholders": {"time": {"type": "String"}}},
+  "goBusStand": "quai {platform}",
+  "@goBusStand": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
   "goTurnByTurn": "Itinéraire détaillé",
   "goKickerOnFoot": "À pied",
   "goKickerByBike": "À vélo",

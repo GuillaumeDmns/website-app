@@ -207,7 +207,7 @@ void main() {
       expect(find.text(currentL10n.rideYourStation), findsOneWidget);
       expect(tester.widget<Text>(find.text('Puteaux')).style?.color, AppColors.light.muted);
       expect(tester.widget<Text>(find.text('Gare Saint-Lazare')).style?.color, isNull);
-      expect(find.text(currentL10n.platform('C')), findsOneWidget);
+      expect(find.text('Voie C'), findsOneWidget);
 
       await tester.tap(find.text('Gare Saint-Lazare'));
       expect(tapped, 'd');

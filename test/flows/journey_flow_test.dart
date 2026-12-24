@@ -473,7 +473,7 @@ void main() {
     expect(find.text(currentL10n.realtime), findsNothing);
     expect(find.text(boardingLabel(['front'])), findsNothing);
     expect(find.text(platformLabel(metro1, '2')!), findsNothing);
-    expect(find.text(currentL10n.platform('2')), findsWidgets);
+    expect(find.text('Quai 2'), findsWidgets);
     // The line interrupted and Châtelet's elevator, written in clear under the line's row, in red: not a lone icon
     final alerts = find.byType(RideAlertsLine);
     expect(find.descendant(of: alerts, matching: find.text('${metroStopped.title!} · ${currentL10n.brokenElevators(1)}')), findsOneWidget);

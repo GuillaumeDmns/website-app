@@ -6,6 +6,7 @@ import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/departure_time.dart';
 import '../../../core/widgets/line_badge.dart';
 import '../../../l10n/l10n.dart';
+import '../journey_labels.dart';
 import '../journey_retime.dart';
 import '../../../app/theme.dart';
 
@@ -433,9 +434,9 @@ class _RideRow extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         child: DepartureTime(departure, now: now, mode: mode, emphasized: true),
                       ),
-                    if (departure.platform != null)
+                    if (platformTitle(mode, departure.platform) case final platform?)
                       Text(
-                        context.l10n.platform(departure.platform!),
+                        platform,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,

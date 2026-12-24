@@ -47,7 +47,7 @@ String boardingPositionNames(List<String> positions) => positions
 String boardingLabel(List<String> positions) =>
     positions.length >= 3 ? currentL10n.boardAnywhere : currentL10n.boardAt(boardingPositionNames(positions));
 
-/// `voie 2` for a train, `quai B` otherwise; null when the real time doesn't say ("unknown" is no platform either)
+/// `voie 2` for a train, `quai B` otherwise (in English `platform`, `stand` for a bus); null when the real time doesn't say ("unknown" is no platform either)
 String? platformLabel(LineSummary? line, String? platform) => platformLabelOf(line?.mode, platform);
 
 /// [platformLabel] by the line's mode
@@ -56,7 +56,17 @@ String? platformLabelOf(TransportMode? mode, String? platform) {
   if (value == null || value.isEmpty || value.toLowerCase() == 'unknown') {
     return null;
   }
-  return mode?.isRail ?? false ? currentL10n.goPlatform(value) : currentL10n.goQuay(value);
+  return switch (mode) {
+    TransportMode(isRail: true) => currentL10n.goPlatform(value),
+    TransportMode(hasPlatforms: false) => currentL10n.goBusStand(value),
+    _ => currentL10n.goQuay(value),
+  };
+}
+
+/// [platformLabelOf] standing alone, at the end of a row: `Voie 2`, `Quai B`
+String? platformTitle(TransportMode? mode, String? platform) {
+  final label = platformLabelOf(mode, platform);
+  return label == null ? null : '${label[0].toUpperCase()}${label.substring(1)}';
 }
 
 /// `Direction Paris Saint-Lazare`, `Bus de remplacement · Direction Paris Saint-Lazare` for the buses replacing a line
