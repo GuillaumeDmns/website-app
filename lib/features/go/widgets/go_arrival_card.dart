@@ -54,9 +54,12 @@ class GoArrivalCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    arrived ? context.l10n.goArrived : context.l10n.goArrivalTitle,
-                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      arrived ? context.l10n.goArrived : context.l10n.goArrivalTitle,
+                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text('$destination\u00a0· ${formatClock(eta)}', style: theme.textTheme.bodyLarge?.copyWith(color: muted)),

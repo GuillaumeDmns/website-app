@@ -172,7 +172,10 @@ class _Page extends StatelessWidget {
         children: [
           Icon(icon, size: 64, color: theme.colorScheme.primary),
           const SizedBox(height: 24),
-          Text(title, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+          Semantics(
+            header: true,
+            child: Text(title, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+          ),
           const SizedBox(height: 12),
           Text(text, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 24),

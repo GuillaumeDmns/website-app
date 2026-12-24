@@ -233,7 +233,8 @@ class _Header extends StatelessWidget {
       children: [
         IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: onBack),
         Expanded(
-          child: Card(
+          // The page's title for a screen reader, which shows none
+          child: Semantics(container: true, explicitChildNodes: true, header: true, label: context.l10n.settingsJourneys, child: Card(
             clipBehavior: Clip.antiAlias,
             child: Row(
               children: [
@@ -263,7 +264,7 @@ class _Header extends StatelessWidget {
                 _SwapButton(onSwap: onSwap),
               ],
             ),
-          ),
+          )),
         ),
       ],
     );
@@ -299,7 +300,8 @@ class _PlaceField extends StatelessWidget {
     final dotsBelow = Expanded(
       child: Center(child: Container(width: 2, color: connector == _Connector.below ? muted.withValues(alpha: 0.4) : Colors.transparent)),
     );
-    return InkWell(
+    // Which end it is, which only its icon shows
+    return Semantics(button: true, label: [label, ?place?.name].join(', '), onTap: onTap, excludeSemantics: true, child: InkWell(
       onTap: onTap,
       child: SizedBox(
         height: MediaQuery.textScalerOf(context).scale(48),
@@ -326,7 +328,7 @@ class _PlaceField extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

@@ -210,12 +210,12 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                       onPressed: () => stop == null ? _leave() : setState(() => _stop = null),
                     ),
                     Expanded(
-                      child: Text(
+                      child: Semantics(header: true, child: Text(
                         stop?.name ?? context.l10n.widgetSetupTitle,
                         style: Theme.of(context).textTheme.titleLarge,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                      ),
+                      )),
                     ),
                   ],
                 ),
