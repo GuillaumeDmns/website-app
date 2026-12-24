@@ -154,10 +154,14 @@ class GoCardHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (titleSpan case final span?)
-                Text.rich(span, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis)
-              else
-                Text(title, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+              // What GO says now is its page's title
+              Semantics(
+                header: true,
+                child: switch (titleSpan) {
+                  final span? => Text.rich(span, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+                  null => Text(title, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+                },
+              ),
               if (stacked) ...[
                 const SizedBox(height: 4),
                 Wrap(

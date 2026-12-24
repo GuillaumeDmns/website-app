@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/samples.dart';
@@ -62,6 +63,24 @@ void main() {
         reason: location,
       );
     }
+    semantics.dispose();
+    await closeApp(tester);
+  });
+
+  testWidgets('pages without a visible title: a heading too, and which end of a journey each place is', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, standardBackend());
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    expect(find.semantics.byPredicate((node) => node.flagsCollection.isHeader && node.label == currentL10n.settingsJourneys), findsOne);
+    // The start and the end told apart by their words, not by their icon alone
+    for (final label in ['${currentL10n.journeyFrom}, ${currentL10n.myLocation}', '${currentL10n.journeyTo}, Châtelet']) {
+      expect(find.semantics.byPredicate((node) => node.label == label && node.flagsCollection.isButton), findsOne, reason: label);
+    }
+
+    await tapOn(tester, find.byType(JourneyCard).first);
+    expect(find.semantics.byPredicate((node) => node.flagsCollection.isHeader && node.label.contains(currentL10n.arrivalAt('').trim())), findsOne);
+
     semantics.dispose();
     await closeApp(tester);
   });

@@ -208,7 +208,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
+                    Semantics(header: true, child: Text.rich(
                       TextSpan(children: [
                         TextSpan(text: formatDuration(journey.duration)),
                         TextSpan(
@@ -217,7 +217,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                         ),
                       ]),
                       style: theme.textTheme.titleLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                    ),
+                    )),
                     Text.rich(
                       TextSpan(children: [
                         TextSpan(
