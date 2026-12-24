@@ -433,7 +433,11 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final theme = Theme.of(context);
     final mode = line.mode;
     // (still named, the server out of reach: opened from the line, its address has no destination)
-    final name = missionOf([vehicle?.name, run?.name, _latest?.name]);
+    final title = vehicleTitle(
+      line,
+      missionOf([vehicle?.name, run?.name, _latest?.name]),
+      vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination,
+    );
     // Its delay as its next stop's clocks differ (the app's one rule)
     final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;
     final delay = switch ((vehicle?.delaySeconds, vehicle?.expectedAt, next?.time, next?.planned)) {
@@ -475,15 +479,17 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                           Semantics(
                             header: true,
                             child: Text(
-                              vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination ?? '?'),
+                              title,
                               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                             ),
                           ),
                           Row(
                             children: [
-                              Flexible(child: Text(line.label, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+                              if (title != line.label) ...[
+                                Flexible(child: Text(line.label, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+                                if (delay != 0) const SizedBox(width: 8),
+                              ],
                               if (delay != 0) ...[
-                                const SizedBox(width: 8),
                                 Flexible(child: _DelayLabel(delay)),
                               ],
                             ],

@@ -204,9 +204,13 @@ String rideMarkerLabel(Vehicle vehicle, DateTime now, TransportMode mode) {
 }
 
 /// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one. A train's number
-/// (the real time gives it in place of the mission at times: `135334`) is no mission
-String vehicleTitle(String? name, String destination) {
+/// (the real time gives it in place of the mission at times: `135334`) is no mission. Where it goes not known (a link
+/// opened, a feed not saying it), its mission alone, else its line's name
+String vehicleTitle(LineSummary line, String? name, String? destination) {
   final mission = missionOf([name]);
+  if (destination == null || destination.isEmpty) {
+    return mission ?? line.label;
+  }
   return mission == null ? currentL10n.towards(destination) : '$mission · $destination';
 }
 
