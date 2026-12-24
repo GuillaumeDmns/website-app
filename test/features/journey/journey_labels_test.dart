@@ -33,4 +33,15 @@ void main() {
     expect(rideDirection(rerA, 'Boissy-Saint-Léger'), 'Direction Boissy-Saint-Léger');
     expect(rideDirection(null, null), 'Direction ');
   });
+
+  test('where a vehicle leaves from: a train\'s "voie", the others\' "quai"; in English a bus only has a stand', () {
+    String? label(TransportMode? mode) => platformLabelOf(mode, 'B');
+    useLocale(const Locale('fr'));
+    expect([label(TransportMode.rer), label(TransportMode.metro), label(TransportMode.bus), label(null)], ['voie B', 'quai B', 'quai B', 'quai B']);
+    expect(platformTitle(TransportMode.transilien, ' 2 '), 'Voie 2');
+    expect(platformTitle(TransportMode.transilien, 'unknown'), isNull);
+    useLocale(const Locale('en'));
+    expect([label(TransportMode.rer), label(TransportMode.metro), label(TransportMode.tram)], everyElement('platform B'));
+    expect([label(TransportMode.bus), label(TransportMode.noctilien)], everyElement('stand B'));
+  });
 }

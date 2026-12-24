@@ -54,9 +54,19 @@ void main() {
     );
     await pump(tester, RideDepartureList(rides: [train], now: now, mode: TransportMode.transilien));
 
-    expect(find.text(currentL10n.platform('1')), findsOneWidget);
+    expect(find.text('Voie 1'), findsOneWidget);
     expect(find.textContaining('voie\u00a02'), findsNothing);
     expect(find.textContaining('voie 2'), findsNothing);
+  });
+
+  testWidgets('a metro or a bus leaves from a "quai", as everywhere else; an unknown one is not said', (tester) async {
+    Ride from(String platform) => ride(inMinutes(12)).copyWith(departure: departure(inMinutes(12), platform: platform));
+    await pump(tester, RideDepartureList(rides: [from('1')], now: now, mode: TransportMode.metro));
+    expect(find.text('Quai 1'), findsOneWidget);
+    await pump(tester, RideDepartureList(rides: [from('B')], now: now, mode: TransportMode.bus));
+    expect(find.text('Quai B'), findsOneWidget);
+    await pump(tester, RideDepartureList(rides: [from('unknown')], now: now, mode: TransportMode.transilien));
+    expect(find.textContaining('nknown'), findsNothing);
   });
 
   testWidgets('late and early departures: the planned time struck through, the new one beside it, no sign to add up',
@@ -101,9 +111,9 @@ void main() {
         // Drawn at its own size: not scaled down to make room
         expect(tester.getRect(clock).height, moreOrLessEquals(tester.getSize(clock).height));
       }
-      final platform = tester.renderObject<RenderParagraph>(find.text(currentL10n.platform('BECON LES BRUYERES')));
+      final platform = tester.renderObject<RenderParagraph>(find.text('Quai BECON LES BRUYERES'));
       expect(platform.didExceedMaxLines, isTrue);
-      expect(find.text(currentL10n.platform('4')), findsOneWidget);
+      expect(find.text('Quai 4'), findsOneWidget);
       // A small phone leaves the ride time out first
       expect(find.text(currentL10n.minutesShort(8).replaceAll(' ', '\u00a0')), rideTime ? findsNWidgets(2) : findsNothing);
     });
