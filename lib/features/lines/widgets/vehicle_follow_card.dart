@@ -76,7 +76,7 @@ class VehicleFollowCard extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                vehicleTitle(line, vehicle.name, vehicle.destination),
+                vehicleTitle(vehicle.name, vehicle.destination, line: line),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),

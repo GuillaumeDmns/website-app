@@ -434,9 +434,9 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final mode = line.mode;
     // (still named, the server out of reach: opened from the line, its address has no destination)
     final title = vehicleTitle(
-      line,
       missionOf([vehicle?.name, run?.name, _latest?.name]),
       vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination,
+      line: line,
     );
     // Its delay as its next stop's clocks differ (the app's one rule)
     final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;

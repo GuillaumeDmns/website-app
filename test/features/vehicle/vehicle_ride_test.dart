@@ -268,15 +268,15 @@ void main() {
   group('header', () {
     test('its mission and where it goes, else where it goes', () {
       const line = LineSummary(id: 'C01740', name: 'L', mode: TransportMode.transilien, color: '7584BC');
-      expect(vehicleTitle(line, 'PEBU', 'Paris Saint-Lazare'), 'PEBU · Paris Saint-Lazare');
-      expect(vehicleTitle(line, null, 'Nation'), currentL10n.towards('Nation'));
+      expect(vehicleTitle('PEBU', 'Paris Saint-Lazare', line: line), 'PEBU · Paris Saint-Lazare');
+      expect(vehicleTitle(null, 'Nation', line: line), currentL10n.towards('Nation'));
       // A train's number is no mission
-      expect(vehicleTitle(line, '135334', 'Gare Saint-Lazare'), currentL10n.towards('Gare Saint-Lazare'));
+      expect(vehicleTitle('135334', 'Gare Saint-Lazare', line: line), currentL10n.towards('Gare Saint-Lazare'));
       expect(missionOf(['135334', 'POPI']), 'POPI');
       // Where it goes not known: never `Vers ?`
-      expect(vehicleTitle(line, 'PEBU', null), 'PEBU');
-      expect(vehicleTitle(line, '135334', null), line.label);
-      expect(vehicleTitle(line, null, ''), line.label);
+      expect(vehicleTitle('PEBU', null, line: line), 'PEBU');
+      expect(vehicleTitle('135334', null, line: line), line.label);
+      expect(vehicleTitle(null, '', line: line), line.label);
     });
 
     test('where and when it left its last stop, as measured only', () {
