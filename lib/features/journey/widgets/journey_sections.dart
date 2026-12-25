@@ -200,7 +200,7 @@ class _BikeShareTile extends ConsumerWidget {
     final distance = section.length == null || section.length == 0 ? '' : ' (${formatDistance(section.length!)})';
 
     Widget stationRow(JourneyPoint? point, BikeStation? live, {required bool start}) => TimelineRow(
-      color: velibColor,
+      color: context.colors.bike,
       time: formatClock(start ? section.departure : section.arrival),
       dot: true,
       child: InkWell(
@@ -229,7 +229,7 @@ class _BikeShareTile extends ConsumerWidget {
       children: [
         stationRow(section.from, take, start: true),
         TimelineRow(
-          color: velibColor,
+          color: context.colors.bike,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
