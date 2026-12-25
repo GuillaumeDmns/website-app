@@ -357,6 +357,7 @@
   "widgetUpdated": "Updated {time}",
   "widgetUpdateFailed": "Updated {time} (failed)",
   "widgetOpenApp": "Open the app to choose a stop",
+  "widgetStopGone": "This stop no longer exists, tap to choose another one",
   "bikePinLabel": "{name} · {count, plural, =0{no bikes} =1{1 bike} other{{count} bikes}}",
   "errorGuestJourneyLimit": "You have reached today's journey limit without an account. Sign in to keep going.",
   "errorGuestQuota": "The app without an account is very busy right now. Sign in to keep going.",

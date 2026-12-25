@@ -113,6 +113,17 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a widget whose stop no longer exists opens on the choice of another one', (tester) async {
+    FakeHomeWidget(widgetIds: [9], data: {'w9_stop_id': 'IDFM:999', 'w9_stop_name': 'Ancien arrêt', 'w9_gone': 'yes'});
+    await pumpApp(tester, standardBackend());
+    await open(tester, Routes.widgetSetup(9));
+
+    expect(find.text(currentL10n.widgetSetupTitle), findsOneWidget);
+    expect(find.text('Ancien arrêt'), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets("a line kept, one of its directions: the widget shows that way only (audit W1)", (tester) async {
     final widgets = FakeHomeWidget(widgetIds: [6]);
     final backend = standardBackend();

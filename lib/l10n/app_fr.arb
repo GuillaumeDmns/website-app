@@ -1080,6 +1080,7 @@
     }
   },
   "widgetOpenApp": "Ouvrez l'app pour choisir un arrêt",
+  "widgetStopGone": "Cet arrêt n'existe plus, touchez pour en choisir un autre",
   "bikePinLabel": "{name} · {count, plural, =0{aucun vélo} =1{1 vélo} other{{count} vélos}}",
   "@bikePinLabel": {
     "placeholders": {

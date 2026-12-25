@@ -248,7 +248,7 @@ class NextDepartures : HomeWidgetProvider() {
         super.onDeleted(context, appWidgetIds)
         HomeWidgetPlugin.getData(context).edit {
             for (id in appWidgetIds) {
-                listOf("stop_id", "stop_name", "filter", "directions", "rows", "message", "stale", "updated", "updated_at", "old").forEach { remove(key(id, it)) }
+                listOf("stop_id", "stop_name", "filter", "directions", "rows", "message", "stale", "updated", "updated_at", "old", "gone").forEach { remove(key(id, it)) }
             }
         }
     }
@@ -299,7 +299,10 @@ class NextDepartures : HomeWidgetProvider() {
             (if (small) small(context, width, height, stopName, shown, message, now, timeLeft, oldText)
             else list(context, widgetData, widgetId, width, height, stopName, rows, message, now, timeLeft, oldText)).apply {
                 setContentDescription(R.id.widget_root, description(context, stopName, oldText, shown, message, now, timeLeft))
-                setOnClickPendingIntent(R.id.widget_root, open(context, "guillaumedamiens://stop?id=${Uri.encode(stopId)}"))
+                // Its stop no longer exists: another one to choose, rather than its page, not found
+                val gone = widgetData.getString(key(widgetId, "gone"), null) == "yes"
+                setOnClickPendingIntent(R.id.widget_root, open(context,
+                    if (gone) "guillaumedamiens://widget?id=$widgetId" else "guillaumedamiens://stop?id=${Uri.encode(stopId)}"))
                 if (stale) {
                     setOnClickPendingIntent(R.id.tv_status_message, refreshIntent(context))
                 }

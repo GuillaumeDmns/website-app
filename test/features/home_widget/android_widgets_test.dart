@@ -234,6 +234,59 @@ void main() {
     expect(widgets.data['widgets_fetched_at'], isNull);
   });
 
+  test('a stop no longer known by the server: said after two answers in a row, its departures back with it', () async {
+    final widgets = FakeHomeWidget(widgetIds: [3], data: {
+      'w3_stop_id': chatelet.id,
+      'w3_stop_name': chatelet.name,
+      'w3_rows': 'old\n',
+      'w3_stale': 'stale',
+      'w3_updated_at': '1',
+    });
+    final backend = FakeBackend();
+    const path = '/api/v2/stops/IDFM:70001/departures';
+    void known(bool known) => backend.on('GET', path,
+        (_) => known ? FakeResponse(chateletBoard().toJson()) : FakeResponse.problem(404, detail: 'Unknown stop'));
+    Future<void> refresh() => refreshAndroidWidgets(MobilityApi(backend.dio()));
+
+    // Once: an import may be under way
+    known(false);
+    await refresh();
+    expect(widgets.data['w3_rows'], 'old\n');
+    expect(widgets.data['w3_updated'], startsWith(currentL10n.widgetFailedAt('')));
+    expect(widgets.data['w3_gone'], isNot('yes'));
+
+    // Known again: the next one is a first one
+    known(true);
+    await refresh();
+    expect(widgets.data['w3_gone'], isNull);
+    known(false);
+    await refresh();
+    expect(widgets.data['w3_gone'], isNot('yes'));
+
+    // No network says nothing of the stop
+    backend.down = true;
+    await refresh();
+    expect(widgets.data['w3_gone'], isNot('yes'));
+    backend.down = false;
+
+    await refresh();
+    expect(widgets.data['w3_gone'], 'yes');
+    expect(widgets.data['w3_message'], currentL10n.widgetStopGone);
+    for (final key in ['rows', 'stale', 'updated', 'updated_at', 'old']) {
+      expect(widgets.data['w3_$key'], isNull, reason: key);
+    }
+    expect(widgets.data['widgets_fetched_at'], isNotNull);
+    // The choice is kept
+    expect(widgets.data['w3_stop_id'], chatelet.id);
+    expect(widgets.data['w3_stop_name'], chatelet.name);
+
+    known(true);
+    await refresh();
+    expect(widgets.data['w3_gone'], isNull);
+    expect(widgets.data['w3_message'], isNull);
+    expect(widgets.data['w3_rows']!.trimRight().split('\n'), hasLength(3));
+  });
+
   test('the stop unreachable: the widgets keep their departures and say it failed', () async {
     final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id, 'w3_rows': 'old\n', 'w3_updated': '08:00', 'widgets_tapped_at': '1'});
     final backend = FakeBackend()..down = true;
