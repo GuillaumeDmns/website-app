@@ -273,6 +273,17 @@ class MapFollow {
       position: position, bearing: bearing, zoom: zoom, compass: compass, pitch: pitch, overhead: overhead, user: user, icon: icon,
       motion: motion);
 
+  /// Followed without the map turning nor tilting, for a device asking for less motion: from above, north up, a little
+  /// closer than in a vehicle
+  MapFollow get steady => overhead ? this : MapFollow.overhead(position, user: user, zoom: 17, icon: icon, motion: motion);
+
+  /// With less motion asked, the camera showing this view goes to [other] in one move, only once it is this far on the
+  /// screen: a sixth of a phone's width, some 25 m on foot
+  bool farFrom(MapFollow other) =>
+      zoom != other.zoom ||
+      overhead != other.overhead ||
+      metersBetween(position, other.position) / MapMotion.metersPerPixel(position.latitude, zoom) > 60;
+
   /// The camera showing [other] only has to move a little, at once (no animation): a smoothed position redrawn several
   /// times a second, or the compass turning it
   bool closeTo(MapFollow other) =>
