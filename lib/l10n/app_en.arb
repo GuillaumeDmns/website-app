@@ -64,6 +64,7 @@
   "departuresNearby": "Departures nearby",
   "modeMetro": "Metro",
   "searchPickHint": "{title}: stop, address, place…",
+  "searchTitle": "Search",
   "searchHint": "Stop, address, place, line…",
   "clear": "Clear",
   "noResults": "No results",

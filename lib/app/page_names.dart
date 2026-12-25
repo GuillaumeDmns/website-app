@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/map/map_overlay.dart';
+import '../features/go/go_controller.dart';
 import '../features/journey/journey_request.dart';
 import '../features/lines/line_screen.dart';
 import '../features/stops/stop_screen.dart';
@@ -17,6 +18,10 @@ final pagesNameWindowProvider = Provider<bool>((ref) => kIsWeb);
 String? watchPageName(WidgetRef ref, String location, AppLocalizations l10n) {
   final uri = Uri.parse(location);
   return switch (uri.pathSegments) {
+    ['stops', final id, 'timetable'] => switch (ref.watch(stopAreaProvider(id).select((stop) => stop.value?.name))) {
+        final name? => '${l10n.scheduledTimetable} · $name',
+        null => l10n.scheduledTimetable,
+      },
     ['stops', final id, ...] => ref.watch(stopAreaProvider(id).select((stop) => stop.value?.name)),
     ['lines' || 'vehicles', final id] => ref.watch(lineDetailProvider(id).select((detail) => detail.value?.line.label)),
     ['bikes', _] || ['place'] || ['around'] => uri.queryParameters['name'],
@@ -24,12 +29,20 @@ String? watchPageName(WidgetRef ref, String location, AppLocalizations l10n) {
         final to? => l10n.towards(to.name),
         null => null,
       },
+    // Followed to where it goes
+    ['go'] => switch (ref.watch(goControllerProvider.select((go) => go?.request.to))) {
+        final to? => '${l10n.go} · ${l10n.towards(to.name)}',
+        null => l10n.go,
+      },
+    ['search'] => l10n.searchTitle,
     ['traffic'] => l10n.trafficTitle,
     ['favorites'] => l10n.favoritesTitle,
+    ['home-blocks'] => l10n.homeEdit,
     ['settings'] => l10n.settingsTitle,
     ['about'] => l10n.aboutTitle,
     ['privacy'] => l10n.privacy,
     ['account'] => l10n.accountTitle,
+    ['login'] => l10n.signInAction,
     _ => null,
   };
 }
