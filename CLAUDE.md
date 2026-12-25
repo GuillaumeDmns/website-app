@@ -8,7 +8,7 @@ Flutter mobility app for Île-de-France public transport, Citymapper-like: nearb
 flutter pub get
 dart run build_runner build      # freezed / json_serializable (generated *.freezed.dart / *.g.dart are not committed)
 flutter analyze
-flutter test                     # unit, widget and full-app tests (fake backend), about 10 s
+flutter test                     # unit, widget and full-app tests (fake backend), a few minutes
 flutter test integration_test/app_test.dart -d linux   # the real Linux app, one file per run (opens a window; the CI uses a virtual screen)
 flutter run -d <device>          # dev app on http://localhost:8080 (Android: adb reverse tcp:8080 tcp:8080 first; an iPhone needs --dart-define=API_BASE_URL=http://<mac>:8080)
 tool/build.sh apk --flavor prod  # production, versioned from git (web: --dart-define=APP_ENV=prod; linux: both; ios/macos: --flavor prod)
