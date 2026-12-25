@@ -28,30 +28,62 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
     if (status == AuthStatus.guest) {
       return cached;
     }
-
-    final local = cached.where(_isLocal).toList();
-    if (local.isEmpty) {
-      if (cached.isNotEmpty) {
-        unawaited(_refresh());
-        return cached;
-      }
+    if (cached.isEmpty) {
       return await _fetch() ?? const [];
     }
-
-    // Saved as a guest: they join the account. Offline, they wait on the device for the next start.
-    for (final favorite in local) {
-      try {
-        await ref.read(mobilityApiProvider).addFavorite(_body(favorite));
-      } on ApiException catch (e) {
-        final statusCode = e.statusCode;
-        if (statusCode == null || statusCode >= 500) {
-          return cached;
-        }
-        // Refused (e.g. a line that no longer exists): dropped
-      }
+    if (cached.any(_isLocal)) {
+      return _join(cached);
     }
-    return await _fetch() ?? const [];
+    unawaited(_refresh());
+    return cached;
   }
+
+  /// The favorites while those of a guest join the account ([_join]), before [state] has them; null otherwise
+  List<Favorite>? _joining;
+
+  /// What was saved as a guest, among [cached], joins the account, each one replaced here by the server's as soon as it
+  /// has it, so that none is sent twice. Offline or refused for now (too many requests), what is left waits on the
+  /// device for the next start.
+  Future<List<Favorite>> _join(List<Favorite> cached) async {
+    final session = _session;
+    final api = ref.read(mobilityApiProvider);
+    _joining = cached;
+    try {
+      // The server keeps a place sent twice twice: one it has already (its answer was lost) isn't sent again
+      final places = cached.any((favorite) => _isLocal(favorite) && favorite.kind == FavoriteKind.place)
+          ? (await api.favorites()).where((favorite) => favorite.kind == FavoriteKind.place).toList()
+          : const <Favorite>[];
+      for (var local = _firstLocal; local != null && _session == session; local = _firstLocal) {
+        final favorite = local;
+        var saved = places.where((place) => _samePlace(place, favorite)).firstOrNull;
+        try {
+          saved ??= await api.addFavorite(_body(favorite));
+        } on ApiException catch (e) {
+          // Refused for good (e.g. a line that no longer exists): dropped
+          if (e.statusCode != 400 && !e.isNotFound) {
+            rethrow;
+          }
+        }
+        if (_session == session) {
+          _joining = [for (final existing in _current) if (existing.id != favorite.id) existing else ?saved];
+          await _cache(_current);
+        }
+      }
+      return (_session == session ? await _fetch() : null) ?? const [];
+    } on ApiException catch (_) {
+      return _current;
+    } finally {
+      _joining = null;
+    }
+  }
+
+  Favorite? get _firstLocal => _current.where(_isLocal).firstOrNull;
+
+  /// [place], saved in the account, is the place [favorite] saved as a guest
+  static bool _samePlace(Favorite place, Favorite favorite) =>
+      favorite.kind == FavoriteKind.place &&
+      place.label == favorite.label?.trim() &&
+      metersBetween(LatLng(place.lat ?? 0, place.lon ?? 0), LatLng(favorite.lat ?? 0, favorite.lon ?? 0)) < placeRadius;
 
   Future<List<Favorite>> _readCache() async {
     final json = await ref.read(localStoreProvider).readJson(_cacheKey);
@@ -68,6 +100,9 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
   /// The favorites once changed here: shown and kept on the device
   Future<void> _change(List<Favorite> favorites) {
     _changes++;
+    if (_joining != null) {
+      _joining = favorites;
+    }
     state = AsyncData(favorites);
     return _cache(favorites);
   }
@@ -104,7 +139,7 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
   Future<void> _cache(List<Favorite> favorites) =>
       ref.read(localStoreProvider).writeJson(_cacheKey, favorites.map((favorite) => favorite.toJson()).toList());
 
-  List<Favorite> get _current => state.value ?? const [];
+  List<Favorite> get _current => _joining ?? state.value ?? const [];
 
   bool get _guest => ref.read(authControllerProvider) != AuthStatus.signedIn;
 

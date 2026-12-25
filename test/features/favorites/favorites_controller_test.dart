@@ -319,6 +319,91 @@ void main() {
       expect(favorites.map((favorite) => favorite.id), [1]);
     });
 
+    group("a guest's favorites join the account once, however often it is cut:", () {
+      const pool = {'id': -1, 'kind': 'PLACE', 'label': 'Piscine', 'lat': 48.85, 'lon': 2.35};
+      const school = {'id': -2, 'kind': 'PLACE', 'label': 'École', 'lat': 48.86, 'lon': 2.36};
+      late List<Map<String, dynamic>> onServer;
+
+      /// How the server answers what it is sent, next (then it saves it, as it does: a place always anew)
+      late List<FakeResponse? Function(Map<String, dynamic> body)> next;
+
+      setUp(() async {
+        await store.writeJson('favorites', [pool, school]);
+        onServer = [];
+        next = [];
+        backend.on('GET', '/api/v2/me/favorites', (_) => FakeResponse([...onServer]));
+        backend.on('POST', '/api/v2/me/favorites', (request) {
+          final body = request.data as Map<String, dynamic>;
+          final refused = next.isEmpty ? null : next.removeAt(0)(body);
+          if (refused != null) {
+            return refused;
+          }
+          onServer.add({'id': onServer.length + 1, ...body, if (body['kind'] == 'LINE') 'line': rerA.toJson()});
+          return FakeResponse(onServer.last, status: 201);
+        });
+      });
+
+      /// The app started again, signed in: the favorites it shows
+      Future<List<String?>> start() async {
+        final container = testContainer(backend, store: store, refreshToken: 'stored');
+        await sessionOf(container);
+        await container.read(favoritesProvider.future);
+        await settled();
+        return [for (final favorite in container.read(favoritesProvider).value!) favorite.label];
+      }
+
+      Iterable<Object?> labelsOnServer() => onServer.map((favorite) => favorite['label']);
+
+      test('the network cut between two', () async {
+        next = [(_) => null, (_) => const FakeResponse.unreachable()];
+
+        expect(await start(), ['Piscine', 'École']);
+        expect(labelsOnServer(), ['Piscine']);
+        expect(await start(), ['Piscine', 'École']);
+        expect(labelsOnServer(), ['Piscine', 'École']);
+      });
+
+      test('an answer lost once the server has it', () async {
+        next = [
+          (body) {
+            onServer.add({'id': 1, ...body});
+            return const FakeResponse.unreachable();
+          },
+        ];
+
+        await start();
+        expect(await start(), ['Piscine', 'École']);
+        expect(labelsOnServer(), ['Piscine', 'École']);
+      });
+
+      test('too many requests', () async {
+        next = [(_) => FakeResponse.problem(429)];
+
+        expect(await start(), ['Piscine', 'École']);
+        expect(labelsOnServer(), isEmpty);
+        expect(await start(), ['Piscine', 'École']);
+        expect(labelsOnServer(), ['Piscine', 'École']);
+      });
+
+      test('a star given meanwhile stays, and loses none of them', () async {
+        backend.get('/api/v2/traffic', []);
+        final container = testContainer(backend, store: store, refreshToken: 'stored');
+        await sessionOf(container);
+        await container.read(mobilityApiProvider).traffic();
+        final held = backend.held = Completer();
+        container.listen(favoritesProvider, (_, _) {});
+        await settled();
+        backend.held = null;
+        await container.read(favoritesProvider.notifier).toggleLine(rerA);
+        next = [(_) => const FakeResponse.unreachable()];
+        held.complete();
+        await settled();
+
+        expect(container.read(favoritesProvider).value!.map((favorite) => favorite.label ?? favorite.line?.id), ['Piscine', 'École', rerA.id]);
+        expect(await store.readJson('favorites'), hasLength(3));
+      });
+    });
+
     test('keeps the guest favorites on the device while the server is unreachable', () async {
       await store.writeJson('favorites', [
         {'id': -1, 'kind': 'STOP', 'label': 'Châtelet', 'stopAreaId': 'IDFM:70001', 'lat': 48.8584, 'lon': 2.347},
