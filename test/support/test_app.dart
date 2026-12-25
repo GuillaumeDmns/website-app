@@ -102,7 +102,7 @@ Future<MemoryStore> pumpApp(
 /// refreshes, clock), so it never fully settles: pump for a while instead.
 Future<void> settle(WidgetTester tester, [Duration duration = const Duration(seconds: 2)]) async {
   for (var elapsed = Duration.zero; elapsed < duration; elapsed += const Duration(milliseconds: 100)) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
