@@ -16,6 +16,7 @@ import '../../core/widgets/line_badge.dart';
 import '../../l10n/l10n.dart';
 import '../../core/widgets/day_chips.dart';
 import '../home/map_stops.dart';
+import '../service_hours/service_hours.dart';
 import '../traffic/traffic_providers.dart';
 import 'stop_screen.dart';
 
@@ -28,20 +29,24 @@ final timetableProvider = FutureProvider.autoDispose.family<Timetable, Timetable
 });
 
 /// Scheduled timetable of a stop area, like a printed one: per line and direction, hours with their minutes. The line
-/// and the day are in the URL (`/stops/{id}/timetable?line=&date=`).
+/// and the day are in the URL, and the direction it opens on (`/stops/{id}/timetable?line=&date=&to=`).
 class TimetableScreen extends ConsumerStatefulWidget {
-  const TimetableScreen({super.key, required this.stopAreaId, this.lineId, this.date});
+  const TimetableScreen({super.key, required this.stopAreaId, this.lineId, this.date, this.towards});
 
   final String stopAreaId;
   final String? lineId;
   final DateTime? date;
+
+  /// Destinations (`A / B`) of the direction to open on
+  final String? towards;
 
   @override
   ConsumerState<TimetableScreen> createState() => _TimetableScreenState();
 }
 
 class _TimetableScreenState extends ConsumerState<TimetableScreen> {
-  /// The direction shown, by its name: the days don't all have the same ones, nor in the same order; null: the first one
+  /// The direction shown, by its name: the days don't all have the same ones, nor in the same order;
+  /// null until one is chosen: the one going [TimetableScreen.towards], else the first one
   String? _direction;
 
   /// Row of the current hour, scrolled to once loaded
@@ -51,7 +56,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   /// Another line, on its first direction, or another day, in the direction shown ([direction])
   void _open({String? lineId, DateTime? date, String? direction}) {
     setState(() => _direction = direction);
-    context.replace(Routes.timetable(widget.stopAreaId, lineId: lineId ?? widget.lineId, date: date ?? widget.date));
+    context.replace(Routes.timetable(
+      widget.stopAreaId,
+      lineId: lineId ?? widget.lineId,
+      date: date ?? widget.date,
+      towards: lineId == null ? widget.towards : null,
+    ));
   }
 
   @override
@@ -68,7 +78,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final directions = timetableKey == null
         ? const <TimetableDirection>[]
         : ref.watch(timetableProvider(timetableKey)).value?.directions ?? const <TimetableDirection>[];
-    final shown = directions.indexWhere((direction) => direction.name == _direction).clamp(0, directions.length);
+    final towards = _direction ?? mostNamed(directions, (direction) => direction.name, widget.towards?.split(' / ') ?? const [])?.name;
+    final shown = directions.indexWhere((direction) => direction.name == towards).clamp(0, directions.length);
 
     return MapOverlayScope(
       overlay: detail == null

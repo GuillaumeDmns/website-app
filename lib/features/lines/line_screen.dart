@@ -457,7 +457,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                   child: RoundAction(
                     icon: Icons.schedule,
                     label: context.l10n.timetableShort,
-                    onPressed: () => context.push(Routes.timetable(stopId, lineId: line.id)),
+                    // In the direction shown, if one was chosen
+                    onPressed: () => context.push(Routes.timetable(
+                      stopId,
+                      lineId: line.id,
+                      towards: _direction == null ? null : destinationsOf(_listedDirection(detail)!).join(' / '),
+                    )),
                   ),
                 ),
               Expanded(

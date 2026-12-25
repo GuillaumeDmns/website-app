@@ -57,7 +57,7 @@ void main() {
     await open(tester, Routes.line(metro1.id, direction: 1));
 
     await tapOn(tester, find.widgetWithText(RoundAction, currentL10n.timetableShort));
-    expect(location(tester), Routes.timetable(nation.id, lineId: metro1.id));
+    expect(location(tester), Routes.timetable(nation.id, lineId: metro1.id, towards: 'Châtelet'));
 
     await closeApp(tester);
   });

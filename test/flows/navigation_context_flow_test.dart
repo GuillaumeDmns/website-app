@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/core/widgets/ui.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/features/lines/line_screen.dart';
 import 'package:website_app/features/lines/line_vehicles.dart';
@@ -18,6 +20,7 @@ import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/features/vehicle/vehicle_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/fake_backend.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
@@ -217,6 +220,42 @@ void main() {
     );
     // Châtelet is the end of the way back: towards Nation
     expect(tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected, {0});
+
+    await closeApp(tester);
+  });
+
+  testWidgets("a line's direction chosen opens its timetable on it; both ways, on the first one", (tester) async {
+    final backend = standardBackend()
+      ..get('/api/v2/stops/IDFM:70002',
+          StopAreaDetail(id: gareDeLyon.id, name: gareDeLyon.name, lat: gareDeLyon.lat, lon: gareDeLyon.lon, lines: [metro1]).toJson())
+      ..on('GET', '/api/v2/stops/IDFM:70002/timetable', (request) => FakeResponse(Timetable(
+            stop: gareDeLyon,
+            line: metro1,
+            date: todayAt(0),
+            directions: [
+              // Named after its main destinations
+              for (final name in ['Nation', 'La Défense / Châtelet'])
+                TimetableDirection(name: name, departures: [TimetableEntry(time: todayAt(12), destination: name)]),
+            ],
+          ).toJson()));
+    await pumpApp(tester, backend);
+    Future<String> openedOn(String line) async {
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).last));
+      unawaited(router.push(line));
+      await settle(tester);
+      tester.widget<RoundAction>(find.widgetWithText(RoundAction, currentL10n.timetableShort)).onPressed!();
+      await settle(tester);
+      return (tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).singleWhere((chip) => chip.selected).label as Text).data!;
+    }
+
+    expect(await openedOn(Routes.line(metro1.id, at: gareDeLyon.id, direction: 1)), currentL10n.towards('La Défense / Châtelet'));
+    // Another day, in the same direction, still in the address
+    await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
+    expect(tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).map((chip) => chip.selected), [false, true]);
+    expect(Uri.parse(location(tester)).queryParameters['to'], 'Châtelet');
+
+    expect(await openedOn(Routes.line(metro1.id, at: gareDeLyon.id)), currentL10n.towards('Nation'));
+    expect(Uri.parse(location(tester)).queryParameters, {'line': metro1.id});
 
     await closeApp(tester);
   });
