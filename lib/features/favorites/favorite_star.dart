@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -46,6 +48,13 @@ class SavedPlaceTarget extends FavoriteTarget {
   final Favorite favorite;
 }
 
+/// A stop or a line saved whose stop or line no longer exists in IDFM's data, found by its id: it can only be taken out
+class GoneTarget extends FavoriteTarget {
+  const GoneTarget(this.favorite);
+
+  final Favorite favorite;
+}
+
 /// A journey option, saved as a daily trip
 class TripTarget extends FavoriteTarget {
   const TripTarget(this.journey, this.request);
@@ -70,7 +79,7 @@ Object? _saved(WidgetRef ref, FavoriteTarget target) {
     StopTarget(:final stop) => favorites.stopFavorite(stop.id),
     LineTarget(:final line) => favorites.lineFavorite(line.id),
     PlaceTarget(:final place) => place.lat == null ? null : favorites.placeFavorite(place.lat!, place.lon!),
-    SavedPlaceTarget(:final favorite) =>
+    SavedPlaceTarget(:final favorite) || GoneTarget(:final favorite) =>
       (ref.read(favoritesProvider).value ?? const <Favorite>[]).where((other) => other.id == favorite.id).firstOrNull,
     TripTarget(:final journey) => ref.read(dailyTripsProvider.notifier).find(journey),
   };
@@ -82,6 +91,7 @@ String favoriteName(WidgetRef ref, FavoriteTarget target) => switch (target) {
       LineTarget(:final line) => line.label,
       PlaceTarget(:final place) => place.name,
       SavedPlaceTarget(:final favorite) => savedPlaceName(favorite),
+      GoneTarget(:final favorite) => favorite.stop?.name ?? favorite.label ?? currentL10n.favoriteGoneLine,
       TripTarget(:final journey, :final request) =>
         _tripName(ref, DailyTrip(id: '', journey: journey, request: request ?? const JourneyRequest())),
     };
@@ -123,6 +133,16 @@ Future<void> toggleFavorite(BuildContext context, WidgetRef ref, FavoriteTarget 
         await trips.save(journey, request ?? const JourneyRequest());
         await layout.starred(const TripsBlock().hideKey);
         _showSaved(messenger, name);
+      case (GoneTarget(), final Favorite favorite):
+        final undone = Completer<bool>();
+        unawaited(showUndoSnackBar(messenger, currentL10n.favoriteRemovedNamed(name), () async => undone.complete(true)).then((_) {
+          if (!undone.isCompleted) {
+            undone.complete(false);
+          }
+        }));
+        await favorites.removeGone(favorite, undone.future);
+      case (GoneTarget(), _):
+        break;
       case (_, final Favorite favorite):
         await favorites.remove(favorite);
         showUndoSnackBar(

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
+import '../../core/api/api_exception.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/widgets/async_view.dart';
@@ -75,6 +76,9 @@ class StopBlocksView extends ConsumerWidget {
                   hours: ref.watch(stopServiceHoursProvider(block.stopId)).value,
                   onLongPress: () => showStopBlockMenu(context, ref, block, value.stop),
                 ),
+              // Not "Introuvable" on a card that leads nowhere: the stop is no longer in IDFM's data, it can be taken out
+              AsyncValue(error: ApiException(isNotFound: true)) when favorites.stopFavorite(block.stopId) != null =>
+                _GoneStopCard(block: block, favorite: favorites.stopFavorite(block.stopId)!),
               AsyncValue(:final error?) => Card(
                   child: ListTile(
                     title: Text(favorites.stopFavorite(block.stopId)?.label ?? ''),
@@ -91,6 +95,25 @@ class StopBlocksView extends ConsumerWidget {
             },
           ),
       ],
+    );
+  }
+}
+
+class _GoneStopCard extends ConsumerWidget {
+  const _GoneStopCard({required this.block, required this.favorite});
+
+  final StopBlock block;
+  final Favorite favorite;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final target = GoneTarget(favorite);
+    final name = favoriteName(ref, target);
+    void menu() => showFavoriteMenu(context, ref, target, more: [
+          (icon: Icons.remove_circle_outline, label: currentL10n.blockRemove, onTap: () => removeHomeBlock(context, ref, block, name)),
+        ]);
+    return Card(
+      child: ListTile(title: Text(name), subtitle: Text(context.l10n.favoriteGone), onTap: menu, onLongPress: menu),
     );
   }
 }

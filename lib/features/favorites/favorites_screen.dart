@@ -33,7 +33,7 @@ class FavoritesScreen extends ConsumerWidget {
     Favorite? find(FavoriteKind kind) => favorites.where((favorite) => favorite.kind == kind).firstOrNull;
     final places = favorites.where((favorite) => favorite.kind == FavoriteKind.place).toList();
     final stops = favorites.where((favorite) => favorite.kind == FavoriteKind.stop && favorite.stopAreaId != null).toList();
-    final lines = favorites.where((favorite) => favorite.kind == FavoriteKind.line && favorite.line != null).toList();
+    final lines = favorites.where((favorite) => favorite.kind == FavoriteKind.line).toList();
     final located = [
       for (final favorite in favorites)
         if (favorite.kind != FavoriteKind.line && favorite.lat != null && favorite.lon != null) favorite,
@@ -99,6 +99,7 @@ class FavoritesScreen extends ConsumerWidget {
                   _Row(
                     leading: IconBubble(Icons.signpost_outlined, size: 32),
                     title: favorite.stop?.name ?? favorite.label ?? '',
+                    subtitle: favorite.stop == null ? context.l10n.favoriteGone : null,
                     below: favorite.stop == null || favorite.stop!.lines.isEmpty
                         ? null
                         : Wrap(
@@ -106,8 +107,8 @@ class FavoritesScreen extends ConsumerWidget {
                             runSpacing: 4,
                             children: [for (final line in favorite.stop!.lines.take(8)) LineBadge(line, size: 20)],
                           ),
-                    onTap: () => context.push(Routes.stop(favorite.stopAreaId!)),
-                    target: favorite.stop == null ? null : StopTarget(favorite.stop!),
+                    onTap: favorite.stop == null ? null : () => context.push(Routes.stop(favorite.stopAreaId!)),
+                    target: favorite.stop == null ? GoneTarget(favorite) : StopTarget(favorite.stop!),
                   ),
               ],
             ),
@@ -116,12 +117,20 @@ class FavoritesScreen extends ConsumerWidget {
               title: context.l10n.favoritesLines,
               children: [
                 for (final favorite in lines)
-                  _Row(
-                    leading: SizedBox(width: 32, child: Center(child: LineBadge(favorite.line!, size: 28))),
-                    title: favorite.line!.label,
-                    onTap: () => context.push(Routes.line(favorite.line!.id)),
-                    target: LineTarget(favorite.line!),
-                  ),
+                  if (favorite.line case final line?)
+                    _Row(
+                      leading: SizedBox(width: 32, child: Center(child: LineBadge(line, size: 28))),
+                      title: line.label,
+                      onTap: () => context.push(Routes.line(line.id)),
+                      target: LineTarget(line),
+                    )
+                  else
+                    _Row(
+                      leading: IconBubble(Icons.timeline, size: 32),
+                      title: context.l10n.favoriteGoneLine,
+                      subtitle: context.l10n.favoriteGone,
+                      target: GoneTarget(favorite),
+                    ),
               ],
             ),
           if (trips.isNotEmpty)
@@ -209,24 +218,26 @@ class _PlaceRow extends ConsumerWidget {
   }
 }
 
-/// A row of a section: what it is, a tap opening it, its "⋮" the menu of every favorite
+/// A row of a section: what it is, a tap opening it (its menu when there is nothing left to open), its "⋮" the menu of
+/// every favorite
 class _Row extends ConsumerWidget {
-  const _Row({required this.leading, required this.title, this.subtitle, this.below, required this.onTap, this.target});
+  const _Row({required this.leading, required this.title, this.subtitle, this.below, this.onTap, this.target});
 
   final Widget leading;
   final String title;
   final String? subtitle;
   final Widget? below;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final FavoriteTarget? target;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final target = this.target;
+    final menu = target == null ? null : () => showFavoriteMenu(context, ref, target);
     return InkWell(
-      onTap: onTap,
-      onLongPress: target == null ? null : () => showFavoriteMenu(context, ref, target),
+      onTap: onTap ?? menu,
+      onLongPress: menu,
       child: Padding(
         padding: EdgeInsets.fromLTRB(14, 8, target == null ? 14 : 0, 8),
         child: Row(
@@ -239,7 +250,7 @@ class _Row extends ConsumerWidget {
                 children: [
                   Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
                   if (subtitle case final subtitle?)
-                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+                    Text(subtitle, maxLines: target is GoneTarget ? 3 : 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
                   if (below case final below?) Padding(padding: const EdgeInsets.only(top: 4), child: below),
                 ],
               ),
@@ -248,7 +259,7 @@ class _Row extends ConsumerWidget {
               IconButton(
                 tooltip: context.l10n.favoriteOptions(title),
                 icon: Icon(Icons.more_vert, color: context.colors.muted),
-                onPressed: () => showFavoriteMenu(context, ref, target),
+                onPressed: menu,
               ),
           ],
         ),
