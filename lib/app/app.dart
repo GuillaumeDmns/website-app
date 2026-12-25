@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/favorites/place_shortcuts.dart';
+import '../features/go/go_spoken_alerts.dart';
 import '../core/config.dart';
 import '../core/location/location_providers.dart';
 import '../core/map/map_overlay.dart';
@@ -92,7 +93,7 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
       // Rebuilt from scratch when the language changes: texts formatted outside widgets (currentL10n) follow
       builder: (context, child) {
-        final app = KeyedSubtree(
+        final app = GoSpokenAlerts(child: KeyedSubtree(
           key: ValueKey(locale),
           // flutter_map (the tests' map) and maplibre still build their widgets (the attribution, …) from Flutter's own
           // Material library, which only reads its own ThemeData and MaterialLocalizations: the bridge gives them
@@ -102,7 +103,7 @@ class _MobilityAppState extends ConsumerState<MobilityApp> with WidgetsBindingOb
             // A version the backend no longer supports: nothing else to show
             child: ref.watch(updateRequiredProvider) ? const UpdateRequiredScreen() : child!,
           ),
-        );
+        ));
         // Never mistaken for the production app
         if (AppConfig.isDev) {
           return Banner(message: 'DEV', location: BannerLocation.topEnd, color: Colors.orange.shade800, child: app);
