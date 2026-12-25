@@ -180,6 +180,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               stopAreaId: state.pathParameters['stopAreaId']!,
               lineId: state.uri.queryParameters['line'],
               date: DateTime.tryParse(state.uri.queryParameters['date'] ?? ''),
+              towards: state.uri.queryParameters['to'],
             ),
           ),
           _route(

@@ -341,11 +341,15 @@ class FrequencyTable extends StatelessWidget {
 
 /// The direction of a stop's [hours] (its timetable's) going to [destinations] (a direction of the line's detail): the
 /// one naming most of them; null when none does
-ServiceDirection? stopDirectionTowards(LineServiceHours hours, List<String> destinations) {
-  ServiceDirection? best;
+ServiceDirection? stopDirectionTowards(LineServiceHours hours, List<String> destinations) =>
+    mostNamed(hours.directions, (direction) => direction.name, destinations);
+
+/// Of a stop's [directions], each [nameOf]d after its main destinations (`A / B`), the one naming most of [destinations]
+T? mostNamed<T>(List<T> directions, String Function(T direction) nameOf, List<String> destinations) {
+  T? best;
   var most = 0;
-  for (final direction in hours.directions) {
-    final names = direction.name.split(' / ').toSet();
+  for (final direction in directions) {
+    final names = nameOf(direction).split(' / ').toSet();
     final shared = destinations.where(names.contains).length;
     if (shared > most) {
       most = shared;
