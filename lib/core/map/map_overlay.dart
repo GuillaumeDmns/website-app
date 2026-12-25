@@ -412,7 +412,7 @@ class FollowHeading {
 /// A line of the network drawn under everything else (the home map's metro, trains, trams, buses close up): one
 /// layer for all of them, each in its color, thinner further out
 class NetworkLine {
-  const NetworkLine({required this.id, required this.color, required this.lines, this.weight = 1, this.offsets = const []});
+  const NetworkLine({required this.id, required this.color, required this.lines, this.weight = 1, this.offsets = const [], this.local = false});
 
   final String id;
   final Color color;
@@ -425,6 +425,10 @@ class NetworkLine {
   /// of its way, the lines sharing a stretch side by side (MapLibre's `line-offset`; the tests' flutter_map draws them
   /// where they run)
   final List<double> offsets;
+
+  /// Drawn for the part of the map shown only (the buses), others at each move of the map: under the lines of the whole
+  /// network, and apart from them
+  final bool local;
 
   /// The offset of [lines]' [index]th
   double offsetOf(int index) => index < offsets.length ? offsets[index] : 0;

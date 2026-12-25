@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:maplibre/maplibre.dart';
@@ -23,7 +23,7 @@ import 'map_pins.dart';
 class MapLibreOverlay {
   MapLibreOverlay(this._style, {required this.theme, required this.pixelRatio}) {
     _run(() async {
-      for (final source in [networkSource, accuracySource, stationsSource, pinsSource, movingSource, userSource]) {
+      for (final source in [localNetworkSource, networkSource, accuracySource, stationsSource, pinsSource, movingSource, userSource]) {
         await _style.sources.add(GeoJsonSource.data(id: source, data: const GeoJsonData.text(_empty)));
       }
       for (final layer in overlayStyleLayers()) {
@@ -32,6 +32,9 @@ class MapLibreOverlay {
     });
   }
 
+  /// The buses of the part of the map shown ([NetworkLine.local]), apart from the network's lines, which stay as they
+  /// are: they change as the map moves close up
+  static const localNetworkSource = 'overlay-network-local';
   static const networkSource = 'overlay-network';
   static const accuracySource = 'overlay-accuracy';
 
@@ -45,6 +48,7 @@ class MapLibreOverlay {
   static const movingSource = 'overlay-moving';
   static const userSource = 'overlay-user';
 
+  static const localNetworkLayer = 'overlay-network-local';
   static const networkLayer = 'overlay-network';
   static const accuracyLayer = 'overlay-accuracy';
   static const closeUpPinsLayer = 'overlay-pins-close-up';
@@ -141,14 +145,33 @@ class MapLibreOverlay {
 
   var _network = const <NetworkLine>[];
 
-  /// Shows the network's [lines], sent again only when they change (the same lines kept from one overlay to the next)
+  final _wholeNetwork = NetworkPart();
+  final _localNetwork = NetworkPart();
+
+  /// Shows the network's [lines], sent to the map once ([NetworkPart]): the whole network is large, and every page but
+  /// the home shows none
   void showNetwork(List<NetworkLine> lines) {
-    if (identical(lines, _network) || listEquals(lines, _network)) {
+    if (identical(lines, _network)) {
       return;
     }
     _network = lines;
-    final data = networkGeoJson(lines);
-    _run(() => _style.sources.updateGeoJsonData(networkSource, GeoJsonData.text(data)));
+    _showPart(_wholeNetwork, [for (final line in lines) if (!line.local) line], networkSource, networkLayer);
+    _showPart(_localNetwork, [for (final line in lines) if (line.local) line], localNetworkSource, localNetworkLayer);
+  }
+
+  void _showPart(NetworkPart part, List<NetworkLine> lines, String source, String layer) {
+    final change = part.show(lines);
+    if (change == null) {
+      return;
+    }
+    final (:sent, :ids) = change;
+    _run(() async {
+      if (sent != null) {
+        // Written off the screen's thread (the web has only that one)
+        await _style.sources.updateGeoJsonData(source, GeoJsonData.text(await compute(networkGeoJson, sent)));
+      }
+      _style.layers[layer]?.updateFrom(networkStyleLayer(layer, source, ids: ids));
+    });
   }
 
   // Images
@@ -622,18 +645,8 @@ List<StyleLayer> overlayStyleLayers() {
   return [
     // The network's lines, each in its color, thinner further out ([networkLineWidth]), those sharing a stretch side by
     // side ([networkLineOffset])
-    StyleLayer.fromJson({
-      'id': MapLibreOverlay.networkLayer,
-      'type': 'line',
-      'source': MapLibreOverlay.networkSource,
-      'layout': const {'line-cap': 'round', 'line-join': 'round'},
-      'paint': {
-        'line-color': ['get', 'color'],
-        'line-width': networkLineWidth,
-        'line-offset': networkLineOffset,
-        'line-opacity': networkLineOpacity,
-      },
-    }),
+    networkStyleLayer(MapLibreOverlay.localNetworkLayer, MapLibreOverlay.localNetworkSource),
+    networkStyleLayer(MapLibreOverlay.networkLayer, MapLibreOverlay.networkSource),
     StyleLayer.fromJson({
       'id': MapLibreOverlay.accuracyLayer,
       'type': 'circle',
@@ -714,6 +727,45 @@ const networkLineOffset = [
 
 /// The network under the page's own paths and pins: a little faded, the map's streets and names through it
 const networkLineOpacity = 0.75;
+
+/// The layer [id] of the network's lines of [source]: all of them, those of [ids] alone, or none (an empty list)
+StyleLayer networkStyleLayer(String id, String source, {List<String>? ids}) => StyleLayer.fromJson({
+      'id': id,
+      'type': 'line',
+      'source': source,
+      if (ids != null && ids.isNotEmpty) 'filter': ['in', ['get', 'id'], ['literal', ids]],
+      'layout': {'line-cap': 'round', 'line-join': 'round', if (ids?.isEmpty ?? false) 'visibility': 'none'},
+      'paint': {
+        'line-color': ['get', 'color'],
+        'line-width': networkLineWidth,
+        'line-offset': networkLineOffset,
+        'line-opacity': networkLineOpacity,
+      },
+    });
+
+/// Lines of the network the map holds, and which of them it shows: those it has already are hidden and shown by their
+/// layer (another page, a kind of transport crossed out), never sent again
+class NetworkPart {
+  var _held = const <NetworkLine>[];
+  var _shown = const <NetworkLine>[];
+
+  /// What to change to show [lines]: the lines to send ([sent], null when the map has them), and the ones to show ([ids]:
+  /// null for all of them, empty for none); null when nothing does
+  ({List<NetworkLine>? sent, List<String>? ids})? show(List<NetworkLine> lines) {
+    if (listEquals(lines, _shown)) {
+      return null;
+    }
+    _shown = lines;
+    if (lines.isEmpty) {
+      return (sent: null, ids: const []);
+    }
+    if (_held.toSet().containsAll(lines)) {
+      return (sent: null, ids: lines.length == _held.length ? null : [for (final line in lines) line.id]);
+    }
+    _held = lines;
+    return (sent: lines, ids: null);
+  }
+}
 
 /// The network's [lines] as GeoJSON: one MultiLineString a line and offset, its color, weight and offset
 String networkGeoJson(List<NetworkLine> lines) => jsonEncode({
