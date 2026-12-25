@@ -29,7 +29,7 @@ GRID_LEFT = 4.5 - JOIN
 GRID_TOP = 2 - JOIN
 
 BIG = 4096
-FONT = ROOT / 'assets/google_fonts/Inter-SemiBold.ttf'
+FONT = ROOT / 'assets/fonts/Inter-SemiBold.ttf'
 
 
 def arrow_mask() -> Image.Image:

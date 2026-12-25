@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'app/app.dart';
 import 'app/router.dart';
@@ -31,16 +30,10 @@ Future<void> main() async {
   // Clean URLs on the web (/stops/IDFM:71264 instead of /#/stops/…)
   usePathUrlStrategy();
 
-  // Inter comes from the app's assets (assets/google_fonts), never from Google's servers. Loading it is still
-  // asynchronous: some widgets (chips) keep the size measured with the fallback font, so wait for it before the first
-  // frame
-  GoogleFonts.config.allowRuntimeFetching = false;
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/google_fonts/OFL.txt'));
+    yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
-  GoogleFonts.inter();
-  final (_, onboardingDone, language, _, widgetLocation, os, sendStatistics) = await (
-    GoogleFonts.pendingFonts().timeout(const Duration(seconds: 3), onTimeout: () => const []),
+  final (onboardingDone, language, _, widgetLocation, os, sendStatistics) = await (
     loadOnboardingDone(),
     loadLocale(),
     initHomeWidget(),

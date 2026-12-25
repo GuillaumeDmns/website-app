@@ -24,9 +24,25 @@ void main() {
   test('every text style of both themes is in Inter', () {
     for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
       for (final style in [...styles(theme.textTheme), ...styles(theme.primaryTextTheme)]) {
-        expect(style?.fontFamily, startsWith('Inter'));
+        expect(style?.fontFamily, 'Inter');
       }
     }
+  });
+
+  test("a style given another weight is drawn with that weight's own file", () {
+    double width(TextStyle style) {
+      final painter = TextPainter(text: TextSpan(text: 'Marne-la-Vallée Chessy', style: style), textDirection: TextDirection.ltr)..layout();
+      addTearDown(painter.dispose);
+      return painter.width;
+    }
+
+    final theme = AppTheme.lightTheme.textTheme;
+    double body(FontWeight weight) => width(theme.bodyMedium!.copyWith(fontWeight: weight));
+    // Each file has its own widths: a bold made from the regular one, or a medium not seen, would have the regular's
+    expect(body(FontWeight.w500), greaterThan(body(FontWeight.w400)));
+    expect(body(FontWeight.w600), greaterThan(body(FontWeight.w500)));
+    // Lighter within a title: the town beside an address (PlaceName)
+    expect(width(theme.titleSmall!.copyWith(fontWeight: FontWeight.w400)), body(FontWeight.w400));
   });
 
   test('the green reads as small text on the page and on a card, and under white text, in both themes', () {

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Colors of states, beside the color scheme: real time, delays, warnings (the last metro), cancellations
 @immutable
@@ -119,26 +118,9 @@ abstract final class AppTheme {
 
   static ThemeData get darkTheme => _build(Brightness.dark);
 
-  /// [theme] in Inter. Not `GoogleFonts.interTextTheme`: since google_fonts 9 it takes and gives the `TextTheme` of
-  /// the package material_ui, another class than the one of `package:flutter/material.dart` this app is built with.
-  /// Text styles are the same class for both.
-  static TextTheme _inter(TextTheme theme) => theme.copyWith(
-        displayLarge: GoogleFonts.inter(textStyle: theme.displayLarge),
-        displayMedium: GoogleFonts.inter(textStyle: theme.displayMedium),
-        displaySmall: GoogleFonts.inter(textStyle: theme.displaySmall),
-        headlineLarge: GoogleFonts.inter(textStyle: theme.headlineLarge),
-        headlineMedium: GoogleFonts.inter(textStyle: theme.headlineMedium),
-        headlineSmall: GoogleFonts.inter(textStyle: theme.headlineSmall),
-        titleLarge: GoogleFonts.inter(textStyle: theme.titleLarge),
-        titleMedium: GoogleFonts.inter(textStyle: theme.titleMedium),
-        titleSmall: GoogleFonts.inter(textStyle: theme.titleSmall),
-        bodyLarge: GoogleFonts.inter(textStyle: theme.bodyLarge),
-        bodyMedium: GoogleFonts.inter(textStyle: theme.bodyMedium),
-        bodySmall: GoogleFonts.inter(textStyle: theme.bodySmall),
-        labelLarge: GoogleFonts.inter(textStyle: theme.labelLarge),
-        labelMedium: GoogleFonts.inter(textStyle: theme.labelMedium),
-        labelSmall: GoogleFonts.inter(textStyle: theme.labelSmall),
-      );
+  /// The app's font, one family of three weights (`pubspec.yaml`): a style given another weight with `copyWith`, or
+  /// inheriting the family, takes that weight's own file
+  static const _font = 'Inter';
 
   static ThemeData _build(Brightness brightness) {
     final light = brightness == Brightness.light;
@@ -163,24 +145,23 @@ abstract final class AppTheme {
       error: colors.cancelled,
     );
 
-    final base = ThemeData(useMaterial3: true, brightness: brightness, colorScheme: scheme);
-    final textTheme = _inter(base.textTheme).apply(bodyColor: text, displayColor: text).copyWith(
-          headlineSmall: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.4),
-          titleLarge: GoogleFonts.inter(fontSize: 21, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.3),
-          titleMedium: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.2),
-          titleSmall: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: text),
-          bodyLarge: GoogleFonts.inter(fontSize: 16, color: text),
-          bodyMedium: GoogleFonts.inter(fontSize: 15, color: text),
-          bodySmall: GoogleFonts.inter(fontSize: 13, color: colors.muted),
-          labelLarge: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: text),
-          labelMedium: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: colors.muted),
+    final base = ThemeData(useMaterial3: true, brightness: brightness, colorScheme: scheme, fontFamily: _font);
+    final textTheme = base.textTheme.apply(bodyColor: text, displayColor: text).copyWith(
+          headlineSmall: TextStyle(fontFamily: _font, fontSize: 24, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.4),
+          titleLarge: TextStyle(fontFamily: _font, fontSize: 21, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.3),
+          titleMedium: TextStyle(fontFamily: _font, fontSize: 17, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.2),
+          titleSmall: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text),
+          bodyLarge: TextStyle(fontFamily: _font, fontSize: 16, color: text),
+          bodyMedium: TextStyle(fontFamily: _font, fontSize: 15, color: text),
+          bodySmall: TextStyle(fontFamily: _font, fontSize: 13, color: colors.muted),
+          labelLarge: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text),
+          labelMedium: TextStyle(fontFamily: _font, fontSize: 13, fontWeight: FontWeight.w500, color: colors.muted),
         );
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(999));
 
     return base.copyWith(
       extensions: [colors],
       textTheme: textTheme,
-      primaryTextTheme: _inter(base.primaryTextTheme),
       scaffoldBackgroundColor: page,
       canvasColor: page,
       splashFactory: InkSparkle.splashFactory,
@@ -217,8 +198,8 @@ abstract final class AppTheme {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide(color: primary, width: 1.5)),
-        hintStyle: GoogleFonts.inter(color: colors.muted, fontSize: 16),
-        labelStyle: GoogleFonts.inter(color: colors.muted),
+        hintStyle: TextStyle(fontFamily: _font, color: colors.muted, fontSize: 16),
+        labelStyle: TextStyle(fontFamily: _font, color: colors.muted),
         prefixIconColor: colors.muted,
       ),
       dividerTheme: DividerThemeData(color: outline, thickness: 0.5, space: 1),
@@ -228,7 +209,7 @@ abstract final class AppTheme {
         // Controls drawn by their outline: 3:1, where the scheme's outline is a hairline
         side: BorderSide(color: colors.controlOutline),
         shape: pill,
-        labelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: text),
+        labelStyle: TextStyle(fontFamily: _font, fontSize: 14, fontWeight: FontWeight.w500, color: text),
         iconTheme: IconThemeData(color: text, size: 18),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         showCheckmark: false,
@@ -243,12 +224,12 @@ abstract final class AppTheme {
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? page : text,
           ),
-          textStyle: WidgetStatePropertyAll(GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600)),
+          textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: _font, fontSize: 14, fontWeight: FontWeight.w600)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: light ? const Color(0xFF1F242B) : const Color(0xFF2C323A),
-        contentTextStyle: GoogleFonts.inter(color: Colors.white, fontSize: 15),
+        contentTextStyle: TextStyle(fontFamily: _font, color: Colors.white, fontSize: 15),
         actionTextColor: brandDark,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -257,7 +238,7 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: primary,
           foregroundColor: scheme.onPrimary,
-          textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 16),
+          textStyle: TextStyle(fontFamily: _font, fontWeight: FontWeight.w600, fontSize: 16),
           shape: pill,
           minimumSize: const Size(double.infinity, 52),
         ),
@@ -268,14 +249,14 @@ abstract final class AppTheme {
           backgroundColor: colors.card,
           side: BorderSide(color: colors.controlOutline),
           shape: pill,
-          textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: TextStyle(fontFamily: _font, fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primary,
           shape: pill,
-          textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: TextStyle(fontFamily: _font, fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
