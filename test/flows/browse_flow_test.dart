@@ -283,6 +283,32 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a journey opened from the launcher or another app is step-free for who chose it', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend, store: MemoryStore({
+      'journey_preferences': {'wheelchair': true, 'walk': 'SLOW'},
+    }));
+    final router = GoRouter.of(tester.element(find.text(currentL10n.homeSearchHint)));
+    Future<Map<String, dynamic>> open(String link) async {
+      await router.routeInformationProvider.didPushRouteInformation(RouteInformation(uri: Uri.parse(link)));
+      await settle(tester);
+      final asked = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+      router.go(Routes.home);
+      await settle(tester);
+      return asked;
+    }
+
+    for (final link in ['/journey?from=here&to=48.850000%2C2.350000&toName=Maison&launch=1', 'geo:48.8606,2.3376?q=Louvre']) {
+      final asked = await open(link);
+      expect(asked['wheelchair'].toString(), 'true', reason: link);
+      expect(asked, containsPair('walkingSpeed', 'SLOW'), reason: link);
+    }
+    // A link shared keeps its own options
+    expect((await open('/journey?from=48.86,2.34&to=48.850000%2C2.350000&toName=Maison'))['wheelchair'].toString(), isNot('true'));
+
+    await closeApp(tester);
+  });
+
   testWidgets('a text handed over by another app is searched at once', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend, overrides: [initialLocationProvider.overrideWithValue('/search?q=Nation')]);
