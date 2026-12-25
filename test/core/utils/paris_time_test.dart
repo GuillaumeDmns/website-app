@@ -40,6 +40,20 @@ void main() {
     expect(parisTime(instant.toLocal()), DateTime.utc(2027, 3, 28, 8, 12));
   });
 
+  test('the service day: the day before until 3:00 in Paris, the nights the clocks change too', () {
+    expect(serviceDayAt(DateTime.utc(2026, 12, 25, 1, 59)), DateTime.utc(2026, 12, 24));
+    expect(serviceDayAt(DateTime.utc(2026, 12, 25, 2)), DateTime.utc(2026, 12, 25));
+    expect(nextServiceDayAfter(DateTime.utc(2026, 12, 25, 1, 59)), DateTime.utc(2026, 12, 25, 2));
+    expect(nextServiceDayAfter(DateTime.utc(2026, 12, 25, 2)), DateTime.utc(2026, 12, 26, 2));
+
+    // 3:00 is the minute after 1:59 in March, an hour more in October
+    expect(serviceDayAt(DateTime.utc(2027, 3, 28, 0, 59)), DateTime.utc(2027, 3, 27));
+    expect(nextServiceDayAfter(DateTime.utc(2027, 3, 28, 0, 59)), DateTime.utc(2027, 3, 28, 1));
+    expect(serviceDayAt(DateTime.utc(2027, 3, 28, 1)), DateTime.utc(2027, 3, 28));
+    expect(serviceDayAt(DateTime.utc(2027, 10, 31, 1, 59)), DateTime.utc(2027, 10, 30));
+    expect(nextServiceDayAfter(DateTime.utc(2027, 10, 31, 0, 30)), DateTime.utc(2027, 10, 31, 2));
+  });
+
   test('back from a time chosen to its instant, through a whole year', () {
     expect(parisInstant(2026, 12, 25, 8), DateTime.utc(2026, 12, 25, 7));
     expect(parisInstant(2027, 7, 14, 0, 30), DateTime.utc(2027, 7, 13, 22, 30));

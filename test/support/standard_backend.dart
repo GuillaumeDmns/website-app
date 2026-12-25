@@ -1,4 +1,5 @@
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 
 import 'fake_backend.dart';
 import 'samples.dart';
@@ -86,11 +87,11 @@ FakeBackend standardBackend() {
           Frequency(period: ServicePeriod.daytime, start: inMinutes(-180), end: inMinutes(lastIn), departures: 40, minMinutes: 4, maxMinutes: 6),
         ],
       );
-  backend.get('/api/v2/stops/IDFM:70001/service-hours', StopServiceHours(stop: chatelet, date: DateTime.utc(2026, 10, 14), lines: [
-    LineServiceHours(line: metro1, date: DateTime.utc(2026, 10, 14), directions: [serviceTowards('Nation')]),
-    LineServiceHours(line: rerA, date: DateTime.utc(2026, 10, 14), directions: [serviceTowards('Fontenay-sous-Bois', lastIn: 300)]),
+  backend.get('/api/v2/stops/IDFM:70001/service-hours', StopServiceHours(stop: chatelet, date: serviceDayAt(DateTime.now()), lines: [
+    LineServiceHours(line: metro1, date: serviceDayAt(DateTime.now()), directions: [serviceTowards('Nation')]),
+    LineServiceHours(line: rerA, date: serviceDayAt(DateTime.now()), directions: [serviceTowards('Fontenay-sous-Bois', lastIn: 300)]),
   ]).toJson());
-  backend.get('/api/v2/lines/C01371/service-hours', LineServiceHours(line: metro1, date: DateTime.utc(2026, 10, 14), directions: [
+  backend.get('/api/v2/lines/C01371/service-hours', LineServiceHours(line: metro1, date: serviceDayAt(DateTime.now()), directions: [
     serviceTowards('Nation', direction: 0, at: StopRef(id: chatelet.id, name: chatelet.name, lat: chatelet.lat, lon: chatelet.lon)),
     serviceTowards('Châtelet', direction: 1, lastIn: 300),
   ]).toJson());
