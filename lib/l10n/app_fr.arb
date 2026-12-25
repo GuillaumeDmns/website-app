@@ -151,6 +151,8 @@
   },
   "favoriteRemove": "Retirer des favoris",
   "favoriteAdd": "Ajouter aux favoris",
+  "favoriteGone": "N'existe plus dans les données d'IDFM",
+  "favoriteGoneLine": "Ligne supprimée",
   "favoritePlace": "Lieu favori",
   "favoriteSaved": "{title} enregistré",
   "@favoriteSaved": {

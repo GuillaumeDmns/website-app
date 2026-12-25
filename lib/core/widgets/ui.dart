@@ -216,16 +216,17 @@ const undoSnackBarDuration = Duration(seconds: 5);
 /// cost one tap too. Gone after [undoSnackBarDuration] (material_ui keeps a snackbar with an action until it is
 /// tapped, `SnackBar.persist`: it followed the user from page to page for minutes), and with the page it was shown on
 /// ([MobilityApp] clears the messages when the page or the language changes); kept for a screen reader's user, who
-/// needs the time to reach its action
-void showUndoSnackBar(ScaffoldMessengerState messenger, String text, Future<void> Function() undo) {
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(text),
-      duration: undoSnackBarDuration,
-      persist: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation,
-      action: SnackBarAction(label: currentL10n.undo, onPressed: undo),
-    ));
+/// needs the time to reach its action. Completes once it is gone.
+Future<void> showUndoSnackBar(ScaffoldMessengerState messenger, String text, Future<void> Function() undo) {
+  messenger.hideCurrentSnackBar();
+  return messenger
+      .showSnackBar(SnackBar(
+        content: Text(text),
+        duration: undoSnackBarDuration,
+        persist: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation,
+        action: SnackBarAction(label: currentL10n.undo, onPressed: undo),
+      ))
+      .closed;
 }
 
 /// How far something is on foot, as the lists say it (a stop around, a Vélib station; audit H6): the walker and

@@ -75,6 +75,8 @@
   "departuresAround": "Departures around",
   "favoriteNotSaved": "Favorite not saved: {error}",
   "favoriteRemove": "Remove from favorites",
+  "favoriteGone": "No longer in IDFM's data",
+  "favoriteGoneLine": "Deleted line",
   "favoriteAdd": "Add to favorites",
   "favoritePlace": "Favorite place",
   "favoriteSaved": "{title} saved",

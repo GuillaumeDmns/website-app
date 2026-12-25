@@ -122,6 +122,40 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
     await _cache(next);
   }
 
+  /// Takes out [favorite], whose stop or line no longer exists: here at once, in the account only once [undone] says
+  /// that "Annuler" wasn't touched, since the server would refuse to save it again
+  Future<void> removeGone(Favorite favorite, Future<bool> undone) async {
+    final at = _current.indexWhere((existing) => existing.id == favorite.id);
+    Future<void> show(List<Favorite> favorites) {
+      state = AsyncData(favorites);
+      return _cache(favorites);
+    }
+
+    List<Favorite> others() => _current.where((existing) => existing.id != favorite.id).toList();
+    Future<void> putBack() {
+      final favorites = others();
+      return show(favorites..insert(at.clamp(0, favorites.length), favorite));
+    }
+
+    await show(others());
+    final back = await undone;
+    if (!_isLocal(favorite) && _guest) {
+      // Signed out meanwhile: nothing of the account comes back here
+      return;
+    }
+    if (back) {
+      return putBack();
+    }
+    try {
+      await remove(favorite);
+    } on ApiException catch (e) {
+      if (!e.isNotFound) {
+        await putBack();
+        rethrow;
+      }
+    }
+  }
+
   /// Puts back a favorite just removed (the server gives it a new id)
   Future<void> restore(Favorite favorite) => _save(favorite);
 
