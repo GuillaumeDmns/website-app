@@ -31,7 +31,6 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        multiDexEnabled = true
     }
 
     // Three apps side by side (lib/core/config.dart reads the flavor; flutter run / build without --flavor is dev,
@@ -74,7 +73,6 @@ android {
         }
     }
     buildFeatures {
-        viewBinding true
         // app_name per flavor
         resValues true
     }
