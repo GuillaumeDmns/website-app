@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,22 @@ void main() {
 
     expect(widgets.data['w3_updated'], isNot(startsWith(currentL10n.widgetFailedAt(''))));
     expect(backend.closed, isTrue);
+  });
+
+  test("the account signed out while its stop's departures come (iPhone): the widget stays without a stop", () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    widgets.data['stop_id'] = chatelet.id;
+    await refreshHomeWidget(backend.dio(), tokens, traffic: false);
+    expect(widgets.data['stop_name'], chatelet.name);
+
+    backend.on('GET', '/api/v2/stops/${chatelet.id}/departures', (_) {
+      widgets.data.removeWhere((key, _) => key.startsWith('stop_'));
+      return FakeResponse(StopDepartures(stop: chatelet, realtimeAvailable: true, lines: const []).toJson());
+    });
+    await refreshHomeWidget(backend.dio(), tokens, traffic: false);
+
+    expect(widgets.data.keys.where((key) => key.startsWith('stop_')), isEmpty);
   });
 
   test("the app's clients give up on a server that accepts and never answers", () {

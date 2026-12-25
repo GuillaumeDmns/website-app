@@ -233,7 +233,13 @@ Future<void> refreshAndroidWidgets(MobilityApi api) async {
     }
     final now = DateTime.now();
     final failed = currentL10n.widgetFailedAt(formatClock(now));
-    for (final MapEntry(key: id, value: choice) in choices.entries) {
+    for (final id in choices.keys) {
+      // As chosen now: the fetch lasts, and the widget may have been given another stop meanwhile (whose departures came
+      // with it), other lines, or been taken away
+      final choice = await readWidgetChoice(id);
+      if (choice == null || !fetched.containsKey(choice.stopId)) {
+        continue;
+      }
       await _save(id, switch (fetched[choice.stopId]) {
         final departures? => widgetContent(departures, now, lines: choice.lines, directions: choice.directions),
         null when gone.contains(choice.stopId) => await _goneContent(id, failed),
