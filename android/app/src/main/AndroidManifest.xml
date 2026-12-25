@@ -75,7 +75,7 @@
 
         <receiver
             android:name=".NextDepartures"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -90,7 +90,7 @@
 
         <receiver
             android:name=".LinesTraffic"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/traffic_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -101,12 +101,11 @@
                 android:resource="@xml/lines_traffic_info" />
         </receiver>
 
+        <!-- Only the app's own pending intents start it, by its name (HomeWidgetBackgroundIntent). Open to the others, any
+             app could have this one's engine started and its requests sent; so could it through the widgets above, which
+             the system reaches closed all the same -->
         <receiver android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="es.antonborri.home_widget.action.BACKGROUND" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
 
         <!-- The widget's setup, as it is placed or reconfigured: the choice of its stop -->
         <activity

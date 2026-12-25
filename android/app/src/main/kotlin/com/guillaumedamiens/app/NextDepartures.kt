@@ -224,14 +224,20 @@ class NextDepartures : HomeWidgetProvider() {
                 requestRefresh(context)
             }
             ACTION_REDRAW, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
-                val manager = AppWidgetManager.getInstance(context)
-                onUpdate(context, manager, ids(context), HomeWidgetPlugin.getData(context))
+                draw(context, AppWidgetManager.getInstance(context), ids(context), HomeWidgetPlugin.getData(context))
             }
             else -> super.onReceive(context, intent)
         }
     }
 
+    /** Placed, its stop chosen, new departures, the device started again: the periodic fetch is looked at too */
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
+        draw(context, appWidgetManager, appWidgetIds, widgetData)
+        WidgetRefreshWorker.update(context)
+    }
+
+    /** Alone for the redraws: every minute the time left changes, the periodic fetch doesn't */
+    private fun draw(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
         val now = System.currentTimeMillis()
         appWidgetIds.forEach { widgetId -> render(context, appWidgetManager, widgetId, widgetData, now) }
         afterRender(context, widgetData, now)
@@ -497,10 +503,9 @@ class NextDepartures : HomeWidgetProvider() {
     private fun open(context: Context, uri: String): PendingIntent =
         HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, uri.toUri())
 
-    /** After drawing: the next redraw, the periodic fetch, and new departures once the screen is back on if stale */
+    /** After drawing: the next redraw, and new departures once the screen is back on if stale */
     private fun afterRender(context: Context, widgetData: SharedPreferences, now: Long) {
         val configured = ids(context).filter { widgetData.contains(key(it, "stop_id")) }
-        WidgetRefreshWorker.update(context)
         if (configured.isEmpty()) {
             return
         }
