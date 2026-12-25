@@ -6,9 +6,13 @@ import 'package:geolocator/geolocator.dart';
 
 import 'app_shown.dart';
 import 'notification_access.dart';
+import 'platforms.dart';
 
 /// What the system holds back from GO, which the user can give it
 enum GoSystemIssue {
+  /// The position isn't allowed at all: the schedule leads ([GoSystemChecks.locationDenied])
+  locationDenied,
+
   /// Only the approximate position is allowed (a few kilometers): GO can't follow the user, the schedule leads
   approximateLocation,
 
@@ -19,13 +23,28 @@ enum GoSystemIssue {
   liveUpdatesOff,
 }
 
-/// Asks the system what GO lacks, and opens the way to grant it. Android only: elsewhere nothing is checked.
+/// Asks the system what GO lacks, and opens the way to grant it. On Android; on iOS and macOS the position alone is
+/// checked, elsewhere nothing.
 class GoSystemChecks {
   const GoSystemChecks();
 
   static const _channel = MethodChannel('com.guillaumedamiens.live_notification/bridge');
 
   static bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// The position refused to the app. Apart from [issue], also asked for a departure followed, which needs no position
+  Future<bool> locationDenied() async {
+    if (!_android && !isApple) {
+      return false;
+    }
+    try {
+      final permission = await Geolocator.checkPermission();
+      return permission == LocationPermission.denied || permission == LocationPermission.deniedForever;
+    } catch (e) {
+      debugPrint('Location permission unknown: $e');
+      return false;
+    }
+  }
 
   /// The first thing to fix, the position before the notifications; null when nothing is missing or nothing is known
   Future<GoSystemIssue?> issue() async {
@@ -57,6 +76,11 @@ class GoSystemChecks {
   Future<void> fix(GoSystemIssue issue) async {
     try {
       switch (issue) {
+        case GoSystemIssue.locationDenied:
+          // The system's prompt while it still asks, else the app's settings
+          if (await Geolocator.requestPermission() == LocationPermission.deniedForever) {
+            await Geolocator.openAppSettings();
+          }
         case GoSystemIssue.approximateLocation:
           // Android asks to change to the precise position; refused before, only its settings can
           await Geolocator.requestPermission();
@@ -88,4 +112,14 @@ final goSystemIssueProvider = FutureProvider.autoDispose<GoSystemIssue?>((ref) {
   final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
   ref.onDispose(lifecycle.dispose);
   return ref.watch(goSystemChecksProvider).issue();
+});
+
+/// The position refused to the app, asked again like [goSystemIssueProvider]
+final goLocationDeniedProvider = FutureProvider.autoDispose<bool>((ref) {
+  if (!ref.watch(appShownProvider)) {
+    return false;
+  }
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
+  return ref.watch(goSystemChecksProvider).locationDenied();
 });

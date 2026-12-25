@@ -1240,6 +1240,7 @@
   "goVehicleWord": "véhicule",
   "goNoGps": "Pas de GPS · suivi d'après l'horaire",
   "goLocationOff": "Localisation désactivée · suivi d'après l'horaire",
+  "goLocationDenied": "Position non autorisée : GO ne peut pas vous suivre. Autoriser la position",
   "goTurnLocationOn": "Activer",
   "goApproximateLocation": "Position approximative seulement : GO ne peut pas vous suivre. Autoriser la position exacte",
   "goNotificationsOff": "Notifications désactivées : rien ne s'affichera écran éteint. Les activer",

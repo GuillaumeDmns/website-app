@@ -468,6 +468,7 @@
   "goVehicleWord": "vehicle",
   "goNoGps": "No GPS · following the timetable",
   "goLocationOff": "Location off · following the timetable",
+  "goLocationDenied": "Location not allowed: GO can't follow you. Allow location",
   "goTurnLocationOn": "Turn on",
   "goApproximateLocation": "Approximate location only: GO can't follow you. Allow precise location",
   "goNotificationsOff": "Notifications are off: nothing will show with the screen off. Turn them on",

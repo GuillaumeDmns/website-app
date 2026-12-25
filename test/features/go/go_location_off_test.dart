@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
+import 'package:website_app/core/platform/go_system.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
@@ -98,6 +99,55 @@ void main() {
       expect(progress.step, 2);
       expect(progress.phase, GoPhase.waiting);
     });
+  });
+
+  testWidgets('the position refused, then allowed in the settings: the feed opens again once the app is back, not before', (tester) async {
+    final now = DateTime.now().toUtc();
+    final live = journey([
+      walk(now, 240),
+      transit(now.add(const Duration(minutes: 6)), 480, via: [gareDeLyon]),
+      walk(now.add(const Duration(minutes: 14)), 180, from: point(nation), to: office),
+    ]);
+    final checks = _Permission();
+    var opened = 0;
+    final container = testContainer(standardBackend(), overrides: [
+      positionFeedProvider.overrideWithValue(PositionFeed(
+        open: (_) {
+          opened++;
+          return checks.denied ? Stream.error(const PermissionDeniedException('refused')) : const Stream.empty();
+        },
+        serviceEnabled: () => const Stream.empty(),
+      )),
+      goSystemChecksProvider.overrideWithValue(checks),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+      userLocationProvider.overrideWith((ref) => Stream.value(LatLng(chatelet.lat, chatelet.lon))),
+    ]);
+    container.listen(goControllerProvider, (_, _) {});
+    container.read(goControllerProvider.notifier).start(live, const JourneyRequest());
+    await tester.pump(const Duration(milliseconds: 50));
+    final refused = opened;
+    expect(refused, greaterThan(0));
+
+    Future<void> comeBack() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      // The stream before it is closed on the real event loop
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // Still refused: not asked in a loop
+    await comeBack();
+    expect(opened, refused);
+
+    checks.denied = false;
+    await comeBack();
+    expect(opened, refused + 1);
+    await comeBack();
+    expect(opened, refused + 1);
+
+    container.read(goControllerProvider.notifier).stop();
+    await tester.pump(const Duration(milliseconds: 50));
   });
 
   test('the controller: off, the schedule leads and the card says so; back on, the feed opens again and the next good '
@@ -200,4 +250,15 @@ class _NoLiveJourney implements LiveJourney {
 
   @override
   Future<bool> stopRequested() async => false;
+}
+
+/// The position [denied] by the user, until they allow it
+class _Permission extends GoSystemChecks {
+  bool denied = true;
+
+  @override
+  Future<bool> locationDenied() async => denied;
+
+  @override
+  Future<GoSystemIssue?> issue() async => null;
 }
