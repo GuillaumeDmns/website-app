@@ -78,7 +78,15 @@ void main() {
     expect(opened.where((stream) => stream.$2.hasListener), isEmpty);
   });
 
-  test('a user standing still is looked for less often, until they move', () async {
+  testWidgets('a user standing still is looked for less often, until they move', (tester) async {
+    // The clock is the test's; the device's stream closes on the real event loop
+    Future<void> after(Duration time) async {
+      await tester.pump(time);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+    }
+
+    Future<void> stands() => after(const Duration(milliseconds: 100));
     final positions = feed(standing: const Duration(milliseconds: 60));
     addTearDown(positions.dispose);
     final subscription = positions.fixes.listen((_) {});
@@ -86,11 +94,10 @@ void main() {
     Duration? interval() => switch (opened.last.$1) { AndroidSettings(:final intervalDuration) => intervalDuration, _ => null };
     Future<void> gives(double north) async {
       opened.last.$2.add(fixAt(north));
-      await pumpEventQueue();
+      await after(Duration.zero);
     }
 
-    Future<void> stands() => Future<void>.delayed(const Duration(milliseconds: 100));
-    await pumpEventQueue();
+    await tester.pump();
     expect(interval(), isNull);
 
     // At a stop, within a few meters
@@ -110,7 +117,7 @@ void main() {
     await gives(40);
     expect(interval(), isNull);
     for (var north = 70.0; north < 400; north += 30) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await after(const Duration(milliseconds: 10));
       await gives(north);
     }
     expect(opened, hasLength(3));
@@ -119,22 +126,22 @@ void main() {
     await stands();
     expect(interval(), stillInterval);
     positions.need = const LocationNeed(Duration(seconds: 1));
-    await pumpEventQueue();
+    await after(Duration.zero);
     expect(interval(), const Duration(seconds: 1));
     positions.need = null;
-    await pumpEventQueue();
+    await after(Duration.zero);
     expect(interval(), isNull);
   });
 
-  test('without a sure fix yet, the GPS goes on looking for one', () async {
+  testWidgets('without a sure fix yet, the GPS goes on looking for one', (tester) async {
     final positions = feed(standing: const Duration(milliseconds: 30));
     addTearDown(positions.dispose);
     final subscription = positions.fixes.listen((_) {});
     addTearDown(subscription.cancel);
-    await pumpEventQueue();
+    await tester.pump();
 
     opened.last.$2.add(fixAt(0, accuracy: 800));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(opened, hasLength(1));
   });
 
