@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/core/api/models.dart';
@@ -8,6 +9,7 @@ import 'package:website_app/features/home/home_edit_screen.dart';
 import 'package:website_app/features/home/nearby_departures.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/android_text_scaler.dart';
 import '../support/memory_store.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
@@ -26,6 +28,18 @@ void main() {
         for (final row in tester.widgetList<Text>(find.descendant(of: find.byType(SliverReorderableList), matching: find.byType(Text))))
           if (row.style?.fontWeight == FontWeight.w500) row.data ?? '',
       ];
+
+  testWidgets('with a large text, the edit page says what each block shows to its last word', (tester) async {
+    await pumpApp(tester, standardBackend(), textScaler: const AndroidTextScaler());
+    await openEdit(tester);
+    await tapOn(tester, find.text(currentL10n.dailyTripsTitle));
+    expect(editRows(tester), contains(currentL10n.dailyTripsTitle));
+
+    for (final hint in tester.renderObjectList<RenderParagraph>(find.descendant(of: find.byType(HomeEditScreen), matching: find.byType(RichText)))) {
+      expect(hint.didExceedMaxLines, isFalse, reason: hint.text.toPlainText());
+    }
+    await closeApp(tester);
+  });
 
   testWidgets("a new user's page: around then the traffic; blocks taken off, added, moved, kept at the next start",
       (tester) async {

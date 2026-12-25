@@ -585,7 +585,8 @@ class _StopRow extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(stop.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle),
+                // Its row holds two lines of name when nothing is under it
+                Text(stop.name, maxLines: subtitle.isEmpty && !tagBelow ? 2 : 1, overflow: TextOverflow.ellipsis, style: nameStyle),
                 if (subtitle.isNotEmpty)
                   Text(
                     subtitle,
