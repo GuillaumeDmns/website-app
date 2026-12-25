@@ -91,12 +91,20 @@ extension RoundedMinutes on Duration {
 String formatFare(int cents) =>
     NumberFormat.currency(locale: currentL10n.localeName, symbol: '€', decimalDigits: 2).format(cents / 100);
 
+/// The day of [time] on the calendar, at midnight UTC: a day more is then always 24 h more, the days the clocks change
+/// too (23 or 25 h long on the device's clock)
+DateTime dayOf(DateTime time) => DateTime.utc(time.year, time.month, time.day);
+
+/// The hour a clock shows at [time], counted from the service day [day] ([dayOf]): after midnight they go on (24, 25…)
+int serviceHour(DateTime time, DateTime day) {
+  final local = time.toLocal();
+  return dayOf(local).difference(day).inDays * 24 + local.hour;
+}
+
 /// `sam. 3 oct.` (`Sat, Oct 3`), or `aujourd'hui` / `demain`
 String formatDay(DateTime time, DateTime now) {
   final local = time.toLocal();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(local.year, local.month, local.day);
-  return switch (day.difference(today).inDays) {
+  return switch (dayOf(local).difference(dayOf(now)).inDays) {
     0 => currentL10n.today,
     1 => currentL10n.tomorrow,
     _ => DateFormat.MMMEd(currentL10n.localeName).format(local),

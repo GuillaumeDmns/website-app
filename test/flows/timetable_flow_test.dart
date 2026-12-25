@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/core/map/map_overlay.dart';
+import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/widgets/day_chips.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
@@ -82,4 +84,46 @@ void main() {
 
     await closeApp(tester);
   });
+
+  // Days of 23 and of 25 h: a train at 8:12 read 7:12 or 9:12, and "Demain" kept today
+  for (final today in [DateTime(2027, 3, 28, 12), DateTime(2027, 10, 31, 12)]) {
+    testWidgets('the day the clocks change, the hours a clock shows and the next day ($today)', (tester) async {
+      final fake = standardBackend()
+        ..on('GET', '/api/v2/stops/IDFM:70001/timetable', (request) => FakeResponse(Timetable(
+              stop: chatelet,
+              line: rerA,
+              date: DateTime(today.year, today.month, today.day),
+              directions: [
+                TimetableDirection(name: 'Fontenay-sous-Bois', departures: [
+                  // The night before the change, the morning after it, then after midnight
+                  for (final (day, hour, minute) in [(0, 0, 41), (0, 8, 12), (1, 0, 34)])
+                    TimetableEntry(
+                      time: DateTime(today.year, today.month, today.day + day, hour, minute).toUtc(),
+                      destination: 'Fontenay-sous-Bois',
+                    ),
+                ]),
+              ],
+            ).toJson()));
+      await pumpApp(tester, fake, overrides: [
+        initialLocationProvider.overrideWithValue(Routes.timetable(chatelet.id, lineId: rerA.id)),
+        nowProvider.overrideWith((ref) => Stream.value(today)),
+      ]);
+      // The minutes of each row, by its hour
+      String row(int hour) => [
+            for (final text in tester.widgetList<Text>(find.descendant(
+              of: find.ancestor(of: find.text(currentL10n.timetableHour('$hour'.padLeft(2, '0'))), matching: find.byType(Row)).first,
+              matching: find.byType(Text),
+            )))
+              text.data ?? text.textSpan!.toPlainText(),
+          ].join(' ');
+      expect(row(8), '${currentL10n.timetableHour('08')} 12');
+      expect(find.text(currentL10n.timetableHour('00')), findsNWidgets(2));
+
+      await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
+      expect(fake.requestsTo('/api/v2/stops/IDFM:70001/timetable').last.queryParameters['date'],
+          today.month == 3 ? '2027-03-29' : '2027-11-01');
+
+      await closeApp(tester);
+    });
+  }
 }
