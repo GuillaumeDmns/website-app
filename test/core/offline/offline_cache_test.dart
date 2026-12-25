@@ -98,13 +98,33 @@ void main() {
   });
 
   test('never keeps real-time-only answers, the stops of the map nor the account', () async {
-    for (final path in ['/api/v2/lines/C1/vehicles', '/api/v2/lines/C1/rides', '/api/v2/bikes/nearby', '/api/v2/search', '/api/v2/nearby', '/api/v2/stops', '/api/v2/me', '/api/v2/me/export']) {
+    for (final path in ['/api/v2/lines/C1/vehicles', '/api/v2/lines/C1/run', '/api/v2/lines/C1/departed', '/api/v2/lines/C1/rides', '/api/v2/line-paths/bus', '/api/v2/bikes/nearby', '/api/v2/search', '/api/v2/nearby', '/api/v2/stops', '/api/v2/me', '/api/v2/me/export']) {
       backend.get(path, {'path': path});
       await dio.get<Object>(path);
     }
     await settle();
 
     expect(store.values.keys.where((key) => key.startsWith('http_cache:')), isEmpty);
+  });
+
+  test("keeps the first and last rides of the day, the schedule's", () async {
+    backend.get('/api/v2/lines/C1/rides/span', {'last': '2026-12-26T00:15:00Z'});
+    await dio.get<Object>('/api/v2/lines/C1/rides/span');
+    await settle();
+    backend.down = true;
+    expect((await dio.get<Object>('/api/v2/lines/C1/rides/span')).data, {'last': '2026-12-26T00:15:00Z'});
+  });
+
+  test("moving the map close up doesn't take the place of what was looked at", () async {
+    backend.get('/api/v2/stops/IDFM:1/timetable', {'stop': 'IDFM:1'});
+    backend.on('GET', '/api/v2/line-paths/bus', (_) => const FakeResponse([1]));
+    await dio.get<Object>('/api/v2/stops/IDFM:1/timetable');
+    for (var box = 0; box < 60; box++) {
+      await dio.get<Object>('/api/v2/line-paths/bus', queryParameters: {'west': box});
+    }
+    await settle();
+    backend.down = true;
+    expect((await dio.get<Object>('/api/v2/stops/IDFM:1/timetable')).data, {'stop': 'IDFM:1'});
   });
 
   test('keeps the departures around, which the home page shows offline', () async {
