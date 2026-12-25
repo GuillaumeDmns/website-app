@@ -123,7 +123,19 @@ void main() {
     expect(ride.backend.requestsTo('/api/v2/lines/C01742/vehicles'), hasLength(1));
 
     await tapOn(tester, find.byType(TrainDepartureRow));
-    expect(tester.widget<VehicleScreen>(find.byType(VehicleScreen)).trainNumber, '154101');
+    final page = tester.widget<VehicleScreen>(find.byType(VehicleScreen));
+    expect((page.trainNumber, page.at, page.aboard), ('154101', chatelet.id, true));
+    await closeApp(tester);
+  });
+
+  testWidgets('the page alone (its address opened, or reloaded on the web): back leads home', (tester) async {
+    final ride = OnBoardRide();
+    await pumpApp(tester, ride.backend, overrides: ride.overrides, positionFeed: ride.feed);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go(Routes.onBoard);
+    await settle(tester);
+    expect(find.text(currentL10n.onBoardTitle), findsOneWidget);
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    expect(find.text(currentL10n.homeSearchHint), findsOneWidget);
     await closeApp(tester);
   });
 

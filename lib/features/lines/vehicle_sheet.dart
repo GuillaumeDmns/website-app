@@ -9,13 +9,15 @@ import 'line_vehicles.dart';
 import '../../app/theme.dart';
 
 /// Opens the vehicle of [departure] from [stopId]'s board, a page of the panel ([VehicleScreen]): found by the
-/// backend by its train number at this stop, else by its planned time there
+/// backend by its train number at this stop, else by its planned time there; [aboard] when the user gets on it there
+/// ("Je suis à bord")
 Future<void> openDepartureVehicle(
   BuildContext context, {
   required LineSummary line,
   required String stopId,
   required Departure departure,
   String? destination,
+  bool aboard = false,
 }) =>
     context.push(
       Routes.vehicle(
@@ -24,6 +26,7 @@ Future<void> openDepartureVehicle(
         trainNumber: departure.trainNumber,
         aimed: departure.aimedTime ?? departure.time,
         towards: destination,
+        aboard: aboard,
       ),
       extra: line,
     );

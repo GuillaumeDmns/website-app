@@ -62,8 +62,18 @@ class OnBoardScreen extends ConsumerWidget {
             offset: const Offset(-12, 0),
             child: Row(
               children: [
-                IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
-                Expanded(child: Text(context.l10n.onBoardTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600))),
+                IconButton(
+                  tooltip: context.l10n.back,
+                  icon: const Icon(Icons.arrow_back),
+                  // Alone (opened by its address, reloaded on the web): the home page
+                  onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
+                ),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(context.l10n.onBoardTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                ),
               ],
             ),
           ),
@@ -358,7 +368,8 @@ class _StationDepartures extends ConsumerWidget {
                             sayShortTrain: false,
                             onTap: () {
                               HapticFeedback.lightImpact();
-                              openDepartureVehicle(context, line: line, stopId: station.id, departure: departure, destination: destination);
+                              openDepartureVehicle(context,
+                                  line: line, stopId: station.id, departure: departure, destination: destination, aboard: true);
                             },
                           ).still(),
                         ],

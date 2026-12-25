@@ -24,6 +24,10 @@ RideData getOffRide(RideData ride, Vehicle? vehicle, LineDetail detail) {
 /// is (after the one it stands at), as indexes of [RideData.stops]
 List<int> getOffStops(RideData ride) => [for (var index = _boardedAt(ride) + 1; index < ride.stops.length; index++) index];
 
+/// Whether the user may be in the vehicle of [ride] ([getOffRide]) by now: opened at the platform of [at], where they get
+/// on, only once it is there or has left (GO would have them board it at an earlier stop otherwise); anywhere without [at]
+bool mayBeAboard(RideData ride, String? at) => at == null || ride.stops.indexWhere((stop) => stop.stopId == at) <= _boardedAt(ride);
+
 /// The stop the vehicle last left, or stands at (its first one while it hasn't left it): where GO has the user board it
 int _boardedAt(RideData ride) {
   final ahead = ride.firstAhead;
