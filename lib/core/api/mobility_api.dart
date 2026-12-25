@@ -8,7 +8,7 @@ import 'models.dart';
 
 /// Backend mobility endpoints (`/api/v2`).
 class MobilityApi {
-  MobilityApi(this._dio, {this.cancelToken, this.onFresh});
+  MobilityApi(this._dio, {this.cancelToken, this.onFresh, this.onUnreachable});
 
   final Dio _dio;
 
@@ -18,10 +18,22 @@ class MobilityApi {
   /// Told how long each answer read is the latest there is, when the server says it
   final void Function(Duration maxAge)? onFresh;
 
+  /// Told of a read the server couldn't be reached for (not a journey search, which only goes on a gesture)
+  final void Function()? onUnreachable;
+
   /// The same API whose reads (GET) are given up when [cancelToken] is cancelled: those of a page left, of a text
   /// typed further, of a part of the map moved away from. What changes something on the server always goes through.
-  MobilityApi cancelledWith(CancelToken cancelToken, {void Function(Duration maxAge)? onFresh}) =>
-      MobilityApi(_dio, cancelToken: cancelToken, onFresh: onFresh);
+  MobilityApi cancelledWith(CancelToken cancelToken, {void Function(Duration maxAge)? onFresh, void Function()? onUnreachable}) =>
+      MobilityApi(_dio, cancelToken: cancelToken, onFresh: onFresh, onUnreachable: onUnreachable);
+
+  ApiException _failure(DioException error) {
+    if (error.response == null && error.type != DioExceptionType.cancel && error.requestOptions.path != _journeys) {
+      onUnreachable?.call();
+    }
+    return ApiException.fromDio(error);
+  }
+
+  static const _journeys = '/api/v2/journeys';
 
   void _freshness(Response<dynamic> response) {
     if (maxAgeOf(response) case final maxAge?) {
@@ -121,7 +133,7 @@ class MobilityApi {
     String walkingSpeed = 'NORMAL',
     bool bikeShare = false,
   }) =>
-      _get('/api/v2/journeys', JourneyPlan.fromJson, {
+      _get(_journeys, JourneyPlan.fromJson, {
         'from': from,
         'to': to,
         if (datetime != null) 'datetime': datetime.toUtc().toIso8601String(),
@@ -276,7 +288,7 @@ class MobilityApi {
       _freshness(response);
       return fromJson(response.data!);
     } on DioException catch (e) {
-      throw ApiException.fromDio(e);
+      throw _failure(e);
     }
   }
 
@@ -286,7 +298,7 @@ class MobilityApi {
       _freshness(response);
       return response.data!.cast<String>();
     } on DioException catch (e) {
-      throw ApiException.fromDio(e);
+      throw _failure(e);
     }
   }
 
@@ -296,7 +308,7 @@ class MobilityApi {
       _freshness(response);
       return response.data!.map((item) => fromJson(item as Map<String, dynamic>)).toList();
     } on DioException catch (e) {
-      throw ApiException.fromDio(e);
+      throw _failure(e);
     }
   }
 }

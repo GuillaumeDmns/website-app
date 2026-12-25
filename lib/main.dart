@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app/app.dart';
 import 'app/router.dart';
+import 'core/api/request_retry.dart';
 import 'core/config.dart';
 import 'core/platform/desktop_entry.dart';
 import 'core/platform/platforms.dart';
@@ -61,6 +62,7 @@ Future<void> main() async {
   }
 
   runApp(ProviderScope(
+    retry: retryRequest,
     overrides: [
       onboardingDoneProvider.overrideWith(() => OnboardingController(onboardingDone)),
       sendStatisticsProvider.overrideWith(() => SendStatisticsController(sendStatistics)),

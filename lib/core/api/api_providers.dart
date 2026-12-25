@@ -81,10 +81,17 @@ extension CancellableApi on Ref {
   /// The API for what this provider reads itself: its requests still on their way are given up when it is disposed
   /// or built again (the page left, the text typed further, the map moved), instead of going on to the end for
   /// nobody, on the device's network and the backend's quotas. A provider refreshed ([RefreshEvery.refreshEvery]) is
-  /// when the backend says its answer will be renewed.
+  /// when the backend says its answer will be renewed; one that failed for want of network, as soon as it is back (what
+  /// is asked once while the app runs, the map's lines and stations, stayed missing until the app was closed).
   MobilityApi get mobilityApi {
     final cancelToken = CancelToken();
     onDispose(cancelToken.cancel);
-    return watch(mobilityApiProvider).cancelledWith(cancelToken, onFresh: freshFor);
+    var unreachable = false;
+    listen(offlineProvider, (since, now) {
+      if (unreachable && since != null && now == null) {
+        invalidateSelf();
+      }
+    });
+    return watch(mobilityApiProvider).cancelledWith(cancelToken, onFresh: freshFor, onUnreachable: () => unreachable = true);
   }
 }
