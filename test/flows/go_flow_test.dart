@@ -43,6 +43,8 @@ class _FollowedJourney extends GoController {
 
   @override
   GoState? build() => initial;
+
+  void show(GoState next) => state = next;
 }
 
 void main() {
@@ -645,6 +647,35 @@ void main() {
     expect(find.byType(GoScreen), findsNothing);
     expect(find.text('Métro 1 dans 2 min'), findsOneWidget);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('a screen reader says an alert as it comes, on every page; not one the user turned off', (tester) async {
+    const alert = GoAlert(id: 'alight-1', title: 'Descendez à Nation', body: 'Puis 3 min à pied', urgent: true);
+    final state = followed(const GoProgress(step: 1, phase: GoPhase.onBoard), position: LatLng(chatelet.lat, chatelet.lon))
+        .copyWith(alert: alert, alertAt: DateTime.now());
+    final spoken = find.bySemanticsLabel('Descendez à Nation. Puis 3 min à pied');
+
+    final semantics = tester.ensureSemantics();
+    await openGo(tester, state);
+    expect(spoken, findsOneWidget);
+    expect(tester.getSemantics(spoken), isSemantics(isLiveRegion: true));
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    expect(spoken, findsOneWidget);
+
+    final controller = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(goControllerProvider.notifier) as _FollowedJourney;
+    controller.show(state.copyWith(muted: true));
+    await tester.pump();
+    expect(spoken, findsNothing);
+    controller.show(state.copyWith(alightAlertsOff: {1}));
+    await tester.pump();
+    expect(spoken, findsNothing);
+    // Said a while ago
+    controller.show(state.copyWith(alertAt: DateTime.now().subtract(const Duration(seconds: 30))));
+    await tester.pump();
+    expect(spoken, findsNothing);
+
+    semantics.dispose();
     await closeApp(tester);
   });
 
