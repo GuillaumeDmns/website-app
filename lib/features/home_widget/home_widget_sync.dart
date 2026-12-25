@@ -180,6 +180,20 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
   // Another isolate: the app's language and App Group are given again
   await loadLocale();
   await _useAppGroup();
+  final tokens = TokenStore();
+  await tokens.load();
+  await refreshHomeWidget(Dio(backendOptions())..interceptors.add(const ClientHeaders()), tokens, traffic: traffic);
+}
+
+/// What [homeWidgetBackgroundCallback] does with its client, closed at the end: given up on after [limit], the widget
+/// then saying so with what it had
+@visibleForTesting
+Future<void> refreshHomeWidget(
+  Dio dio,
+  TokenStore tokens, {
+  required bool traffic,
+  Duration limit = const Duration(seconds: 60),
+}) async {
   final android = widgetHost == WidgetHost.android;
   // The "Mes lignes" widget (Android): its own button and refresh
   if (traffic && !android) {
@@ -190,21 +204,19 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
     await _write({'departures_list': currentL10n.widgetOpenApp});
     return;
   }
-  final tokens = TokenStore();
-  await tokens.load();
-  try {
-    final dio = await widgetBackgroundDio(
-      Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl, connectTimeout: const Duration(seconds: 10)))
-        ..interceptors.add(const ClientHeaders()),
-      tokens,
-    );
+  Future<void> refresh() async {
+    final api = MobilityApi(await widgetBackgroundDio(dio, tokens));
     if (traffic) {
-      await refreshTrafficWidget(MobilityApi(dio));
+      await refreshTrafficWidget(api);
     } else if (android) {
-      await refreshAndroidWidgets(MobilityApi(dio));
+      await refreshAndroidWidgets(api);
     } else {
-      await pushDeparturesToWidget(await MobilityApi(dio).stopDepartures(stopId!, limit: 3));
+      await pushDeparturesToWidget(await api.stopDepartures(stopId!, limit: 3));
     }
+  }
+
+  try {
+    await refresh().timeout(limit);
   } catch (e) {
     debugPrint('Home widget refresh failed: $e');
     if (traffic) {
@@ -215,6 +227,8 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
     } else {
       await _write({'last_updated': currentL10n.widgetUpdateFailed(formatClock(DateTime.now()))});
     }
+  } finally {
+    dio.close(force: true);
   }
 }
 
