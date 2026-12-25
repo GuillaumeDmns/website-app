@@ -52,7 +52,7 @@ Future<Vehicle?> showVehicleChooser(
                 ListTile(
                   leading: VehicleCapsule(line: line, scale: 0.8),
                   title: Text(
-                    vehicleTitle(line, vehicle.name, vehicle.destination),
+                    vehicleTitle(vehicle.name, vehicle.destination, line: line),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
