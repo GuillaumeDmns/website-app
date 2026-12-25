@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/features/service_hours/service_hours.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/features/stops/widgets/stop_alerts.dart';
@@ -41,8 +42,8 @@ void main() {
         LineDepartures(line: bus38, destination: 'Porte d\'Orléans', departures: [departure(inMinutes(4))]),
       ],
     ).toJson());
-    backend.get('/api/v2/stops/IDFM:70001/service-hours', StopServiceHours(stop: chatelet, date: DateTime.utc(2026, 10, 14), lines: [
-      LineServiceHours(line: bus38, date: DateTime.utc(2026, 10, 14), directions: [
+    backend.get('/api/v2/stops/IDFM:70001/service-hours', StopServiceHours(stop: chatelet, date: serviceDayAt(DateTime.now()), lines: [
+      LineServiceHours(line: bus38, date: serviceDayAt(DateTime.now()), directions: [
         ServiceDirection(name: 'Gare de Lyon', first: inMinutes(-300), last: inMinutes(300), frequencies: [
           Frequency(period: ServicePeriod.daytime, start: inMinutes(-60), end: inMinutes(60), departures: 10, minMinutes: 12, maxMinutes: 15),
         ]),
@@ -175,11 +176,12 @@ void main() {
     ]).toJson());
     ServiceDirection direction(String name, int first, int last) => ServiceDirection(name: name, first: inMinutes(first), last: inMinutes(last));
     StopServiceHours day(DateTime date, List<LineServiceHours> lines) => StopServiceHours(stop: chatelet, date: date, lines: lines);
-    final today = DateTime(2026, 12, 8);
+    final today = serviceDayAt(DateTime.now());
+    final tomorrow = '${today.add(const Duration(days: 1))}'.substring(0, 10);
     backend.on('GET', '/api/v2/stops/IDFM:70001/service-hours', (request) => FakeResponse(switch (request.queryParameters['date']) {
           // The next service day: the RER from 5:40, say
-          '2026-12-09' => day(DateTime(2026, 12, 9), [
-              LineServiceHours(line: rerA, date: DateTime(2026, 12, 9), directions: [direction('Fontenay-sous-Bois', 450, 1300)]),
+          final date? when date == tomorrow => day(DateTime.parse(date), [
+              LineServiceHours(line: rerA, date: DateTime.parse(date), directions: [direction('Fontenay-sous-Bois', 450, 1300)]),
             ]),
           _ => day(today, [
               LineServiceHours(line: metro1, date: today, directions: [direction('Nation', -900, 2)]),
@@ -197,7 +199,7 @@ void main() {
     // The RER over tonight, when it resumes; the replacement bus's first one
     expect(find.text(currentL10n.serviceEndedResumes(formatClock(inMinutes(450)))), findsOneWidget);
     expect(find.text(currentL10n.firstDepartureAt(formatClock(inMinutes(150)))), findsOneWidget);
-    expect(backend.requestsTo('/api/v2/stops/IDFM:70001/service-hours').map((request) => request.queryParameters['date']), contains('2026-12-09'));
+    expect(backend.requestsTo('/api/v2/stops/IDFM:70001/service-hours').map((request) => request.queryParameters['date']), contains(tomorrow));
     // In the order of their kinds, under their headers
     expect([for (final header in tester.widgetList<StopLineHeader>(find.byType(StopLineHeader))) header.line.id],
         [metro1.id, rerA.id, replacementA.id]);
@@ -216,7 +218,7 @@ void main() {
     backend.get('/api/v2/stops/IDFM:70001/departures', StopDepartures(stop: chatelet, realtimeAvailable: true, lines: [
       LineDepartures(line: metro1, destination: 'Nation', departures: [departure(inMinutes(3))]),
     ]).toJson());
-    final today = DateTime(2026, 12, 8);
+    final today = serviceDayAt(DateTime.now());
     backend.get('/api/v2/stops/IDFM:70001/service-hours', StopServiceHours(stop: chatelet, date: today, lines: [
       for (final (index, bus) in buses.indexed)
         LineServiceHours(line: bus, date: today, directions: [

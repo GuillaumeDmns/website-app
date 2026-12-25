@@ -19,6 +19,20 @@ DateTime parisInstant(int year, int month, int day, [int hour = 0, int minute = 
   return _offsetAt(summer) == _summer ? summer : clock.subtract(_winter);
 }
 
+/// The service day running at [instant] (midnight UTC, like `dayOf`): the day before's until 3:00, as the backend counts
+DateTime serviceDayAt(DateTime instant) {
+  final clock = parisTime(instant).subtract(const Duration(hours: _serviceDayStart));
+  return DateTime.utc(clock.year, clock.month, clock.day);
+}
+
+/// When the service day running at [instant] gives way to the next one
+DateTime nextServiceDayAfter(DateTime instant) {
+  final day = serviceDayAt(instant);
+  return parisInstant(day.year, day.month, day.day + 1, _serviceDayStart);
+}
+
+const _serviceDayStart = 3;
+
 const _winter = Duration(hours: 1);
 const _summer = Duration(hours: 2);
 

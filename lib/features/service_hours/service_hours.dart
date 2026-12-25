@@ -6,16 +6,38 @@ import '../../app/routes.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
+import '../../core/utils/paris_time.dart';
+import '../../core/utils/refresh.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/wall_clock.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../../app/theme.dart';
 
 /// First and last departures of the lines of a stop area today, and their frequency (GTFS: no real-time call)
-final stopServiceHoursProvider = FutureProvider.autoDispose.family<StopServiceHours, String>(
-  (ref, stopAreaId) => ref.mobilityApi.stopServiceHours(stopAreaId),
-);
+final stopServiceHoursProvider = FutureProvider.autoDispose.family<StopServiceHours, String>((ref, stopAreaId) async {
+  _askNextServiceDay(ref);
+  final hours = await ref.mobilityApi.stopServiceHours(stopAreaId);
+  return _ofADayGone(ref, hours.date) ? hours.copyWith(lines: const []) : hours;
+});
+
+/// The app stays in memory through the night: the hours are asked again once the service day has changed, never before
+/// (the same answer all day long)
+void _askNextServiceDay(Ref ref) {
+  final now = ref.read(wallClockProvider)();
+  ref.refreshEvery(nextServiceDayAfter(now).difference(now) + const Duration(minutes: 1));
+}
+
+/// Hours kept from an earlier service day, all that is left offline: today's service would be said over by them. Nothing
+/// is said of it instead, and today's are asked again before long.
+bool _ofADayGone(Ref ref, DateTime date) {
+  final gone = ref.mounted && dayOf(date).isBefore(serviceDayAt(ref.read(wallClockProvider)()));
+  if (gone) {
+    ref.refreshEvery(const Duration(minutes: 15));
+  }
+  return gone;
+}
 
 /// The service day after [StopServiceHours.date] at a stop: when a line resumes once its service is over
 final stopNextServiceHoursProvider = FutureProvider.autoDispose.family<StopServiceHours, ({String stopAreaId, DateTime date})>(
@@ -23,9 +45,11 @@ final stopNextServiceHoursProvider = FutureProvider.autoDispose.family<StopServi
 );
 
 /// First and last departures of each direction of a line today, and its frequency
-final lineServiceHoursProvider = FutureProvider.autoDispose.family<LineServiceHours, String>(
-  (ref, lineId) => ref.mobilityApi.lineServiceHours(lineId),
-);
+final lineServiceHoursProvider = FutureProvider.autoDispose.family<LineServiceHours, String>((ref, lineId) async {
+  _askNextServiceDay(ref);
+  final hours = await ref.mobilityApi.lineServiceHours(lineId);
+  return _ofADayGone(ref, hours.date) ? hours.copyWith(directions: const []) : hours;
+});
 
 /// A last departure this close is announced
 const lastDepartureWarning = Duration(minutes: 60);
