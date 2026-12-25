@@ -7,6 +7,7 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/paris_time.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/day_chips.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/widgets/ui.dart';
@@ -81,6 +82,52 @@ void main() {
     final tomorrow = parisTime(DateTime.now()).add(const Duration(days: 1));
     expect(fake.requestsTo('/api/v2/stops/IDFM:70001/timetable').last.queryParameters['date'],
         '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}');
+
+    await closeApp(tester);
+  });
+
+  testWidgets('another day keeps the direction looked at, wherever it is that day; another line its first one', (tester) async {
+    final fake = standardBackend()
+      ..on('GET', '/api/v2/stops/IDFM:70001/timetable', (request) {
+        final day = todayAt(0);
+        TimetableDirection towards(String name) => TimetableDirection(name: name, departures: [
+              TimetableEntry(time: day.add(const Duration(hours: 12)), destination: name),
+            ]);
+        final today = dayOf(parisTime(DateTime.now()));
+        final asked = DateTime.parse('${request.queryParameters['date'] ?? today.toIso8601String().substring(0, 10)}T00:00:00Z');
+        return FakeResponse(Timetable(stop: chatelet, line: rerA, date: day, directions: [
+          if (request.queryParameters['lineId'] == metro1.id) ...[towards('La Défense'), towards('Nation')]
+          // Tomorrow the directions come the other way round
+          else if (asked == today) ...[towards('Fontenay-sous-Bois'), towards('Saint-Germain-en-Laye')]
+          else ...[towards('Saint-Germain-en-Laye'), towards('Fontenay-sous-Bois')],
+        ]).toJson());
+      });
+    await pumpApp(tester, fake, overrides: [
+      initialLocationProvider.overrideWithValue(Routes.timetable(chatelet.id, lineId: rerA.id)),
+    ]);
+    String chosen() => (tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .where((chip) => chip.selected && (chip.label as Text).data!.startsWith(currentL10n.towards('')))
+            .single
+            .label as Text)
+        .data!;
+    expect(chosen(), currentL10n.towards('Fontenay-sous-Bois'));
+
+    // The one shown, chosen or not
+    await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
+    expect(chosen(), currentL10n.towards('Fontenay-sous-Bois'));
+    await tapOn(tester, find.text(currentL10n.timeTodayCapital));
+    await tapOn(tester, find.text(currentL10n.towards('Saint-Germain-en-Laye')));
+    await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
+    expect(chosen(), currentL10n.towards('Saint-Germain-en-Laye'));
+
+    await tapOn(
+      tester,
+      find.descendant(
+        of: find.byType(TimetableScreen),
+        matching: find.byWidgetPredicate((widget) => widget is LineBadge && widget.line.id == metro1.id),
+      ),
+    );
+    expect(chosen(), currentL10n.towards('La Défense'));
 
     await closeApp(tester);
   });

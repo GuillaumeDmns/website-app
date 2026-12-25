@@ -41,14 +41,16 @@ class TimetableScreen extends ConsumerStatefulWidget {
 }
 
 class _TimetableScreenState extends ConsumerState<TimetableScreen> {
-  int _direction = 0;
+  /// The direction shown, by its name: the days don't all have the same ones, nor in the same order; null: the first one
+  String? _direction;
 
   /// Row of the current hour, scrolled to once loaded
   final _nowRow = GlobalKey();
   Object? _scrolledFor;
 
-  void _open({String? lineId, DateTime? date}) {
-    setState(() => _direction = 0);
+  /// Another line, on its first direction, or another day, in the direction shown ([direction])
+  void _open({String? lineId, DateTime? date, String? direction}) {
+    setState(() => _direction = direction);
     context.replace(Routes.timetable(widget.stopAreaId, lineId: lineId ?? widget.lineId, date: date ?? widget.date));
   }
 
@@ -66,6 +68,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final directions = timetableKey == null
         ? const <TimetableDirection>[]
         : ref.watch(timetableProvider(timetableKey)).value?.directions ?? const <TimetableDirection>[];
+    final shown = directions.indexWhere((direction) => direction.name == _direction).clamp(0, directions.length);
 
     return MapOverlayScope(
       overlay: detail == null
@@ -156,7 +159,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                         // The journeys' own day chooser
-                        child: DayChips(day: date, today: today, daysAhead: 60, onChanged: (day) => _open(date: day)),
+                        child: DayChips(
+                          day: date,
+                          today: today,
+                          daysAhead: 60,
+                          onChanged: (day) => _open(date: day, direction: directions.elementAtOrNull(shown)?.name ?? _direction),
+                        ),
                       ),
                       if (directions.length > 1)
                         SizedBox(
@@ -170,8 +178,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ChoiceChip(
                                     label: Text(context.l10n.towards(option.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                    selected: index == _direction.clamp(0, directions.length - 1),
-                                    onSelected: (_) => setState(() => _direction = index),
+                                    selected: index == shown,
+                                    onSelected: (_) => setState(() => _direction = option.name),
                                   ),
                                 ),
                             ],
@@ -201,7 +209,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               key: ValueKey('${line.id}|$date'),
               timetableKey: timetableKey!,
               isToday: date == today,
-              direction: _direction,
+              direction: shown,
               nowRow: _nowRow,
               onLoaded: () {
                 final key = '${line.id}|$date';
@@ -261,7 +269,7 @@ class _TimetableBody extends ConsumerWidget {
     onLoaded();
 
     final theme = Theme.of(context);
-    final shown = data.directions[direction.clamp(0, data.directions.length - 1)];
+    final shown = data.directions[direction];
     final now = ref.watch(nowProvider).value ?? DateTime.now();
     final next = isToday ? shown.departures.where((entry) => entry.time.isAfter(now)).firstOrNull : null;
 
