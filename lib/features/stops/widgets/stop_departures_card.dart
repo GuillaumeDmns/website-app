@@ -123,8 +123,8 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
   return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
 }
 
-/// A destination's or a stop's name on two lines with a large text rather than cut: `Marne-la-Vallée C…`
-int _nameLines(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) >= 1.3 ? 2 : 1;
+/// A destination's or a stop's name on two lines where there is little room rather than cut: `Marne-la-Vallée C…`
+int _nameLines(BuildContext context) => crampedText(context) ? 2 : 1;
 
 /// Whether a short train among [rows] (a line's at a stop) is worth saying: only when another one is said long, not when
 /// they all are short (Bécon) or their length is unknown
@@ -400,7 +400,7 @@ class TrainDepartureRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
     const figures = [FontFeature.tabularFigures()];
-    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final cramped = crampedText(context);
     final clock = departure.cancelled
         ? Text(
           formatClock(departure.aimedTime ?? departure.time),
@@ -431,7 +431,7 @@ class TrainDepartureRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Large text: the mission by the time, the destination on the whole width under them
-                if (mission != null && largeText)
+                if (mission != null && cramped)
                   Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [clock, mission])
                 else
                   clock,
@@ -447,7 +447,7 @@ class TrainDepartureRow extends StatelessWidget {
                           style: theme.textTheme.bodySmall?.copyWith(color: colors.warning, fontWeight: FontWeight.w600),
                         ),
                       ),
-                    if (mission != null && !largeText) Padding(padding: const EdgeInsets.only(right: 6), child: mission),
+                    if (mission != null && !cramped) Padding(padding: const EdgeInsets.only(right: 6), child: mission),
                     Expanded(child: Text(destination, maxLines: _nameLines(context), overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
                   ],
                 ),

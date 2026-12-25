@@ -83,6 +83,13 @@ class AppCard extends StatelessWidget {
 /// far less than small ones (×1.8: 12 → 21.6, 48 → about 52), and the text overflowed the row
 double scaledHeight(BuildContext context, double height) => height * MediaQuery.textScalerOf(context).scale(12) / 12;
 
+/// Little room for the texts: a large text, or a phone narrow for its text size (the system's "display size" enlarged
+/// makes a usual phone 340 wide). The names then take a second line rather than being cut (`Château de Vince…`).
+bool crampedText(BuildContext context) {
+  final scale = MediaQuery.textScalerOf(context).scale(1);
+  return scale >= 1.3 || MediaQuery.sizeOf(context).width / scale < 345;
+}
+
 /// A fixed [width] holding short text (a column of times), grown like the text it holds, for the same reason as
 /// [scaledHeight]: `09:15` was cut in two in a column of 44 scaled as a font of that size
 double scaledWidth(BuildContext context, double width) => scaledHeight(context, width);
