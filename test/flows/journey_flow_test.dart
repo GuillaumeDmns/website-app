@@ -8,6 +8,7 @@ import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/platform/live_journey.dart';
@@ -765,7 +766,7 @@ void main() {
     await settle(tester);
     await tapOn(tester, find.text(currentL10n.apply));
 
-    final datetime = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String).toLocal();
+    final datetime = parisTime(DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String));
     // The test may run across a minute
     expect(datetime.minute, anyOf((opened.minute + 1) % 60, (opened.minute + 2) % 60));
 
@@ -810,7 +811,7 @@ void main() {
     expect(shown(), (start + 2) % 60);
     await tapOn(tester, find.text(currentL10n.apply));
 
-    final datetime = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String).toLocal();
+    final datetime = parisTime(DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String));
     expect(datetime.minute, (start + 2) % 60);
 
     await closeApp(tester);
@@ -826,13 +827,15 @@ void main() {
     expect(find.text(currentL10n.timeSheetTitle), findsOneWidget);
     await tapOn(tester, find.text(currentL10n.timeArriveBy));
     await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
-    expect(find.textContaining(' ${currentL10n.tomorrow}'), findsOneWidget);
+    // The time the sheet says, a clock's in Paris
+    final said = tester.widget<Text>(find.textContaining(' ${currentL10n.tomorrow}')).data!;
     await tapOn(tester, find.text(currentL10n.apply));
 
     final request = backend.requestsTo('/api/v2/journeys').last.queryParameters;
     expect(request['arriveBy'], isTrue);
-    final datetime = DateTime.parse(request['datetime'] as String).toLocal();
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final datetime = parisTime(DateTime.parse(request['datetime'] as String));
+    final tomorrow = parisTime(DateTime.now()).add(const Duration(days: 1));
+    expect(said, contains(' ${'${datetime.hour}'.padLeft(2, '0')}:${'${datetime.minute}'.padLeft(2, '0')} '));
     expect((datetime.year, datetime.month, datetime.day), (tomorrow.year, tomorrow.month, tomorrow.day));
 
     await closeApp(tester);
@@ -854,7 +857,7 @@ void main() {
           [proposed, proposed.subtract(const Duration(minutes: 1))].any((time) =>
               widget.data ==
               currentL10n.timeSummaryArrive(
-                  formatClock(time.toUtc()), time.day == DateTime.now().day ? currentL10n.today : currentL10n.tomorrow))),
+                  formatClock(time.toUtc()), parisTime(time).day == parisTime(DateTime.now()).day ? currentL10n.today : currentL10n.tomorrow))),
       findsOneWidget,
     );
     await tapOn(tester, find.text(currentL10n.apply));
@@ -891,8 +894,8 @@ void main() {
     await tapOn(tester, find.text(currentL10n.nowShort));
     await tapOn(tester, find.text(currentL10n.timeLeaveAt));
     await tapOn(tester, find.text(currentL10n.otherDate));
-    final now = DateTime.now();
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final now = parisTime(DateTime.now());
+    final yesterday = DateTime.utc(now.year, now.month, now.day - 1);
     final calendar = find.byType(CalendarDatePicker);
     final localizations = MaterialLocalizations.of(tester.element(calendar));
     if (yesterday.month != now.month) {

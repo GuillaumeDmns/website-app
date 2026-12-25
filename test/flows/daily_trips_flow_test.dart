@@ -100,7 +100,7 @@ void main() {
     // At 1 p.m. whatever the time the test runs at: no trip suggested then (the way to work in the morning, home in the
     // evening, would be that card, under its heading rather than its name), the métro leaving 7, 12 and 17 min later
     // and running all night (no last one to leave before)
-    final midday = DateTime.now().copyWith(hour: 13, minute: 0);
+    final midday = todayAt(13);
     final clock = [nowProvider.overrideWith((ref) => Stream.value(midday))];
     FakeBackend backend() => standardBackend()
       ..on('GET', '/api/v2/lines/*/rides', (_) => FakeResponse([

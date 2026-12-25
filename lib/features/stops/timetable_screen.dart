@@ -9,6 +9,7 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/utils/paris_time.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
@@ -56,7 +57,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final theme = Theme.of(context);
     final stop = ref.watch(stopAreaProvider(widget.stopAreaId));
     final detail = stop.value;
-    final today = dayOf(ref.watch(nowProvider).value ?? DateTime.now());
+    final today = dayOf(parisTime(ref.watch(nowProvider).value ?? DateTime.now()));
     final date = widget.date == null ? today : dayOf(widget.date!);
     final line = detail == null
         ? null
@@ -291,7 +292,7 @@ class _TimetableBody extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, DateTime(now.year, now.month, now.day))),
+              context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, now)),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
@@ -371,7 +372,7 @@ class _Minute extends StatelessWidget {
     final text = Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: entry.time.toLocal().minute.toString().padLeft(2, '0')),
+          TextSpan(text: parisTime(entry.time).minute.toString().padLeft(2, '0')),
           if (letter != null)
             TextSpan(
               text: letter,

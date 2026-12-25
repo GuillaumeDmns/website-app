@@ -12,6 +12,7 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/utils/geo.dart';
+import '../../core/utils/paris_time.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/line_badge.dart';
@@ -146,7 +147,7 @@ bool startsReversed(DailyTrip trip, List<Favorite> favorites, DateTime now, {Lat
   if (_near(user, trip.end)) {
     return true;
   }
-  final afternoon = now.hour >= 14;
+  final afternoon = parisTime(now).hour >= 14;
   return (afternoon && _isHome(trip.start, favorites)) || (!afternoon && _isHome(trip.end, favorites));
 }
 
@@ -164,7 +165,7 @@ final commuteProvider = Provider.autoDispose<({Favorite place, DailyTrip trip})?
 
 /// The place the user likely heads to now: home in the evening, work in the morning (when saved, and away from it)
 Favorite? suggestedPlace(Ref ref, DateTime now) {
-  final hour = now.toLocal().hour;
+  final hour = parisTime(now).hour;
   final kind = hour >= 16 || hour < 3
       ? FavoriteKind.home
       : hour >= 5 && hour < 11

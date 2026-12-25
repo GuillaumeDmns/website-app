@@ -2,11 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 void main() {
-  final now = DateTime(2026, 10, 10, 8, 0);
+  final now = parisInstant(2026, 10, 10, 8, 0);
 
   // Loaded by the Material localizations in the app
   setUpAll(() => initializeDateFormatting());
@@ -52,9 +53,9 @@ void main() {
     });
 
     test('names days', () {
-      expect(formatDay(DateTime(2026, 10, 10, 23), now), "aujourd'hui");
-      expect(formatDay(DateTime(2026, 10, 11, 1), now), 'demain');
-      expect(formatDay(DateTime(2026, 10, 13, 9), now), 'mar. 13 oct.');
+      expect(formatDay(parisInstant(2026, 10, 10, 23), now), "aujourd'hui");
+      expect(formatDay(parisInstant(2026, 10, 11, 1), now), 'demain');
+      expect(formatDay(parisInstant(2026, 10, 13, 9), now), 'mar. 13 oct.');
     });
   });
 
@@ -69,25 +70,29 @@ void main() {
     });
   });
 
-  // Run with TZ=Europe/Paris to see the clocks change: without it, every day has 24 h
   test('the days the clocks change: days of the calendar and hours of the clock, never 24 h apart', () {
     useLocale(const Locale('fr'));
     // 23 h, then 25 h
-    for (final day in [DateTime(2027, 3, 28), DateTime(2027, 10, 31)]) {
-      final next = DateTime(day.year, day.month, day.day + 1);
-      expect(formatDay(next, day.add(const Duration(minutes: 30))), 'demain');
+    for (final day in [DateTime.utc(2027, 3, 28), DateTime.utc(2027, 10, 31)]) {
+      final next = parisInstant(day.year, day.month, day.day + 1);
+      expect(formatDay(next, parisInstant(day.year, day.month, day.day, 0, 30)), 'demain');
       expect(formatDay(day, next.subtract(const Duration(minutes: 30))), "aujourd'hui");
       for (final hour in [0, 1, 3, 8, 23]) {
-        expect(serviceHour(DateTime(day.year, day.month, day.day, hour, 12).toUtc(), dayOf(day)), hour);
+        expect(serviceHour(parisInstant(day.year, day.month, day.day, hour, 12), day), hour);
       }
       // After midnight, the hours of the service day go on
-      expect(serviceHour(DateTime(day.year, day.month, day.day + 1, 0, 41).toUtc(), dayOf(day)), 24);
-      expect(serviceHour(next.add(const Duration(hours: 1, minutes: 5)), dayOf(day)), 25);
+      expect(serviceHour(parisInstant(day.year, day.month, day.day + 1, 0, 41), day), 24);
+      expect(serviceHour(next.add(const Duration(hours: 1, minutes: 5)), day), 25);
     }
   });
 
-  test('shows clock times in local time', () {
-    expect(formatClock(DateTime(2026, 10, 10, 8, 5)), '08:05');
-    expect(formatClock(DateTime(2026, 10, 10, 23, 59)), '23:59');
+  test('shows the clock times and the days of Paris, wherever the device is', () {
+    useLocale(const Locale('fr'));
+    expect(formatClock(DateTime.utc(2026, 10, 10, 6, 5)), '08:05');
+    expect(formatClock(DateTime.utc(2026, 10, 10, 21, 59).toLocal()), '23:59');
+    expect(formatClock(DateTime.utc(2026, 12, 25, 7, 12)), '08:12');
+    // Half past midnight in Paris: tomorrow already, whatever the day in London or New York
+    expect(formatDay(DateTime.utc(2026, 7, 14, 22, 30), DateTime.utc(2026, 7, 14, 12)), 'demain');
+    expect(formatShortDate(DateTime.utc(2026, 7, 14, 22, 30)), '15 juil. 2026');
   });
 }

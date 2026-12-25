@@ -11,6 +11,7 @@ import '../../core/api/models.dart';
 import '../../core/utils/mode_kind.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/utils/paris_time.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/ui.dart';
@@ -374,10 +375,9 @@ class _Filters extends ConsumerWidget {
     if (datetime == null) {
       return currentL10n.nowShort;
     }
-    final local = datetime.toLocal();
-    final now = DateTime.now();
-    final sameDay = local.year == now.year && local.month == now.month && local.day == now.day;
-    final day = sameDay ? '' : '${DateFormat.Md(currentL10n.localeName).format(local)} ';
+    final clock = parisTime(datetime);
+    final sameDay = dayOf(clock) == dayOf(parisTime(DateTime.now()));
+    final day = sameDay ? '' : '${DateFormat.Md(currentL10n.localeName).format(clock)} ';
     final time = '$day${formatClock(datetime)}';
     return request.arriveBy ? currentL10n.arriveByTime(time) : currentL10n.leaveAtTime(time);
   }

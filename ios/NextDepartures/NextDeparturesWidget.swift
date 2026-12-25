@@ -88,7 +88,9 @@ struct StoredDepartures {
     guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else {
       return nil
     }
-    let calendar = Calendar.current
+    // The app writes the times of Paris, wherever the device is (`parisTime`)
+    var calendar = Calendar.current
+    calendar.timeZone = TimeZone(identifier: "Europe/Paris") ?? calendar.timeZone
     guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: reference) else {
       return nil
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
@@ -90,8 +91,8 @@ void main() {
       ),
       now: saved,
     );
-    final evening = DateTime(2026, 12, 9, 22, 42);
-    final morning = DateTime(2026, 12, 9, 8, 10);
+    final evening = parisInstant(2026, 12, 9, 22, 42);
+    final morning = parisInstant(2026, 12, 9, 8, 10);
 
     test('at home in the evening, the trip just saved from home leaves from home, not from work (Parcours §10)', () {
       expect(startsReversed(commute, [home], evening, user: const LatLng(48.8601, 2.3402)), isFalse);
@@ -184,6 +185,6 @@ void main() {
 
 /// As the app shows a time
 String formatLocal(DateTime time) {
-  final local = time.toLocal();
+  final local = parisTime(time);
   return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }

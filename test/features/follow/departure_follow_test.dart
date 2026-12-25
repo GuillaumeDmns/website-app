@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
@@ -67,7 +68,7 @@ void main() {
     expect(late.tone, LiveJourneyTone.caution);
 
     // The board's rule: 50 s late is on time, at the planned minute, as the board showed it (not "1 min de retard")
-    final planned = DateTime(2026, 12, 6, 18, 56).toUtc();
+    final planned = parisInstant(2026, 12, 6, 18, 56);
     final seconds = departureLive(followedTrain(departure(planned.add(const Duration(seconds: 50)), aimed: planned)));
     expect(seconds.status, startsWith(currentL10n.followLeavesAt('18:56')));
     expect(seconds.status, isNot(contains(currentL10n.goMinutesLate(1))));
@@ -155,6 +156,6 @@ void main() {
 }
 
 String _clock(DateTime time) {
-  final local = time.toLocal();
+  final local = parisTime(time);
   return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }

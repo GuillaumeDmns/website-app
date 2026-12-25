@@ -20,6 +20,7 @@ class DayChips extends StatelessWidget {
     final date = await showDatePicker(
       context: context,
       initialDate: day,
+      currentDate: today,
       firstDate: today.subtract(const Duration(days: 1)),
       lastDate: today.add(Duration(days: daysAhead)),
     );

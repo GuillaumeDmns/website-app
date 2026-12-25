@@ -136,8 +136,8 @@ class _Summary extends StatelessWidget {
     final theme = Theme.of(context);
     // On the minutes shown ("Arrivé à 18:12, prévu à 18:16": 4 min d'avance, not 3 from the seconds, G10)
     DateTime minute(DateTime time) {
-      final local = time.toLocal();
-      return DateTime(local.year, local.month, local.day, local.hour, local.minute);
+      final utc = time.toUtc();
+      return DateTime.utc(utc.year, utc.month, utc.day, utc.hour, utc.minute);
     }
     final late = minute(arrivedAt).difference(minute(state.plannedArrival)).inMinutes;
     final (label, color) = switch (late) {

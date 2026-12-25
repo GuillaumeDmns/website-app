@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../api/models.dart';
 import '../location/location_providers.dart';
+import '../utils/paris_time.dart';
 import '../utils/time_format.dart';
 import 'offline_cache.dart';
 
@@ -11,11 +12,8 @@ import 'offline_cache.dart';
 const offlineBannerHeight = 40.0;
 
 /// When the data of [at] came, as the offline notices say it: `22:08` today, `lun. 22:08` another day
-String offlineWhen(DateTime at, DateTime now) {
-  final today = DateTime(now.year, now.month, now.day);
-  final local = at.toLocal();
-  return DateTime(local.year, local.month, local.day) == today ? formatClock(local) : '${formatDay(local, today)} ${formatClock(local)}';
-}
+String offlineWhen(DateTime at, DateTime now) =>
+    dayOf(parisTime(at)) == dayOf(parisTime(now)) ? formatClock(at) : '${formatDay(at, now)} ${formatClock(at)}';
 
 /// "Hors ligne · données de 22:08" while the server can't be reached: at the top of the page's panel (the bottom
 /// sheet, under its handle, at every height; the side panel), with the data it speaks of, never over the map alone

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_tracker.dart';
@@ -264,7 +265,7 @@ Map<int, List<Ride>> _ridesSeen(List<Map<String, Object?>> events) {
   return seen;
 }
 
-/// A departure by its train number, else by its local time (`15:11`), scheduled or real
+/// A departure by its train number, else by its time in Paris (`15:11`), scheduled or real
 Ride? _find(List<Ride> rides, String said) {
   final byNumber = rides.where((ride) => ride.departure.trainNumber == said).firstOrNull;
   if (byNumber != null) {
@@ -340,7 +341,7 @@ String _identity(Departure departure) => [
     ].join(' ');
 
 String _clock(DateTime time) {
-  final local = time.toLocal();
+  final local = parisTime(time);
   String two(int value) => value.toString().padLeft(2, '0');
   return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
 }
