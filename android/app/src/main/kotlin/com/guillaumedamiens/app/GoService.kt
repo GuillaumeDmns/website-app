@@ -24,11 +24,26 @@ class GoService : Service() {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         try {
             ServiceCompat.startForeground(this, LiveJourneyNotification.NOTIFICATION_ID, notification, type)
+            running = true
         } catch (e: Exception) {
             // Location permission missing or app in the background: GO keeps working while the app is open
+            refused = true
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
+    }
+
+    /**
+     * The app closed from the recent ones: its Flutter engine, which follows the journey, goes with its screen while
+     * this service would stay (also from [MainActivity.cleanUpFlutterEngine], whatever closes the screen)
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        pause(this)
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -40,13 +55,44 @@ class GoService : Service() {
         @Volatile
         var latest: Notification? = null
 
-        fun start(context: Context, notification: Notification) {
+        /** Whether it holds the foreground: a journey may be shown without it (location not allowed, or a start refused) */
+        @Volatile
+        var running = false
+            private set
+
+        /** Refused by the system: not asked again at each update, but once the app is back on screen */
+        @Volatile
+        var refused = false
+
+        /** Whether it could be started: not from the background */
+        fun start(context: Context, notification: Notification): Boolean {
             latest = notification
-            ContextCompat.startForegroundService(context, Intent(context, GoService::class.java))
+            return try {
+                ContextCompat.startForegroundService(context, Intent(context, GoService::class.java))
+                true
+            } catch (e: IllegalStateException) {
+                refused = true
+                false
+            }
+        }
+
+        /**
+         * Nothing follows the journey any more until the app is opened again, which takes it up where the user is:
+         * said, rather than a notification frozen on its last step and a stop missed without an alert. Nothing for a
+         * departure followed without a journey, which the system counts down by itself.
+         */
+        fun pause(context: Context) {
+            if (latest == null) {
+                return
+            }
+            stop(context)
+            LiveJourneyNotification.showPaused(context)
         }
 
         fun stop(context: Context) {
             latest = null
+            running = false
+            refused = false
             context.stopService(Intent(context, GoService::class.java))
         }
     }

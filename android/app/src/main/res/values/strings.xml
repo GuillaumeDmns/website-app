@@ -26,6 +26,8 @@
     <string name="journey_channel">Journey in progress</string>
     <string name="journey_channel_description">Progress of the journey followed in GO mode</string>
     <string name="journey_preparing">Preparing the journey…</string>
+    <string name="journey_paused">GO is paused</string>
+    <string name="journey_paused_text">The app was closed: tap to go on with your journey</string>
     <string name="journey_finish">Finish</string>
     <string name="departure_stop">Stop</string>
     <string name="journey_alerts_channel">Journey alerts</string>
