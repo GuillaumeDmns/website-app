@@ -22,9 +22,9 @@ abstract interface class AnswersStore {
   Future<void> clear();
 
   /// An answer as the JSON text kept, null when too long
-  static String? encoded(KeptAnswer answer, {String? key}) {
+  static String? encoded(KeptAnswer answer, {String? key, int longest = maxLength}) {
     final text = jsonEncode({'key': ?key, 'at': answer.at.toIso8601String(), 'data': answer.data});
-    return text.length > maxLength ? null : text;
+    return text.length > longest ? null : text;
   }
 
   static KeptAnswer? decoded(Object? json) => switch (json) {

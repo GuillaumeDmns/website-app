@@ -114,7 +114,7 @@ void main() {
   });
 
   test("the app's cache folder on Linux", () {
-    String folderOf(Map<String, String> environment) => answersFolder(environment: environment).path;
+    String folderOf(Map<String, String> environment) => answersFolder('offline', environment: environment).path;
     expect(folderOf({'HOME': '/home/me'}), '/home/me/.cache/com.guillaumedamiens.app/dev.offline');
     expect(folderOf({'HOME': '/home/me', 'XDG_CACHE_HOME': '/caches'}), '/caches/com.guillaumedamiens.app/dev.offline');
     expect(folderOf({'HOME': '/home/me', 'XDG_CACHE_HOME': 'caches'}), '/home/me/.cache/com.guillaumedamiens.app/dev.offline');

@@ -6,18 +6,20 @@ import 'package:dio/dio.dart';
 
 /// Answer of [FakeBackend]: JSON with a status, or no answer at all (network down)
 class FakeResponse {
-  const FakeResponse(this.data, {this.status = 200, this.maxAge});
+  const FakeResponse(this.data, {this.status = 200, this.maxAge, this.etag});
 
   /// The server can't be reached
   const FakeResponse.unreachable()
       : data = null,
         status = 0,
-        maxAge = null;
+        maxAge = null,
+        etag = null;
 
   /// RFC 9457 problem detail, as the backend answers its errors
   FakeResponse.problem(this.status, {String? detail, String? code})
       : data = {'status': status, 'detail': ?detail, 'code': ?code},
-        maxAge = null;
+        maxAge = null,
+        etag = null;
 
   final Object? data;
 
@@ -26,6 +28,8 @@ class FakeResponse {
 
   /// How long the server says it is the latest (seconds), null when it says nothing
   final int? maxAge;
+
+  final String? etag;
 }
 
 typedef FakeHandler = FakeResponse Function(RequestOptions request);
@@ -87,6 +91,7 @@ class FakeBackend implements HttpClientAdapter {
       headers: {
         Headers.contentTypeHeader: [response.status >= 400 ? 'application/problem+json' : Headers.jsonContentType],
         if (response.maxAge case final maxAge?) 'cache-control': ['private, max-age=$maxAge'],
+        'etag': ?switch (response.etag) { final etag? => [etag], null => null },
       },
     );
   }
