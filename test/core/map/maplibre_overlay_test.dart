@@ -189,9 +189,9 @@ void main() {
       "those moving on their own with the pins of their kind", () {
     // The network's lines at the bottom, under the paths (added over it, under the accuracy's circle)
     final all = overlayStyleLayers();
-    expect(all.first.id, MapLibreOverlay.networkLayer);
+    expect([for (final layer in all.take(2)) layer.id], [MapLibreOverlay.localNetworkLayer, MapLibreOverlay.networkLayer]);
     expect((all.first.toJson()['paint']! as Map)['line-color'], ['get', 'color']);
-    final layers = all.skip(1).toList();
+    final layers = all.skip(2).toList();
     Map<String, Object?> layout(StyleLayer layer) => layer.toJson()['layout']! as Map<String, Object?>;
     expect([for (final layer in layers) layer.id], [
       MapLibreOverlay.accuracyLayer,
@@ -297,6 +297,43 @@ void main() {
     expect([for (final feature in features) ((feature['properties'] as Map)['id'], (feature['properties'] as Map)['offset'])],
         [('C01742', -0.5), ('C01742', 0), ('C01371', 0)]);
     expect((features[0]['geometry'] as Map)['coordinates'], hasLength(2));
+  });
+
+  test('the network is sent to the map once: another page or a kind crossed out only hides lines', () {
+    const metro = NetworkLine(id: 'C01371', color: Color(0xFFFFCD00), lines: []);
+    const train = NetworkLine(id: 'C01742', color: Color(0xFFEB2132), lines: []);
+    const tram = NetworkLine(id: 'C01389', color: Color(0xFF0055A4), lines: []);
+    final part = NetworkPart();
+
+    expect(part.show(const []), isNull);
+    var change = part.show([metro, train])!;
+    expect(change.sent, [metro, train]);
+    expect(change.ids, null);
+    // The same lines in another list
+    expect(part.show([metro, train]), isNull);
+    // A page without the network, then back, then a kind crossed out: nothing sent
+    change = part.show(const [])!;
+    expect(change.sent, null);
+    expect(change.ids, isEmpty);
+    change = part.show([metro, train])!;
+    expect(change.sent, null);
+    expect(change.ids, null);
+    change = part.show([train])!;
+    expect(change.sent, null);
+    expect(change.ids, ['C01742']);
+    // One it doesn't have: the lines shown now
+    change = part.show([metro, tram])!;
+    expect(change.sent, [metro, tram]);
+    expect(change.ids, null);
+  });
+
+  test("the network's layer shows every line, some of them, or none", () {
+    Map<String, Object?> layer(List<String>? ids) => networkStyleLayer('network', 'source', ids: ids).toJson();
+
+    expect(layer(null), isNot(contains('filter')));
+    expect(layer(['C01371'])['filter'], ['in', ['get', 'id'], ['literal', ['C01371']]]);
+    expect((layer(['C01371'])['layout']! as Map)['visibility'], isNot('none'));
+    expect((layer(const [])['layout']! as Map)['visibility'], 'none');
   });
 
   test("the network's offsets follow its widths, zoom by zoom", () {
