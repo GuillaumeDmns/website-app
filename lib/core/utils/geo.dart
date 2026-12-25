@@ -17,6 +17,13 @@ double metersBetween(LatLng a, LatLng b) {
 
 double _radians(double degrees) => degrees * math.pi / 180;
 
+/// The position of an address (`?lat=48.86&lon=2.34`), null when it is missing, can't be read or is nowhere on Earth
+LatLng? positionOf(String? lat, String? lon) {
+  final (y, x) = (double.tryParse(lat ?? ''), double.tryParse(lon ?? ''));
+  // Written so that NaN is refused too
+  return y != null && x != null && y.abs() <= 90 && x.abs() <= 180 ? LatLng(y, x) : null;
+}
+
 /// Direction from [a] to [b], in degrees clockwise from north (0 to 360)
 double bearingBetween(LatLng a, LatLng b) {
   final lat1 = _radians(a.latitude);

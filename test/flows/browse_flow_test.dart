@@ -242,6 +242,25 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a broken link to a place opens the home page, not a point in the ocean', (tester) async {
+    await pumpApp(tester, standardBackend());
+    final router = GoRouter.of(tester.element(find.text(currentL10n.homeSearchHint)));
+    for (final link in ['/place?lat=abc&lon=2', '/place?lat=200&lon=2', '/around?name=Ici', '/bikes/123?lat=48.8']) {
+      router.go(link);
+      await settle(tester);
+      expect(router.state.uri.path, Routes.home, reason: link);
+    }
+    router.go('/place?lat=48.86&lon=2.34');
+    await settle(tester);
+    expect(find.byType(MapPlaceScreen), findsOneWidget);
+    // A journey to nowhere: its end is left to choose
+    router.go('/journey?from=48.86,2.34&to=95.0,500.0');
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+
+    await closeApp(tester);
+  });
+
   testWidgets('a place handed over by another app opens the journeys to it over the home page', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);

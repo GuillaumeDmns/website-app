@@ -3,6 +3,13 @@ import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/utils/geo.dart';
 
 void main() {
+  test('reads the position of an address, and only a position', () {
+    expect(positionOf('48.86', '2.34'), const LatLng(48.86, 2.34));
+    for (final (lat, lon) in [(null, '2'), ('abc', '2'), ('200', '2'), ('48', '500'), ('NaN', '2'), ('', '')]) {
+      expect(positionOf(lat, lon), isNull, reason: '$lat,$lon');
+    }
+  });
+
   const chatelet = LatLng(48.8584, 2.3470);
   const gareDeLyon = LatLng(48.8443, 2.3730);
   const nation = LatLng(48.8484, 2.3959);
