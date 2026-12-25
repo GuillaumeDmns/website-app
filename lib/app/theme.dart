@@ -122,6 +122,10 @@ abstract final class AppTheme {
   /// inheriting the family, takes that weight's own file
   static const _font = 'Inter';
 
+  /// Inter's own spacing. A style that says nothing takes Material's, made for Roboto (up to half a pixel between two
+  /// letters): the texts looked loose and names were cut that fit.
+  static const _spacing = 0.0;
+
   static ThemeData _build(Brightness brightness) {
     final light = brightness == Brightness.light;
     final colors = light ? AppColors.light : AppColors.dark;
@@ -150,12 +154,13 @@ abstract final class AppTheme {
           headlineSmall: TextStyle(fontFamily: _font, fontSize: 24, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.4),
           titleLarge: TextStyle(fontFamily: _font, fontSize: 21, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.3),
           titleMedium: TextStyle(fontFamily: _font, fontSize: 17, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.2),
-          titleSmall: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text),
-          bodyLarge: TextStyle(fontFamily: _font, fontSize: 16, color: text),
-          bodyMedium: TextStyle(fontFamily: _font, fontSize: 15, color: text),
-          bodySmall: TextStyle(fontFamily: _font, fontSize: 13, color: colors.muted),
-          labelLarge: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text),
-          labelMedium: TextStyle(fontFamily: _font, fontSize: 13, fontWeight: FontWeight.w500, color: colors.muted),
+          titleSmall: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text, letterSpacing: _spacing),
+          bodyLarge: TextStyle(fontFamily: _font, fontSize: 16, color: text, letterSpacing: _spacing),
+          bodyMedium: TextStyle(fontFamily: _font, fontSize: 15, color: text, letterSpacing: _spacing),
+          bodySmall: TextStyle(fontFamily: _font, fontSize: 13, color: colors.muted, letterSpacing: _spacing),
+          labelLarge: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text, letterSpacing: _spacing),
+          labelMedium: TextStyle(fontFamily: _font, fontSize: 13, fontWeight: FontWeight.w500, color: colors.muted, letterSpacing: _spacing),
+          labelSmall: base.textTheme.labelSmall?.copyWith(color: text, letterSpacing: _spacing),
         );
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(999));
 

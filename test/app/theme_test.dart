@@ -29,6 +29,34 @@ void main() {
     }
   });
 
+  testWidgets("no text on screen is spaced wider than Inter is drawn: Material's own spacing is Roboto's", (tester) async {
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      late TextTheme shown;
+      // The styles as a page gets them: Material completes there what the theme leaves out
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Builder(builder: (context) {
+          shown = Theme.of(context).textTheme;
+          return const SizedBox();
+        }),
+      ));
+      for (final style in [
+        shown.headlineSmall,
+        shown.titleLarge,
+        shown.titleMedium,
+        shown.titleSmall,
+        shown.bodyLarge,
+        shown.bodyMedium,
+        shown.bodySmall,
+        shown.labelLarge,
+        shown.labelMedium,
+        shown.labelSmall,
+      ]) {
+        expect(style?.letterSpacing, lessThanOrEqualTo(0), reason: style?.debugLabel);
+      }
+    }
+  });
+
   test("a style given another weight is drawn with that weight's own file", () {
     double width(TextStyle style) {
       final painter = TextPainter(text: TextSpan(text: 'Marne-la-Vallée Chessy', style: style), textDirection: TextDirection.ltr)..layout();
