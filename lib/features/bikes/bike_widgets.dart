@@ -23,8 +23,9 @@ final nearbyBikesProvider = FutureProvider.autoDispose.family<List<BikeStation>,
   return ref.mobilityApi.bikesNearby(key.lat, key.lon, radius: key.radius, limit: key.limit);
 });
 
-/// Vélib green, as on the stations
-const velibColor = Color(0xFF4CAF50);
+/// Vélib green under white text, on the map mostly: dark enough to read the bikes left in the sun (5.1:1), as the bike
+/// rides drawn there. In the pages, [AppColors.bike]
+const velibColor = Color(0xFF2E7D32);
 
 /// Map pins of Vélib stations: the bikes available, faded when none can be taken; at the zooms of [zoom] (those around,
 /// on the home map, close only: [PinZoom.close]); a tap opens a station's page, but the one [opened]
@@ -102,10 +103,10 @@ class BikeCounts extends StatelessWidget {
       spacing: 12,
       children: [
         if (bikes) ...[
-          count(Icons.pedal_bike, station.mechanical, context.l10n.bikesMechanical, velibColor),
-          count(Icons.electric_bike, station.electric, context.l10n.bikesElectric, Colors.blue.shade600),
+          count(Icons.pedal_bike, station.mechanical, context.l10n.bikesMechanical, context.colors.bike),
+          count(Icons.electric_bike, station.electric, context.l10n.bikesElectric, context.colors.electricBike),
         ],
-        if (docks) count(Icons.local_parking, station.docks, context.l10n.bikeDocksFree, Colors.indigo.shade400),
+        if (docks) count(Icons.local_parking, station.docks, context.l10n.bikeDocksFree, context.colors.docks),
       ],
     );
   }
@@ -218,9 +219,9 @@ class BikeFigures extends StatelessWidget {
           final row = constraints.maxWidth < scaledWidth(context, 300);
           final counts = [
             for (final (icon, color, value, label) in [
-              (Icons.pedal_bike, velibColor, station.mechanical, context.l10n.bikesMechanicalCount(station.mechanical)),
-              (Icons.electric_bike, Colors.blue.shade600, station.electric, context.l10n.bikesElectricCount(station.electric)),
-              (Icons.local_parking, Colors.indigo.shade400, station.docks, context.l10n.bikeDocksCount(station.docks)),
+              (Icons.pedal_bike, context.colors.bike, station.mechanical, context.l10n.bikesMechanicalCount(station.mechanical)),
+              (Icons.electric_bike, context.colors.electricBike, station.electric, context.l10n.bikesElectricCount(station.electric)),
+              (Icons.local_parking, context.colors.docks, station.docks, context.l10n.bikeDocksCount(station.docks)),
             ])
               _SheetCount(icon: icon, color: color, value: value, label: label, row: row),
           ];

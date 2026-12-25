@@ -633,7 +633,7 @@ class _BikeStart extends ConsumerWidget {
     final station = ref.watch(nearbyBikesProvider((lat: from.lat, lon: from.lon, radius: 60, limit: 1))).value?.firstOrNull;
     return Row(
       children: [
-        const Icon(Icons.pedal_bike, size: 18, color: velibColor),
+        Icon(Icons.pedal_bike, size: 18, color: context.colors.bike),
         const SizedBox(width: 8),
         Flexible(
           child: Text(

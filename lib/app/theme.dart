@@ -13,6 +13,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.muted,
     required this.subtle,
     required this.controlOutline,
+    required this.bike,
+    required this.electricBike,
+    required this.docks,
   });
 
   /// Real-time departures, the time to leave
@@ -40,6 +43,11 @@ class AppColors extends ThemeExtension<AppColors> {
   /// where the scheme's outline is a hairline (1.2:1) for dividers and cards
   final Color controlOutline;
 
+  /// A Vélib station's bikes, its electric ones and its free docks, in the pages (the map stays light: `velibColor`)
+  final Color bike;
+  final Color electricBike;
+  final Color docks;
+
   static const light = AppColors(
     // The brand's green, dark enough for small text (see [AppTheme.brand])
     live: Color(0xFF077A42),
@@ -50,6 +58,9 @@ class AppColors extends ThemeExtension<AppColors> {
     muted: Color(0xFF5F6673),
     subtle: Color(0xFFEDEFF2),
     controlOutline: Color(0xFF878D96),
+    bike: Color(0xFF2B7830),
+    electricBike: Color(0xFF1565C0),
+    docks: Color(0xFF3949AB),
   );
 
   static const dark = AppColors(
@@ -61,10 +72,13 @@ class AppColors extends ThemeExtension<AppColors> {
     muted: Color(0xFF9AA1AC),
     subtle: Color(0xFF262A30),
     controlOutline: Color(0xFF666C75),
+    bike: Color(0xFF66BB6A),
+    electricBike: Color(0xFF64B5F6),
+    docks: Color(0xFF9FA8DA),
   );
 
   @override
-  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle, Color? controlOutline}) =>
+  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle, Color? controlOutline, Color? bike, Color? electricBike, Color? docks}) =>
       AppColors(
         live: live ?? this.live,
         delayed: delayed ?? this.delayed,
@@ -74,6 +88,9 @@ class AppColors extends ThemeExtension<AppColors> {
         muted: muted ?? this.muted,
         subtle: subtle ?? this.subtle,
         controlOutline: controlOutline ?? this.controlOutline,
+        bike: bike ?? this.bike,
+        electricBike: electricBike ?? this.electricBike,
+        docks: docks ?? this.docks,
       );
 
   @override
@@ -88,6 +105,9 @@ class AppColors extends ThemeExtension<AppColors> {
           muted: Color.lerp(muted, other.muted, t)!,
           subtle: Color.lerp(subtle, other.subtle, t)!,
           controlOutline: Color.lerp(controlOutline, other.controlOutline, t)!,
+          bike: Color.lerp(bike, other.bike, t)!,
+          electricBike: Color.lerp(electricBike, other.electricBike, t)!,
+          docks: Color.lerp(docks, other.docks, t)!,
         );
 }
 

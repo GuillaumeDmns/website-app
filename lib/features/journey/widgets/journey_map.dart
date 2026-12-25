@@ -14,8 +14,8 @@ import 'station_access_sign.dart';
 /// Walks on the map: dark, since the map stays light in dark mode too (the theme's grey is light there)
 const walkPathColor = Color(0xFF3C4654);
 
-/// Bike rides on the map: a darker green than [velibColor], which melts into the map's parks
-const bikePathColor = Color(0xFF2E7D32);
+/// Bike rides on the map: the stations' green, dark enough not to melt into the map's parks
+const bikePathColor = velibColor;
 
 /// Map overlay of a journey: rides in their line color, bikes green, walks dotted, the line badge where you board, a
 /// dot where you get off, small dots at the stops between (named in the sheet, not here: the map stays light), start

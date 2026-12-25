@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/app/theme.dart';
+import 'package:website_app/features/bikes/bike_widgets.dart';
 
 void main() {
   List<TextStyle?> styles(TextTheme theme) => [
@@ -56,6 +57,22 @@ void main() {
       final colors = theme.extension<AppColors>()!;
       expect(contrast(colors.controlOutline, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(3), reason: '${theme.brightness} page');
       expect(contrast(colors.controlOutline, colors.card), greaterThanOrEqualTo(3), reason: '${theme.brightness} card');
+    }
+  });
+
+  test("a Vélib station's colors read on the page and on a card, in both themes, and under white text on the map", () {
+    double contrast(Color a, Color b) {
+      final (light, dark) = a.computeLuminance() > b.computeLuminance() ? (a, b) : (b, a);
+      return (light.computeLuminance() + 0.05) / (dark.computeLuminance() + 0.05);
+    }
+
+    expect(contrast(Colors.white, velibColor), greaterThanOrEqualTo(4.5));
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      final colors = theme.extension<AppColors>()!;
+      for (final color in [colors.bike, colors.electricBike, colors.docks]) {
+        expect(contrast(color, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(4.5), reason: '$color ${theme.brightness} page');
+        expect(contrast(color, colors.subtle), greaterThanOrEqualTo(4.5), reason: '$color ${theme.brightness} figure');
+      }
     }
   });
 
