@@ -133,8 +133,8 @@ void main() {
   group('signed out while a request is on its way', () {
     const home = {'id': 7, 'kind': 'HOME', 'label': 'Chez moi', 'lat': 48.85, 'lon': 2.35};
 
-    /// The answers to what [ask] sends come once signed out
-    Future<ProviderContainer> signedOutDuring(Future<void> Function(ProviderContainer container) ask) async {
+    /// The answers to what [ask] sends ([method]) come once signed out
+    Future<ProviderContainer> signedOutDuring(Future<void> Function(ProviderContainer container) ask, {String method = 'GET'}) async {
       backend.get('/api/v2/me/favorites', [home]);
       backend.on('POST', '/api/v2/me/favorites', (request) => FakeResponse(serverFavorite(12, request.data as Map<String, dynamic>), status: 201));
       backend.post('/api/logout', null, status: 204);
@@ -147,6 +147,9 @@ void main() {
       backend.held = null;
       await container.read(authControllerProvider.notifier).signOut();
       answers.complete();
+      for (var i = 0; i < 100 && backend.requestsTo('/api/v2/me/favorites', method: method).isEmpty; i++) {
+        await settled();
+      }
       await settled();
       return container;
     }
@@ -176,7 +179,7 @@ void main() {
         await container.read(favoritesProvider.future);
         backend.held = Completer();
         unawaited(container.read(favoritesProvider.notifier).toggleLine(rerA));
-      });
+      }, method: 'POST');
 
       expect(backend.requestsTo('/api/v2/me/favorites', method: 'POST'), hasLength(1));
       expect(container.read(favoritesProvider).value, isEmpty);
