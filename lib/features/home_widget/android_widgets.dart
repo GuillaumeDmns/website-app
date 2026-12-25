@@ -145,8 +145,9 @@ Future<WidgetChoice?> readWidgetChoice(int widgetId) async {
   );
 }
 
-/// Keeps [choice] for the widget and shows [departures] (the stop's, just fetched) on it
-Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures departures) async {
+/// Keeps [choice] for the widget and shows [departures] (the stop's, just fetched; [keptAt], when they date from if
+/// they were kept for offline) on it
+Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures departures, {DateTime? keptAt}) async {
   try {
     await _save(widgetId, {
       'stop_id': choice.stopId,
@@ -155,9 +156,11 @@ Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures 
       'directions': choice.directions.isEmpty
           ? null
           : choice.directions.entries.map((entry) => entry.value.encode(entry.key)).join('\n'),
-      ...widgetContent(departures, DateTime.now(), lines: choice.lines, directions: choice.directions),
+      ...widgetContent(departures, keptAt ?? DateTime.now(), lines: choice.lines, directions: choice.directions),
     });
-    await _fetched(DateTime.now());
+    if (keptAt == null) {
+      await _fetched(DateTime.now());
+    }
     await _redraw();
   } catch (e) {
     debugPrint('Home widget choice failed: $e');

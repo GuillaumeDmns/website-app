@@ -11,6 +11,7 @@ import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart' show nowProvider;
+import '../../core/offline/offline_cache.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
@@ -170,6 +171,7 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
         directions: _lines == null ? const {} : {for (final entry in _directions.entries) if (_lines!.contains(entry.key)) entry.key: entry.value},
       ),
       departures,
+      keptAt: ref.read(offlineProvider),
     );
     if (!mounted) {
       return;

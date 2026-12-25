@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
@@ -5,6 +6,7 @@ import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/home_widget/home_widget_sync.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../../support/fake_home_widget.dart';
 import '../../support/samples.dart';
 
 void main() {
@@ -78,5 +80,16 @@ void main() {
 
     expect(data['departures_json'], isNull);
     expect(data['departures_list'], currentL10n.widgetNoDeparture);
+  });
+
+  test('iOS: departures kept for offline are dated from when they were kept', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final widget = FakeHomeWidget();
+    await pushDeparturesToWidget(StopDepartures(stop: chatelet, realtimeAvailable: true, lines: const []), keptAt: now);
+
+    expect(widget.data['updated_at'], now.toIso8601String());
+    expect(widget.data['last_updated'], currentL10n.widgetUpdated(formatClock(now)));
   });
 }

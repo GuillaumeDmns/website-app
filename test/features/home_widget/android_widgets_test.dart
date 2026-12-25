@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/api_providers.dart';
 import 'package:website_app/core/api/mobility_api.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
@@ -11,6 +12,7 @@ import '../../support/fake_home_widget.dart';
 import '../../support/samples.dart';
 import '../../support/standard_backend.dart';
 import '../../support/test_app.dart';
+import '../../support/test_container.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -198,6 +200,38 @@ void main() {
     expect(asked(), atHome + 1);
     screen(const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
     await closeApp(tester);
+  });
+
+  test('the server cut after a refresh: the answer kept for offline is not taken for new departures', () async {
+    final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id});
+    final backend = FakeBackend()
+      ..on('GET', '/api/v2/stops/${chatelet.id}/departures', (_) => FakeResponse(chateletBoard().toJson()));
+    final container = testContainer(backend);
+    await refreshAndroidWidgets(container.read(widgetsApiProvider));
+    final written = Map.of(widgets.data);
+    expect(written, containsPair('w3_updated_at', isNotNull));
+    final asked = backend.requestsTo('/api/v2/stops/${chatelet.id}/departures').length;
+
+    backend.down = true;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await refreshAndroidWidgets(container.read(widgetsApiProvider));
+
+    expect(widgets.data['w3_rows'], written['w3_rows']);
+    expect(widgets.data['w3_updated_at'], written['w3_updated_at']);
+    expect(widgets.data['widgets_fetched_at'], written['widgets_fetched_at']);
+    expect(widgets.data['w3_updated'], startsWith(currentL10n.widgetFailedAt('')));
+    // One request each time, and the app itself still has the answer kept
+    expect(backend.requestsTo('/api/v2/stops/${chatelet.id}/departures'), hasLength(asked + 1));
+    expect((await container.read(mobilityApiProvider).stopDepartures(chatelet.id, limit: 5)).stop.id, chatelet.id);
+  });
+
+  test("a widget's stop chosen offline: its departures are dated from when they were kept", () async {
+    final widgets = FakeHomeWidget(widgetIds: [3]);
+    await saveWidgetChoice(3, WidgetChoice(stopId: chatelet.id, stopName: chatelet.name), chateletBoard(), keptAt: now);
+
+    expect(widgets.data['w3_updated_at'], '${now.millisecondsSinceEpoch}');
+    expect(widgets.data['w3_updated'], formatClock(now));
+    expect(widgets.data['widgets_fetched_at'], isNull);
   });
 
   test('the stop unreachable: the widgets keep their departures and say it failed', () async {
