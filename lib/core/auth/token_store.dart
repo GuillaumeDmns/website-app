@@ -27,6 +27,15 @@ class TokenStore {
 
   bool get signedIn => _refreshToken != null;
 
+  /// Changes at each sign-in and sign-out: an answer asked under another session is not this one's, and must leave
+  /// nothing of its account on the device
+  int get session => _session;
+  int _session = 0;
+
+  /// The refresh token on its way to the server (a renewal), null otherwise. Signing out meanwhile doesn't send it:
+  /// the same one received twice closes every session of the account. The renewal revokes what it gets instead.
+  String? renewing;
+
   /// The account's access token when signed in, else the guest token
   String? get accessToken => signedIn ? _accessToken : _guestToken;
 
@@ -45,13 +54,20 @@ class TokenStore {
   }
 
   Future<void> load() async {
-    _refreshToken = await _storage.read(key: _refreshTokenKey);
+    final session = _session;
+    final refreshToken = await _storage.read(key: _refreshTokenKey);
+    if (_session == session) {
+      _refreshToken = refreshToken;
+    }
     _guestToken = await _storage.read(key: _guestTokenKey);
     _guestExpiry = DateTime.tryParse(await _storage.read(key: _guestExpiryKey) ?? '');
   }
 
   /// Tokens of an account
   Future<void> save(AuthTokens tokens) async {
+    if (!signedIn) {
+      _session++;
+    }
     _accessToken = tokens.jwt;
     _accessExpiry = DateTime.now().add(Duration(seconds: tokens.expiresIn ?? 300));
     if (tokens.refreshToken != null) {
@@ -69,6 +85,7 @@ class TokenStore {
 
   /// Forgets the account (sign-out); the guest token stays
   Future<void> clear() async {
+    _session++;
     _accessToken = null;
     _accessExpiry = null;
     _refreshToken = null;
