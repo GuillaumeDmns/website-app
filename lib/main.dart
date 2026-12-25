@@ -30,6 +30,11 @@ Future<void> main() async {
   }
   // Clean URLs on the web (/stops/IDFM:71264 instead of /#/stops/…)
   usePathUrlStrategy();
+  // On the web, the browser's own menu opened over the app's at a right click (a departure, a saved place, the map);
+  // the text fields then show Flutter's (copy, paste)
+  if (kIsWeb) {
+    unawaited(BrowserContextMenu.disableContextMenu());
+  }
 
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/fonts/OFL.txt'));

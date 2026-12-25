@@ -7,11 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/app.dart';
 import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/widgets/sideways.dart';
+import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/features/search/search_screen.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/fake_backend.dart';
+import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
 
@@ -78,6 +82,32 @@ void main() {
     await tester.drag(row, const Offset(-300, 0), kind: PointerDeviceKind.mouse);
     await settle(tester);
     expect(tester.getTopLeft(favorites).dx, lessThan(before));
+    await closeApp(tester);
+  });
+
+  testWidgets('Tab from one journey to the next shows it on the map, next to it, as the mouse over it does', (tester) async {
+    final backend = standardBackend();
+    final leave = DateTime.now().toUtc().add(const Duration(minutes: 3));
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(JourneyPlan(journeys: [
+          journey([transit(leave, 600, line: metro1)]),
+          journey([transit(leave, 1200, line: rerA)]),
+        ]).toJson()));
+    await pumpApp(tester, backend, size: const Size(1200, 900));
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+
+    Iterable<bool> selected() => tester.widgetList<JourneyCard>(find.byType(JourneyCard)).map((card) => card.selected);
+    expect(selected(), [true, false]);
+    bool onSecond() => FocusManager.instance.primaryFocus?.context != null &&
+        find.ancestor(of: find.byElementPredicate((element) => element == FocusManager.instance.primaryFocus!.context),
+            matching: find.byWidget(tester.widget(find.byType(JourneyCard).last))).evaluate().isNotEmpty;
+    for (var i = 0; i < 60 && !onSecond(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(onSecond(), isTrue);
+    await settle(tester);
+    expect(selected(), [false, true]);
     await closeApp(tester);
   });
 }
