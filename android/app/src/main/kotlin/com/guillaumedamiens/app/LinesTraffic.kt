@@ -102,6 +102,11 @@ class LinesTraffic : HomeWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
+        draw(context, appWidgetManager, appWidgetIds, widgetData)
+        WidgetRefreshWorker.update(context)
+    }
+
+    private fun draw(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
         appWidgetIds.forEach { render(context, appWidgetManager, it, widgetData) }
         afterRender(context, widgetData)
     }
@@ -127,7 +132,7 @@ class LinesTraffic : HomeWidgetProvider() {
                 onUpdate(context, AppWidgetManager.getInstance(context), ids(context), data)
                 requestRefresh(context)
             }
-            ACTION_REDRAW -> onUpdate(context, AppWidgetManager.getInstance(context), ids(context), HomeWidgetPlugin.getData(context))
+            ACTION_REDRAW -> draw(context, AppWidgetManager.getInstance(context), ids(context), HomeWidgetPlugin.getData(context))
             else -> super.onReceive(context, intent)
         }
     }
@@ -291,9 +296,8 @@ class LinesTraffic : HomeWidgetProvider() {
     private fun open(context: Context, uri: String): PendingIntent =
         HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, uri.toUri())
 
-    /** After drawing: the periodic fetch, and the traffic again once the screen is back on if stale */
+    /** After drawing: the traffic again once the screen is back on if stale */
     private fun afterRender(context: Context, widgetData: SharedPreferences) {
-        WidgetRefreshWorker.update(context)
         val now = System.currentTimeMillis()
         val fetchedAt = widgetData.getString(FETCHED_AT, null)?.toLongOrNull() ?: 0
         val askedAt = widgetData.getString(ASKED_AT, null)?.toLongOrNull() ?: 0
