@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../../app/routes.dart';
+import '../../core/api/api_exception.dart';
 import '../../core/api/mobility_api.dart';
 import '../../core/api/models.dart';
 import '../../core/utils/time_format.dart';
@@ -14,7 +15,8 @@ import '../lines/line_screen.dart' show plainName;
 /// by home_widget: `w<id>_stop_id`, `w<id>_stop_name`, `w<id>_filter` (the ids of the lines kept, one per line of text;
 /// none: every line), `w<id>_directions` (a line's direction kept, [WidgetDirection.encode], one per line of text; none:
 /// both ways), `w<id>_rows` ([androidWidgetRows]), `w<id>_message` (shown without rows), `w<id>_stale` (shown
-/// once its rows have all left, the data too old: when they date from, the message refreshing them on a tap) and
+/// once its rows have all left, the data too old: when they date from, the message refreshing them on a tap),
+/// `w<id>_gone` (`once` then `yes`: its stop unknown to the server, [_goneContent]) and
 /// `w<id>_updated` (when, as shown in its header) with `w<id>_updated_at` (the same in ms since the epoch: the widget says
 /// older data as such, "Données de 18:12", without the real-time color). The widget draws itself again as its departures leave, and says
 /// how long until them within the hour when it can be drawn every minute (`NextDepartures.kt`); it is fetched again
@@ -31,7 +33,7 @@ String _key(int widgetId, String name) => 'w${widgetId}_$name';
 /// What the user chose for a widget
 @immutable
 class WidgetChoice {
-  const WidgetChoice({required this.stopId, required this.stopName, this.lines, this.directions = const {}});
+  const WidgetChoice({required this.stopId, required this.stopName, this.lines, this.directions = const {}, this.gone = false});
 
   final String stopId;
   final String stopName;
@@ -42,6 +44,9 @@ class WidgetChoice {
 
   /// Per line id, the one direction shown (audit W1: Bécon's five destinations of the L); a line without one: both ways
   final Map<String, WidgetDirection> directions;
+
+  /// Its stop no longer exists ([_goneContent])
+  final bool gone;
 }
 
 /// A line's direction a widget keeps: its id in the line's detail and the names of the stops it goes to from the
@@ -142,6 +147,7 @@ Future<WidgetChoice?> readWidgetChoice(int widgetId) async {
     stopName: await HomeWidget.getWidgetData<String>(_key(widgetId, 'stop_name')) ?? '',
     lines: filter == null || filter.isEmpty ? null : filter.split('\n').toSet(),
     directions: Map.fromEntries((directions ?? '').split('\n').map(WidgetDirection.decode).nonNulls),
+    gone: await HomeWidget.getWidgetData<String>(_key(widgetId, 'gone')) == 'yes',
   );
 }
 
@@ -182,6 +188,22 @@ Map<String, String?> widgetContent(StopDepartures departures, DateTime now,
     'updated_at': '${now.millisecondsSinceEpoch}',
     // Its departures still to come, but fetched long ago: said as such in its header
     'old': currentL10n.dataFrom(formatClock(now)),
+    // The stop answers (again)
+    'gone': null,
+  };
+}
+
+/// What a widget shows once the server said it doesn't know its stop: the first time, that it failed (an import of the
+/// GTFS may be under way), then that the stop no longer exists, a tap choosing another one (`NextDepartures.kt`). The
+/// stop chosen is kept: its departures come back with it.
+Future<Map<String, String?>> _goneContent(int widgetId, String failed) async {
+  if (await HomeWidget.getWidgetData<String>(_key(widgetId, 'gone')) == null) {
+    return {'gone': 'once', 'updated': failed};
+  }
+  return {
+    'gone': 'yes',
+    'message': currentL10n.widgetStopGone,
+    for (final key in ['rows', 'stale', 'updated', 'updated_at', 'old']) key: null,
   };
 }
 
@@ -197,22 +219,29 @@ Future<void> refreshAndroidWidgets(MobilityApi api) async {
       return;
     }
     final fetched = <String, StopDepartures?>{};
+    final gone = <String>{};
     for (final stopId in {for (final choice in choices.values) choice.stopId}) {
       try {
         fetched[stopId] = await api.stopDepartures(stopId, limit: _timesPerRow);
       } catch (e) {
         debugPrint('Home widget refresh of $stopId failed: $e');
         fetched[stopId] = null;
+        if (e is ApiException && e.isNotFound) {
+          gone.add(stopId);
+        }
       }
     }
     final now = DateTime.now();
+    final failed = currentL10n.widgetFailedAt(formatClock(now));
     for (final MapEntry(key: id, value: choice) in choices.entries) {
       await _save(id, switch (fetched[choice.stopId]) {
         final departures? => widgetContent(departures, now, lines: choice.lines, directions: choice.directions),
-        null => {'updated': currentL10n.widgetFailedAt(formatClock(now))},
+        null when gone.contains(choice.stopId) => await _goneContent(id, failed),
+        null => {'updated': failed},
       });
     }
-    if (fetched.values.any((departures) => departures != null)) {
+    // A stop no longer known is an answer too: not asked again each time the screen comes on
+    if (gone.isNotEmpty || fetched.values.any((departures) => departures != null)) {
       await _fetched(now);
     }
     await _redraw();

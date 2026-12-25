@@ -98,9 +98,9 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
   void initState() {
     super.initState();
     _lifecycle;
-    // Reconfigured: from what it shows
+    // Reconfigured: from what it shows, unless its stop no longer exists: another one to choose
     readWidgetChoice(widget.widgetId).then((choice) {
-      if (choice != null && mounted && _stop == null) {
+      if (choice != null && !choice.gone && mounted && _stop == null) {
         setState(() {
           _stop = (id: choice.stopId, name: choice.stopName);
           _lines = choice.lines;
