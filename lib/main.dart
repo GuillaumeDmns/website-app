@@ -30,6 +30,11 @@ Future<void> main() async {
   }
   // Clean URLs on the web (/stops/IDFM:71264 instead of /#/stops/…)
   usePathUrlStrategy();
+  // On the web, the browser's own menu opened over the app's at a right click (a departure, a saved place, the map);
+  // the text fields then show Flutter's (copy, paste)
+  if (kIsWeb) {
+    unawaited(BrowserContextMenu.disableContextMenu());
+  }
 
   // Inter comes from the app's assets (assets/google_fonts), never from Google's servers. Loading it is still
   // asynchronous: some widgets (chips) keep the size measured with the fallback font, so wait for it before the first

@@ -84,7 +84,7 @@ class JourneyCard extends ConsumerWidget {
   /// `Puis à 23:50, 00:20`
   final List<DateTime> later;
 
-  /// Mouse over the card (desktop / web)
+  /// Mouse over the card, or the keyboard on it (desktop / web)
   final VoidCallback? onHover;
 
   @override
@@ -207,7 +207,18 @@ class JourneyCard extends ConsumerWidget {
         ],
       ),
     );
-    return onHover == null ? card : MouseRegion(onEnter: (_) => onHover!(), child: card);
+    return onHover == null
+        ? card
+        : MouseRegion(
+            onEnter: (_) => onHover!(),
+            // The card's own focus (Tab): this node takes none
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (focused) => focused ? onHover!() : null,
+              child: card,
+            ),
+          );
   }
 }
 
