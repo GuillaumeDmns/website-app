@@ -336,7 +336,7 @@ class _DepartureList extends ConsumerWidget {
         followed.stopAreaId == stop.id &&
         followed.line.id == line.id &&
         followed.destination == destination &&
-        findFollowed(candidates, followed.departure) != null;
+        candidates.any((candidate) => sameStopDeparture(candidate, followed.departure));
     final theme = Theme.of(context);
     // Where the vehicles of the lines on the road (bus, tram) are, for their next departure
     final watched = {
