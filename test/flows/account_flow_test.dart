@@ -12,6 +12,7 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/api/api_exception.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/auth/account_photo.dart';
+import 'package:website_app/features/auth/account_screen.dart';
 import 'package:website_app/features/auth/google/browser_sign_in.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -77,6 +78,12 @@ void main() {
     await tapOn(tester, avatar);
     expect(find.text('Ada'), findsOneWidget);
     expect(find.text('ada@example.com'), findsOneWidget);
+    // The same on the account page, not a letter as if it were another account
+    await tapOn(tester, find.text(currentL10n.accountTitle));
+    final onPage = find.descendant(of: find.byType(AccountScreen), matching: photo);
+    expect(tester.widget<Image>(onPage).image, isA<NetworkImage>().having((image) => image.url, 'url', picture));
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, avatar);
     await tapOn(tester, find.text(currentL10n.signOut));
     expect(store.values.containsKey('account_photo'), isFalse);
     expect(photo, findsNothing);
