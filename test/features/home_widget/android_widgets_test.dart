@@ -182,6 +182,29 @@ void main() {
     expect(widgets.redraws, 1);
   });
 
+  test('a widget changed while its departures are fetched: another stop, other lines, taken away', () async {
+    late final FakeHomeWidget widgets;
+    widgets = FakeHomeWidget(widgetIds: [3, 4, 5], data: {
+      for (final id in [3, 4, 5]) ...{'w${id}_stop_id': chatelet.id, 'w${id}_stop_name': chatelet.name},
+    });
+    final backend = FakeBackend()
+      ..on('GET', '/api/v2/stops/IDFM:70001/departures', (_) {
+        widgets.data
+          ..addAll({'w3_stop_id': gareDeLyon.id, 'w3_stop_name': gareDeLyon.name, 'w3_rows': 'its own\n'})
+          ..['w4_filter'] = rerA.id
+          ..removeWhere((key, _) => key.startsWith('w5_'));
+        return FakeResponse(chateletBoard().toJson());
+      });
+
+    await refreshAndroidWidgets(MobilityApi(backend.dio()));
+
+    // Never Châtelet's departures under the other stop's name
+    expect(widgets.data['w3_rows'], 'its own\n');
+    expect(widgets.data['w4_rows']!.trimRight().split('\n'), [startsWith('A|')]);
+    // Nothing left behind for a widget no longer there
+    expect(widgets.data.keys.where((key) => key.startsWith('w5_')), isEmpty);
+  });
+
   testWidgets('the widgets are refreshed as the app leaves the screen, not over and over under the home page', (tester) async {
     FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': gareDeLyon.id, 'w3_stop_name': gareDeLyon.name});
     final backend = standardBackend()

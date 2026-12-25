@@ -213,7 +213,11 @@ Future<void> refreshHomeWidget(
     } else if (android) {
       await refreshAndroidWidgets(api);
     } else {
-      await pushDeparturesToWidget(await api.stopDepartures(stopId!, limit: 3));
+      final departures = await api.stopDepartures(stopId!, limit: 3);
+      // Another stop meanwhile, or none: the account signed out while they were fetched
+      if (await HomeWidget.getWidgetData<String>('stop_id') == stopId) {
+        await pushDeparturesToWidget(departures);
+      }
     }
   }
 
