@@ -78,13 +78,16 @@ class AuthController extends Notifier<AuthStatus> {
   Future<void> signOut() async {
     final tokenStore = ref.read(tokenStoreProvider);
     final refreshToken = tokenStore.refreshToken;
-    if (refreshToken != null) {
-      await ref.read(authApiProvider).logout(refreshToken);
-    }
+    final renewing = tokenStore.renewing != null;
+    // First, before what may take long: the answers on their way are then another session's (`TokenStore.session`)
     await tokenStore.clear();
     await _clearUserData();
     await signOutOfGoogle();
     state = AuthStatus.guest;
+    // Being renewed, its renewal revokes it
+    if (refreshToken != null && !renewing) {
+      await ref.read(authApiProvider).logout(refreshToken);
+    }
   }
 
   /// Deletes the account on the server, then forgets it here: the app carries on as a guest

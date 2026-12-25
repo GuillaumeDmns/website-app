@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
 import '../auth/token_store.dart';
@@ -68,21 +70,39 @@ class AuthInterceptor extends QueuedInterceptor {
   Future<_RenewResult> _renew({bool force = false}) =>
       _renewal ??= _renewOnce(force: force).whenComplete(() => _renewal = null);
 
+  /// Closes on the server the session of an account signed out during its renewal (see [TokenStore.renewing])
+  void _revoke(String? refreshToken) {
+    if (refreshToken != null) {
+      unawaited(authApi.logout(refreshToken));
+    }
+  }
+
   Future<_RenewResult> _renewOnce({required bool force}) async {
     // The latest tokens stored: the home screen widget may have renewed them in the background (a used refresh token
     // revokes the session)
     await tokenStore.load();
-    if (tokenStore.signedIn) {
+    final refreshToken = tokenStore.refreshToken;
+    if (refreshToken != null) {
+      final session = tokenStore.session;
+      tokenStore.renewing = refreshToken;
       try {
-        await tokenStore.save(await authApi.refresh(tokenStore.refreshToken!));
-        return _RenewResult.ok;
+        final tokens = await authApi.refresh(refreshToken).whenComplete(() => tokenStore.renewing = null);
+        if (tokenStore.session == session) {
+          await tokenStore.save(tokens);
+          return _RenewResult.ok;
+        }
+        // Signed out meanwhile: it must not bring the account back
+        _revoke(tokens.refreshToken);
       } on ApiException catch (e) {
-        // Only a rejected refresh token ends the session; a network error keeps it for the next attempt
-        if (!e.isUnauthorized) {
+        if (tokenStore.session != session) {
+          _revoke(e.isUnauthorized ? null : refreshToken);
+        } else if (e.isUnauthorized) {
+          // Only a rejected refresh token ends the session; a network error keeps it for the next attempt
+          await tokenStore.clear();
+          onSessionLost();
+        } else {
           return _RenewResult.unreachable;
         }
-        await tokenStore.clear();
-        onSessionLost();
       }
     }
 

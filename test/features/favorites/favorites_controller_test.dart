@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/features/auth/auth_controller.dart';
 import 'package:website_app/features/favorites/favorites_controller.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 
@@ -119,6 +123,63 @@ void main() {
           {'kind': 'PLACE', 'label': 'Escalade', 'lat': 48.8, 'lon': 2.3});
       expect(backend.requestsTo('/api/v2/me/favorites', method: 'POST'), isEmpty);
       expect(container.read(favoritesProvider).value!.map((favorite) => '${favorite.id}:${favorite.label}'), ['4:3 Rue Cantin', '5:Escalade']);
+    });
+  });
+
+  /// Lets the requests on their way and their answers through
+  Future<void> settled() => Future<void>.delayed(const Duration(milliseconds: 50));
+
+  group('signed out while a request is on its way', () {
+    const home = {'id': 7, 'kind': 'HOME', 'label': 'Chez moi', 'lat': 48.85, 'lon': 2.35};
+
+    /// The answers to what [ask] sends come once signed out
+    Future<ProviderContainer> signedOutDuring(Future<void> Function(ProviderContainer container) ask) async {
+      backend.get('/api/v2/me/favorites', [home]);
+      backend.on('POST', '/api/v2/me/favorites', (request) => FakeResponse(serverFavorite(12, request.data as Map<String, dynamic>), status: 201));
+      backend.post('/api/logout', null, status: 204);
+      final container = testContainer(backend, store: store, refreshToken: 'stored');
+      await sessionOf(container);
+      container.listen(favoritesProvider, (_, _) {});
+      await ask(container);
+      await settled();
+      final answers = backend.held!;
+      backend.held = null;
+      await container.read(authControllerProvider.notifier).signOut();
+      answers.complete();
+      await settled();
+      return container;
+    }
+
+    test("the account's favorites don't come back on the device", () async {
+      await store.writeJson('favorites', [home]);
+      final container = await signedOutDuring((container) async {
+        backend.held = Completer();
+        expect(await container.read(favoritesProvider.future), hasLength(1));
+      });
+
+      expect(backend.requestsTo('/api/v2/me/favorites'), hasLength(1));
+      expect(container.read(favoritesProvider).value, isEmpty);
+      expect(store.values, isNot(contains('favorites')));
+    });
+
+    test('nor those asked without a copy on the device', () async {
+      final container = await signedOutDuring((container) async => backend.held = Completer());
+
+      expect(backend.requestsTo('/api/v2/me/favorites'), hasLength(1));
+      expect(await container.read(favoritesProvider.future), isEmpty);
+      expect(store.values, isNot(contains('favorites')));
+    });
+
+    test('nor a star just given', () async {
+      final container = await signedOutDuring((container) async {
+        await container.read(favoritesProvider.future);
+        backend.held = Completer();
+        unawaited(container.read(favoritesProvider.notifier).toggleLine(rerA));
+      });
+
+      expect(backend.requestsTo('/api/v2/me/favorites', method: 'POST'), hasLength(1));
+      expect(container.read(favoritesProvider).value, isEmpty);
+      expect(store.values, isNot(contains('favorites')));
     });
   });
 

@@ -35,7 +35,7 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
         unawaited(_refresh());
         return cached;
       }
-      return _fetch();
+      return await _fetch() ?? const [];
     }
 
     // Saved as a guest: they join the account. Offline, they wait on the device for the next start.
@@ -50,7 +50,7 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
         // Refused (e.g. a line that no longer exists): dropped
       }
     }
-    return _fetch();
+    return await _fetch() ?? const [];
   }
 
   Future<List<Favorite>> _readCache() async {
@@ -58,15 +58,27 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
     return json is List ? json.map((item) => Favorite.fromJson(item as Map<String, dynamic>)).toList() : const [];
   }
 
-  Future<List<Favorite>> _fetch() async {
+  /// The session what is asked belongs to: its answer is ignored once signed out, or the account's favorites would come
+  /// back on the device
+  int get _session => ref.read(tokenStoreProvider).session;
+
+  /// The server's favorites, kept on the device; null once signed out
+  Future<List<Favorite>?> _fetch() async {
+    final session = _session;
     final favorites = await ref.read(mobilityApiProvider).favorites();
-    await _cache(favorites);
+    if (_session != session) {
+      return null;
+    }
+    unawaited(_cache(favorites));
     return favorites;
   }
 
   Future<void> _refresh() async {
     try {
-      state = AsyncData(await _fetch());
+      final favorites = await _fetch();
+      if (favorites != null) {
+        state = AsyncData(favorites);
+      }
     } catch (_) {
       // Offline: keep the cached favorites
     }
@@ -84,12 +96,16 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
   /// Account: the server stores it. Guest: on the device, as the server would (home and work replace the previous one,
   /// a stop or line saved twice stays once).
   Future<void> _save(Favorite favorite) async {
+    final session = _session;
     final Favorite saved;
     if (_guest) {
       final lowestId = _current.fold(0, (lowest, existing) => existing.id < lowest ? existing.id : lowest);
       saved = favorite.copyWith(id: lowestId - 1);
     } else {
       saved = await ref.read(mobilityApiProvider).addFavorite(_body(favorite));
+    }
+    if (_session != session) {
+      return;
     }
     final replaced = saved.kind == FavoriteKind.home || saved.kind == FavoriteKind.work;
     final next = [
@@ -114,8 +130,12 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
       };
 
   Future<void> remove(Favorite favorite) async {
+    final session = _session;
     if (!_isLocal(favorite)) {
       await ref.read(mobilityApiProvider).deleteFavorite(favorite.id);
+    }
+    if (_session != session) {
+      return;
     }
     final next = _current.where((existing) => existing.id != favorite.id).toList();
     state = AsyncData(next);
@@ -143,7 +163,11 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
       lon: place?.lon ?? favorite.lon,
       stopAreaId: place == null ? favorite.stopAreaId : place.stopAreaId,
     );
+    final session = _session;
     final saved = _isLocal(favorite) ? changed : await ref.read(mobilityApiProvider).updateFavorite(favorite.id, _body(changed));
+    if (_session != session) {
+      return;
+    }
     final next = [for (final existing in _current) existing.id == favorite.id ? saved : existing];
     state = AsyncData(next);
     await _cache(next);

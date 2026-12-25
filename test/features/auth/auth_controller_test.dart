@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/api_exception.dart';
 import 'package:website_app/core/api/api_providers.dart';
+import 'package:website_app/core/storage/local_store.dart';
 import 'package:website_app/features/auth/auth_controller.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -75,6 +80,66 @@ void main() {
     expect(container.read(authControllerProvider), AuthStatus.guest);
     expect(container.read(tokenStoreProvider).signedIn, isFalse);
     expect(store.values.keys, ['locale']);
+  });
+
+  group('signing out while the session is being renewed', () {
+    late Completer<void> renewal;
+
+    /// Signed in, a first request waiting for the renewal of the access token, whose answer is held; the other
+    /// requests are answered at once
+    Future<ProviderContainer> renewing() async {
+      final container = testContainer(backend, refreshToken: 'stored');
+      await sessionOf(container);
+      backend.get('/api/v2/traffic', []);
+      backend.post('/api/logout', null, status: 204);
+      backend.held = renewal = Completer<void>();
+      unawaited(container.read(mobilityApiProvider).traffic().then((_) {}, onError: (_) {}));
+      while (backend.requestsTo('/api/token/refresh').isEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      backend.held = null;
+      return container;
+    }
+
+    Future<void> answered() async {
+      renewal.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+
+    test('the token it brings is not kept, but revoked', () async {
+      final container = await renewing();
+      await container.read(authControllerProvider.notifier).signOut();
+      await answered();
+
+      expect(container.read(authControllerProvider), AuthStatus.guest);
+      expect(container.read(tokenStoreProvider).signedIn, isFalse);
+      expect(await const FlutterSecureStorage().read(key: refreshTokenKey), isNull);
+      // The token being renewed is never sent a second time: the server would close every session of the account
+      expect(backend.requestsTo('/api/logout').map((request) => request.data), [{'refreshToken': 'next-refresh-token'}]);
+
+      await container.read(mobilityApiProvider).traffic();
+      expect(backend.requestsTo('/api/v2/traffic').map((request) => request.headers['Authorization']), everyElement('Bearer guest-token'));
+    });
+
+    test('a renewal that fails leaves the token to revoke', () async {
+      final container = await renewing();
+      backend.on('POST', '/api/token/refresh', (_) => const FakeResponse.unreachable());
+      await container.read(authControllerProvider.notifier).signOut();
+      await answered();
+
+      expect(backend.requestsTo('/api/logout').map((request) => request.data), [{'refreshToken': 'stored'}]);
+      expect(container.read(tokenStoreProvider).signedIn, isFalse);
+    });
+
+    test('a token refused then takes nothing from the guest', () async {
+      final container = await renewing();
+      backend.post('/api/token/refresh', null, status: 401);
+      await container.read(authControllerProvider.notifier).signOut();
+      await container.read(localStoreProvider).writeJson('daily_trips', []);
+      await answered();
+
+      expect(await container.read(localStoreProvider).readJson('daily_trips'), []);
+    });
   });
 
   test('deletes the account, then carries on as a guest', () async {
