@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/offline/offline_cache.dart';
+import '../../core/platform/share.dart';
 import '../../core/storage/local_store.dart';
 import '../home_widget/home_widget_sync.dart';
 import 'account_photo.dart';
@@ -55,6 +56,7 @@ class AuthController extends Notifier<AuthStatus> {
     await ref.read(offlineCacheProvider).clearAll();
     await ref.read(accountPhotoProvider.notifier).set(null);
     await clearHomeWidget();
+    await clearExports();
   }
 
   /// What was saved as a guest stays: the favorites join the account (see `FavoritesController`)

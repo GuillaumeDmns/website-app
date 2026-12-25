@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,5 +73,20 @@ void main() {
 
     expect((copied.single.arguments as Map)['text'], 'trace');
     expect(find.text(currentL10n.exportCopied), findsOneWidget);
+  });
+
+  testWidgets('the files handed over are forgotten with the account; nothing to do elsewhere than on Android', (tester) async {
+    final cleared = _mock(tester, _bridge, 'clearExports', () => null);
+    await clearExports();
+    expect(cleared, hasLength(1));
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await clearExports();
+    debugDefaultTargetPlatformOverride = null;
+    expect(cleared, hasLength(1));
+
+    // An app without that method: no error
+    _mock(tester, _bridge, 'clearExports', () => throw MissingPluginException());
+    await clearExports();
   });
 }

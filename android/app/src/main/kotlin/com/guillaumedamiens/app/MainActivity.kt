@@ -30,7 +30,6 @@ import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
-import java.io.File
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
@@ -71,6 +70,7 @@ class MainActivity: FlutterFragmentActivity() {
         LiveJourneyNotification.createChannels(this)
         WidgetBridge.register(flutterEngine, this, receivesLaunches = true)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, DeviceHeading.CHANNEL).setStreamHandler(DeviceHeading(this))
+        Exports.forgetOld(applicationContext)
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         bridge = channel
@@ -192,25 +192,31 @@ class MainActivity: FlutterFragmentActivity() {
                     val title = call.argument<String>("title")
                     val text = call.argument<String>("text") ?: ""
                     val fileName = call.argument<String>("fileName")
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        putExtra(Intent.EXTRA_SUBJECT, title)
-                        if (fileName == null) {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, text)
-                        } else {
-                            // An export, as a file: a text over 1 MB in the intent makes the system refuse it
-                            // (TransactionTooLargeException), and the clipboard as well
-                            val dir = File(cacheDir, "exports").apply { mkdirs() }
-                            val file = File(dir, File(fileName).name)
-                            file.writeText(text)
-                            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.exports", file)
-                            type = if (fileName.endsWith(".json")) "application/json" else "text/plain"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            clipData = ClipData.newRawUri(fileName, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (fileName == null) {
+                        share(title, "text/plain") { putExtra(Intent.EXTRA_TEXT, text) }
+                        result.success(null)
+                    } else {
+                        // An export, as a file: a text over 1 MB in the intent makes the system refuse it
+                        // (TransactionTooLargeException), and the clipboard as well
+                        Exports.write(applicationContext, fileName, text) { file ->
+                            runOnUiThread {
+                                try {
+                                    val uri = FileProvider.getUriForFile(this, "$packageName.exports", requireNotNull(file))
+                                    share(title, if (fileName.endsWith(".json")) "application/json" else "text/plain") {
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        clipData = ClipData.newRawUri(fileName, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    result.success(null)
+                                } catch (e: Exception) {
+                                    result.error("export", e.message, null)
+                                }
+                            }
                         }
                     }
-                    startActivity(Intent.createChooser(send, title))
+                }
+                "clearExports" -> {
+                    Exports.clear(applicationContext)
                     result.success(null)
                 }
                 "openStore" -> {
@@ -278,6 +284,11 @@ class MainActivity: FlutterFragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         WidgetBridge.launched(intent)
+    }
+
+    private fun share(title: String?, type: String, content: Intent.() -> Unit) {
+        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_SUBJECT, title).apply(content)
+        startActivity(Intent.createChooser(send, title))
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

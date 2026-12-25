@@ -46,6 +46,18 @@ Future<void> shareLink(BuildContext context, {required String title, required St
   }
 }
 
+/// Forgets the files [exportText] handed over (Android, in the app's cache): the account's is not left behind it
+Future<void> clearExports() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    return;
+  }
+  try {
+    await _channel.invokeMethod<void>('clearExports');
+  } catch (e) {
+    debugPrint('Exports not cleared: $e');
+  }
+}
+
 /// Hands [text] to the user as a file: the browser's download on the web, the share sheet on Android, iOS and macOS (to
 /// save it or send it; Android shares the file [fileName], a text over 1 MB being refused by the system), else the
 /// clipboard

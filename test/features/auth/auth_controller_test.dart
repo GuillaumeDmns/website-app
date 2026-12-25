@@ -4,6 +4,7 @@ import 'package:website_app/core/api/api_exception.dart';
 import 'package:website_app/core/api/api_providers.dart';
 import 'package:website_app/features/auth/auth_controller.dart';
 import 'package:website_app/l10n/l10n.dart';
+import 'package:flutter/services.dart';
 
 import '../../support/fake_backend.dart';
 import '../../support/memory_store.dart';
@@ -88,6 +89,30 @@ void main() {
     expect(backend.requestsTo('/api/v2/me', method: 'DELETE'), hasLength(1));
     expect(container.read(authControllerProvider), AuthStatus.guest);
     expect(store.values, isEmpty);
+  });
+
+  test("signing out and deleting the account forget its exports, still in the app's cache", () async {
+    final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    const bridge = MethodChannel('com.guillaumedamiens.live_notification/bridge');
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(bridge, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+    backend
+      ..post('/api/logout', null, status: 204)
+      ..delete('/api/v2/me');
+
+    final signedOut = testContainer(backend, refreshToken: 'stored');
+    await sessionOf(signedOut);
+    await signedOut.read(authControllerProvider.notifier).signOut();
+    expect(calls, ['clearExports']);
+
+    final deleted = testContainer(backend, refreshToken: 'stored');
+    await sessionOf(deleted);
+    await deleted.read(authControllerProvider.notifier).deleteAccount();
+    expect(calls, ['clearExports', 'clearExports']);
   });
 
   test('a lost session goes back to guest', () async {
