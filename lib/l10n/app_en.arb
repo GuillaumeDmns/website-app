@@ -41,6 +41,7 @@
   "nearbySearchedHere": "Search around this point",
   "dailyTripsTitle": "My trips",
   "dailyTripReverse": "Way back",
+  "dailyTripNoTimes": "Times unavailable",
   "dailyTripMenu": "Trip options",
   "dailyTripName": "{from} → {to}",
   "lastRideOf": "Last {mode} {line} at {time}",
