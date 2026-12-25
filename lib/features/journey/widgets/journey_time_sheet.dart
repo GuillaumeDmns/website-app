@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +105,30 @@ class _TimeSheetState extends State<_TimeSheet> {
     }
   }
 
+  /// The first digit typed on a wheel, until the second or a second later
+  ({FixedExtentScrollController wheel, int digit})? _firstDigit;
+  Timer? _digitWait;
+
+  /// A digit typed on a wheel of [count] rows: two make its value, one alone does when no other could follow (7 h,
+  /// 7 min), then the focus goes on to the next wheel, `1847` being 18:47. A second digit past the last row is a first
+  /// one again.
+  void _type(FixedExtentScrollController controller, int count, int digit, {required bool goesOn}) {
+    final first = _firstDigit;
+    final both = first?.wheel == controller ? first!.digit * 10 + digit : null;
+    final value = both != null && both < count ? both : digit;
+    // The closest row of that value: the wheel loops
+    final rows = (value - controller.selectedItem) % count;
+    controller.jumpToItem(controller.selectedItem + (rows > count / 2 ? rows - count : rows));
+    _digitWait?.cancel();
+    final whole = value == both || digit * 10 >= count;
+    _firstDigit = whole ? null : (wheel: controller, digit: digit);
+    if (!whole) {
+      _digitWait = Timer(const Duration(seconds: 1), () => _firstDigit = null);
+    } else if (goesOn) {
+      FocusManager.instance.primaryFocus?.nextFocus();
+    }
+  }
+
   /// Shows [time] on the day chips and the wheels
   void _show(DateTime time) {
     final local = time.toLocal();
@@ -131,6 +156,7 @@ class _TimeSheetState extends State<_TimeSheet> {
 
   @override
   void dispose() {
+    _digitWait?.cancel();
     _hours.dispose();
     _minutes.dispose();
     super.dispose();
@@ -193,6 +219,9 @@ class _TimeSheetState extends State<_TimeSheet> {
             keys: {
               const SingleActivator(LogicalKeyboardKey.arrowDown): () => turn(1),
               const SingleActivator(LogicalKeyboardKey.arrowUp): () => turn(-1),
+              // The digits themselves, whatever the keys typing them (Shift on a French keyboard, the numeric pad)
+              for (var digit = 0; digit < 10; digit++)
+                CharacterActivator('$digit'): () => _type(controller, count, digit, goesOn: controller == _hours),
             },
             // With a mouse too (desktop, web): Flutter drags scroll views with touch and trackpads only; a click picks
             // the row clicked

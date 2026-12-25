@@ -874,6 +874,25 @@ void main() {
     await settle(tester);
     expect(int.parse(hours().value), (before - 1) % 24);
 
+    // Typed: 1847, going on from the hours to the minutes by itself
+    SemanticsNode minutes() => tester.getSemantics(find.bySemanticsLabel(currentL10n.timeMinutes));
+    Future<void> type(String digits) async {
+      for (final digit in digits.split('')) {
+        await tester.sendKeyEvent(LogicalKeyboardKey(digit.codeUnitAt(0)), character: digit);
+        await tester.pump();
+      }
+    }
+
+    await type('1847');
+    expect((hours().value, minutes().value), ('18', '47'));
+    // On the minutes still: 7 alone is 07 at once, a digit then waits a second for the next one
+    await type('705');
+    expect(minutes().value, '05');
+    await type('3');
+    await tester.pump(const Duration(milliseconds: 1100));
+    await type('2');
+    expect(minutes().value, '02');
+
     await closeApp(tester);
     semantics.dispose();
   });
