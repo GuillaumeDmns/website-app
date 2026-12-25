@@ -200,8 +200,10 @@ Future<void> removeSavedTrip(BuildContext context, WidgetRef ref, DailyTrip trip
   final messenger = ScaffoldMessenger.of(context);
   final trips = ref.read(dailyTripsProvider.notifier);
   final at = trips.indexOf(trip);
+  // Before: its card, which gives [ref], goes with it
+  final name = _tripName(ref, trip);
   await trips.remove(trip);
-  showUndoSnackBar(messenger, currentL10n.favoriteRemovedNamed(_tripName(ref, trip)), () => trips.restore(trip, at < 0 ? 0 : at));
+  showUndoSnackBar(messenger, currentL10n.favoriteRemovedNamed(name), () => trips.restore(trip, at < 0 ? 0 : at));
 }
 
 /// The star of a stop, a line, a place or a trip: full and amber once saved, a tap saving it or taking it out
