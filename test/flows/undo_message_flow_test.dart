@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +48,24 @@ void main() {
     return store;
   }
 
+  testWidgets('a trip removed on a slow device is offered back too, its card gone meanwhile', (tester) async {
+    final store = _SlowStore({DailyTrips.key: [trip.toJson()]});
+    await pumpApp(tester, standardBackend(), store: store, position: LatLng(nation.lat, nation.lon));
+    await scrollTo(tester, find.byType(DailyTripCard));
+    await tapOn(tester, find.byTooltip(currentL10n.dailyTripMenu));
+    await tester.tap(find.text(currentL10n.favoriteRemove));
+    await settle(tester, const Duration(seconds: 1));
+    expect(find.byType(DailyTripCard), findsNothing);
+    store.written!.complete();
+    await settle(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(removedMessage(), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.undo));
+    expect(find.byType(DailyTripCard), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('the message offering to undo a deletion goes after a few seconds', (tester) async {
     final store = await removeTrip(tester);
 
@@ -84,4 +104,21 @@ void main() {
 
     await closeApp(tester);
   });
+}
+
+/// A device whose first writing of the trips waits
+class _SlowStore extends MemoryStore {
+  _SlowStore(super.initial);
+
+  Completer<void>? written;
+
+  @override
+  Future<void> writeJson(String key, Object? value) async {
+    // Not the values given at the start
+    if (key == DailyTrips.key && values.containsKey(key) && written == null) {
+      written = Completer<void>();
+      await written!.future;
+    }
+    return super.writeJson(key, value);
+  }
 }
