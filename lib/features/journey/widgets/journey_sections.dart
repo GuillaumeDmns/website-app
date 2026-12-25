@@ -13,6 +13,7 @@ import '../../../core/widgets/line_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../../bikes/bike_widgets.dart';
 import '../../daily_trips/daily_trip_widgets.dart';
+import '../../go/go_guidance.dart';
 import '../journey_labels.dart';
 import '../journey_providers.dart';
 import '../journey_retime.dart';
@@ -144,7 +145,8 @@ class JourneySectionTile extends StatelessWidget {
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.turn_right, size: 18),
+                              // GO's arrows: the way it turns, and where the walk starts
+                              leading: Icon(step.offset == 0 ? Icons.navigation_outlined : turnIcon(step.direction), size: 18),
                               title: Text(step.instruction),
                             ),
                         ],
