@@ -164,7 +164,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
             vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
     final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
     // Its journey looked for, or the line's vehicles
-    final waiting = vehicle == null && run == null && (runAsync.isLoading || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
+    final waiting = vehicle == null && run == null && (runAsync.isLoading && !runAsync.hasError || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
 
     final overlay = detail == null || line == null
         ? MapOverlay.empty
@@ -415,6 +415,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       ?vehicleLeft(ride, vehicle),
     ].join(' · ');
     final notFound = vehicle == null && run == null && !waiting;
+    // Not asked rather than not followed: offline, the server down
+    final failure = notFound ? ref.watch(vehicleRunProvider(_query)).error : null;
 
     return ListView(
       controller: PanelScrollScope.of(context),
@@ -490,6 +492,15 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         const SizedBox(height: 8),
         if (waiting)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (failure != null)
+          ErrorMessage(
+            message: failure.toString(),
+            error: failure,
+            onRetry: () {
+              ref.invalidate(vehicleRunProvider(_query));
+              ref.invalidate(lineVehiclesProvider(widget.lineId));
+            },
+          )
         else if (notFound)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),

@@ -333,6 +333,24 @@ void main() {
 
     await closeApp(tester);
   });
+
+  testWidgets("offline, a train's page says so, not that the train isn't followed; tried again on demand", (tester) async {
+    final backend = standardBackend();
+    withTheTrain(backend);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    backend.down = true;
+    await tapOn(tester, find.byType(TrainDepartureRow).first);
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    expect(find.text(currentL10n.errorServerUnreachable), findsOneWidget);
+    expect(find.text(currentL10n.vehicleRunNotFoundOf('other')), findsNothing);
+
+    backend.down = false;
+    await tapOn(tester, find.text(currentL10n.retry));
+    expect(find.text(currentL10n.errorServerUnreachable), findsNothing);
+    expect(find.byType(VehicleRide), findsOneWidget);
+    await closeApp(tester);
+  });
 }
 
 class _NotificationsOff extends GoSystemChecks {
