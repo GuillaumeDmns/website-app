@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/api_providers.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/auth/auth_controller.dart';
 import 'package:website_app/features/favorites/favorites_controller.dart';
@@ -219,6 +220,82 @@ void main() {
       await favorites.toggleStop(chatelet);
       expect(backend.requestsTo('/api/v2/me/favorites/12', method: 'DELETE'), hasLength(1));
       expect(container.read(favoritesProvider).value, isEmpty);
+    });
+
+    group('a change made before the server answers stays,', () {
+      final metro = {'id': 7, 'kind': 'LINE', 'line': metro1.toJson()};
+      final rer = {'id': 12, 'kind': 'LINE', 'line': rerA.toJson()};
+
+      /// [change] is made while the answer to the favorites asked at the start, [before] it, is on its way; [after]:
+      /// what the server gives from then on
+      Future<ProviderContainer> changedMeanwhile(
+          {required List<Object> before, required List<Object> after, required Future<void> Function(FavoritesController favorites) change}) async {
+        final answers = [before];
+        backend.on('GET', '/api/v2/me/favorites', (_) => FakeResponse(answers.isEmpty ? after : answers.removeLast()));
+        backend.on('POST', '/api/v2/me/favorites',
+            (request) => FakeResponse((request.data as Map)['kind'] == 'LINE' ? rer : {'id': 13, ...request.data as Map<String, dynamic>}, status: 201));
+        backend.delete('/api/v2/me/favorites/*');
+        backend.get('/api/v2/traffic', []);
+        final container = testContainer(backend, store: store, refreshToken: 'stored');
+        await sessionOf(container);
+        await container.read(mobilityApiProvider).traffic();
+        final held = backend.held = Completer();
+        container.listen(favoritesProvider, (_, _) {});
+        await settled();
+        expect(backend.requestsTo('/api/v2/me/favorites', method: 'GET'), hasLength(1));
+        backend.held = null;
+        await change(container.read(favoritesProvider.notifier));
+        held.complete();
+        await settled();
+        expect(backend.requestsTo('/api/v2/me/favorites', method: 'GET'), hasLength(lessThanOrEqualTo(2)));
+        return container;
+      }
+
+      Future<List<int>> stored() async => [for (final favorite in await store.readJson('favorites') as List) (favorite as Map)['id'] as int];
+
+      List<int> shown(ProviderContainer container) => [for (final favorite in container.read(favoritesProvider).value!) favorite.id];
+
+      test('a star given', () async {
+        await store.writeJson('favorites', [metro]);
+        final container = await changedMeanwhile(before: [metro], after: [metro, rer], change: (favorites) => favorites.toggleLine(rerA));
+
+        expect(shown(container), [7, 12]);
+        expect(await stored(), [7, 12]);
+      });
+
+      test('a star given without a copy on the device yet', () async {
+        final container = await changedMeanwhile(before: [metro], after: [metro, rer], change: (favorites) => favorites.toggleLine(rerA));
+
+        expect(shown(container), [7, 12]);
+        expect(await stored(), [7, 12]);
+      });
+
+      test('a favorite taken out', () async {
+        await store.writeJson('favorites', [metro, rer]);
+        final container = await changedMeanwhile(before: [metro, rer], after: [metro], change: (favorites) => favorites.toggleLine(rerA));
+
+        expect(shown(container), [7]);
+        expect(await stored(), [7]);
+      });
+
+      test('nor is another one made while they are asked again lost, without asking a third time', () async {
+        await store.writeJson('favorites', [metro]);
+        final container = await changedMeanwhile(before: [metro], after: [metro], change: (favorites) async {
+          await favorites.savePlace(FavoriteKind.home, const JourneyPlace.point(name: 'Chez moi', lat: 48.85, lon: 2.35));
+          // The second answer is late too
+          final asked = backend.held = Completer();
+          unawaited(settled().then((_) async {
+            backend.held = null;
+            await favorites.toggleLine(rerA);
+            asked.complete();
+          }));
+        });
+        await settled();
+
+        expect(shown(container), [7, 13, 12]);
+        expect(await stored(), [7, 13, 12]);
+        expect(backend.requestsTo('/api/v2/me/favorites', method: 'GET'), hasLength(2));
+      });
     });
 
     test('uploads what was saved as a guest at sign-in, drops what the server refuses', () async {

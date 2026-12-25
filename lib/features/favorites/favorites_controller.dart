@@ -62,15 +62,32 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
   /// back on the device
   int get _session => ref.read(tokenStoreProvider).session;
 
-  /// The server's favorites, kept on the device; null once signed out
+  /// Counts the changes made here (a star given or taken back, a place moved)
+  int _changes = 0;
+
+  /// The favorites once changed here: shown and kept on the device
+  Future<void> _change(List<Favorite> favorites) {
+    _changes++;
+    state = AsyncData(favorites);
+    return _cache(favorites);
+  }
+
+  /// The server's favorites, kept on the device; null once signed out. An answer asked before a change made here may
+  /// not have it: it is ignored, and they are asked once more, else what is here stays.
   Future<List<Favorite>?> _fetch() async {
     final session = _session;
-    final favorites = await ref.read(mobilityApiProvider).favorites();
-    if (_session != session) {
-      return null;
+    for (var asked = 0; asked < 2; asked++) {
+      final changes = _changes;
+      final favorites = await ref.read(mobilityApiProvider).favorites();
+      if (_session != session) {
+        return null;
+      }
+      if (_changes == changes) {
+        unawaited(_cache(favorites));
+        return favorites;
+      }
     }
-    unawaited(_cache(favorites));
-    return favorites;
+    return _current;
   }
 
   Future<void> _refresh() async {
@@ -112,8 +129,7 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
       ..._current.where((existing) => existing.id != saved.id && !(replaced && existing.kind == saved.kind)),
       saved,
     ];
-    state = AsyncData(next);
-    await _cache(next);
+    await _change(next);
   }
 
   /// What the server needs to save [favorite]
@@ -138,8 +154,7 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
       return;
     }
     final next = _current.where((existing) => existing.id != favorite.id).toList();
-    state = AsyncData(next);
-    await _cache(next);
+    await _change(next);
   }
 
   /// Puts back a favorite just removed (the server gives it a new id)
@@ -169,8 +184,7 @@ class FavoritesController extends AsyncNotifier<List<Favorite>> {
       return;
     }
     final next = [for (final existing in _current) existing.id == favorite.id ? saved : existing];
-    state = AsyncData(next);
-    await _cache(next);
+    await _change(next);
   }
 
   /// A saved place (home, work or another place) within [placeRadius] of [lat], [lon]; null without
