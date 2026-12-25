@@ -56,7 +56,17 @@ class RecentSearches extends AsyncNotifier<List<RecentSearch>> {
     }
   }
 
+  /// The searches kept, once read: one chosen before that (a search opened by another app) would replace them all
+  Future<void> _read() async {
+    try {
+      await future;
+    } catch (_) {
+      // Unreadable: nothing kept
+    }
+  }
+
   Future<void> add(RecentSearch search) async {
+    await _read();
     final next = [search, ...?state.value?.where((item) => item.key != search.key)].take(_max).toList();
     state = AsyncData(next);
     await ref.read(localStoreProvider).writeJson(_key, next.map((item) => item.toJson()).toList());
@@ -69,6 +79,7 @@ class RecentSearches extends AsyncNotifier<List<RecentSearch>> {
 
   /// Puts back what [clear] forgot, under what was chosen since
   Future<void> restore(List<RecentSearch> searches) async {
+    await _read();
     final since = state.value ?? const <RecentSearch>[];
     final next = [...since, ...searches.where((item) => since.every((other) => other.key != item.key))].take(_max).toList();
     state = AsyncData(next);

@@ -274,8 +274,10 @@ class HomeLayoutController extends AsyncNotifier<HomeLayout?> {
   /// A star just given: what it feeds comes back if the user had taken it out (a stop at the bottom, the trips,
   /// the traffic)
   Future<void> starred(String hideKey) async {
-    if (_hidden.contains(hideKey)) {
-      await _write(HomeLayout(blocks: state.value?.blocks ?? _shown, hidden: {..._hidden}..remove(hideKey)));
+    // As kept when not read yet (a page opened by its link), without waiting for the favorites as [build] may
+    final layout = state.value ?? HomeLayout.fromJson(await ref.read(localStoreProvider).readJson(key));
+    if (layout != null && layout.hidden.contains(hideKey)) {
+      await _write(HomeLayout(blocks: layout.blocks, hidden: {...layout.hidden}..remove(hideKey)));
     }
   }
 }
