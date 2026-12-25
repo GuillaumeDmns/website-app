@@ -243,7 +243,10 @@ void main() {
       final router = GoRouter.of(tester.element(find.byType(Scaffold).last));
       unawaited(router.push(line));
       await settle(tester);
-      tester.widget<RoundAction>(find.widgetWithText(RoundAction, currentL10n.timetableShort)).onPressed!();
+      // The list opens on the stop, its head maybe scrolled away
+      final timetable = find.widgetWithText(RoundAction, currentL10n.timetableShort);
+      await tester.dragUntilVisible(timetable, find.byType(LineScreen), const Offset(0, 200));
+      tester.widget<RoundAction>(timetable).onPressed!();
       await settle(tester);
       return (tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).singleWhere((chip) => chip.selected).label as Text).data!;
     }
