@@ -46,8 +46,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   final _nowRow = GlobalKey();
   Object? _scrolledFor;
 
-  static DateTime _day(DateTime time) => DateTime(time.year, time.month, time.day);
-
   void _open({String? lineId, DateTime? date}) {
     setState(() => _direction = 0);
     context.replace(Routes.timetable(widget.stopAreaId, lineId: lineId ?? widget.lineId, date: date ?? widget.date));
@@ -58,8 +56,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final theme = Theme.of(context);
     final stop = ref.watch(stopAreaProvider(widget.stopAreaId));
     final detail = stop.value;
-    final today = _day(ref.watch(nowProvider).value ?? DateTime.now());
-    final date = widget.date == null ? today : _day(widget.date!);
+    final today = dayOf(ref.watch(nowProvider).value ?? DateTime.now());
+    final date = widget.date == null ? today : dayOf(widget.date!);
     final line = detail == null
         ? null
         : detail.lines.where((line) => line.id == widget.lineId).firstOrNull ?? detail.lines.firstOrNull;
@@ -280,10 +278,9 @@ class _TimetableBody extends ConsumerWidget {
     // Hours of the service day: after midnight they go on (24, 25…) to stay after the evening
     final hours = <int, List<TimetableEntry>>{};
     for (final entry in shown.departures) {
-      final hour = entry.time.toLocal().difference(timetableKey.date).inHours;
-      hours.putIfAbsent(hour, () => []).add(entry);
+      hours.putIfAbsent(serviceHour(entry.time, timetableKey.date), () => []).add(entry);
     }
-    final currentHour = isToday ? now.difference(timetableKey.date).inHours : null;
+    final currentHour = isToday ? serviceHour(now, timetableKey.date) : null;
     final firstShownHour = currentHour == null ? null : hours.keys.where((hour) => hour >= currentHour).firstOrNull;
 
     return SliverPadding(

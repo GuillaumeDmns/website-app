@@ -44,7 +44,7 @@ class _TimeSheetState extends State<_TimeSheet> {
           ? _When.arriveBy
           : _When.leaveAt;
 
-  /// The day chosen (local, at midnight) and the time on it
+  /// The day chosen ([dayOf]) and the time on it
   late DateTime _day;
   late int _hour;
   late int _minute;
@@ -56,7 +56,7 @@ class _TimeSheetState extends State<_TimeSheet> {
     super.initState();
     // A time already chosen, else now; to the minute (a train leaves at 8:07)
     final initial = (widget.request.datetime ?? DateTime.now()).toLocal();
-    _day = DateTime(initial.year, initial.month, initial.day);
+    _day = dayOf(initial);
     _hour = initial.hour;
     _minute = initial.minute;
     _hours = FixedExtentScrollController(initialItem: _hour);
@@ -101,7 +101,7 @@ class _TimeSheetState extends State<_TimeSheet> {
   /// Shows [time] on the day chips and the wheels
   void _show(DateTime time) {
     final local = time.toLocal();
-    _day = DateTime(local.year, local.month, local.day);
+    _day = dayOf(local);
     _hour = local.hour;
     _minute = local.minute;
     // New wheels' positions: the old controllers are let go once the wheels have taken the new ones
@@ -130,10 +130,7 @@ class _TimeSheetState extends State<_TimeSheet> {
     super.dispose();
   }
 
-  DateTime get _today {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
+  DateTime get _today => dayOf(DateTime.now());
 
   DateTime get _chosen => DateTime(_day.year, _day.month, _day.day, _hour, _minute);
 

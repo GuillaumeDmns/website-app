@@ -69,6 +69,23 @@ void main() {
     });
   });
 
+  // Run with TZ=Europe/Paris to see the clocks change: without it, every day has 24 h
+  test('the days the clocks change: days of the calendar and hours of the clock, never 24 h apart', () {
+    useLocale(const Locale('fr'));
+    // 23 h, then 25 h
+    for (final day in [DateTime(2027, 3, 28), DateTime(2027, 10, 31)]) {
+      final next = DateTime(day.year, day.month, day.day + 1);
+      expect(formatDay(next, day.add(const Duration(minutes: 30))), 'demain');
+      expect(formatDay(day, next.subtract(const Duration(minutes: 30))), "aujourd'hui");
+      for (final hour in [0, 1, 3, 8, 23]) {
+        expect(serviceHour(DateTime(day.year, day.month, day.day, hour, 12).toUtc(), dayOf(day)), hour);
+      }
+      // After midnight, the hours of the service day go on
+      expect(serviceHour(DateTime(day.year, day.month, day.day + 1, 0, 41).toUtc(), dayOf(day)), 24);
+      expect(serviceHour(next.add(const Duration(hours: 1, minutes: 5)), dayOf(day)), 25);
+    }
+  });
+
   test('shows clock times in local time', () {
     expect(formatClock(DateTime(2026, 10, 10, 8, 5)), '08:05');
     expect(formatClock(DateTime(2026, 10, 10, 23, 59)), '23:59');
