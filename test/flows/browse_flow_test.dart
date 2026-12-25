@@ -293,6 +293,20 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('what is chosen there joins the recent searches, in place of none', (tester) async {
+    final store = MemoryStore({
+      'recent_searches': [
+        for (final line in [metro1, rerA, bus38]) {'line': line.toJson()},
+      ],
+    });
+    await pumpApp(tester, standardBackend(), store: store, overrides: [initialLocationProvider.overrideWithValue('/search?q=Nation')]);
+    await tapOn(tester, find.text('Châtelet (Paris)'));
+
+    expect(await store.readJson('recent_searches'), hasLength(4));
+
+    await closeApp(tester);
+  });
+
   testWidgets('without network, the last data stay with a notice', (tester) async {
     final backend = standardBackend();
     final store = await pumpApp(tester, backend);

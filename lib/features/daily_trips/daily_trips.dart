@@ -103,7 +103,17 @@ class DailyTrips extends AsyncNotifier<List<DailyTrip>> {
     }).firstOrNull;
   }
 
+  /// The trips kept, once read: changed before that (a page reloaded on the web), they would all be replaced
+  Future<void> _read() async {
+    try {
+      await future;
+    } catch (_) {
+      // Unreadable: nothing kept
+    }
+  }
+
   Future<void> save(JourneyOption journey, JourneyRequest request, {DateTime? now}) async {
+    await _read();
     final existing = find(journey);
     final trip = DailyTrip.of(journey, request, now: now ?? DateTime.now());
     final next = [
@@ -113,13 +123,17 @@ class DailyTrips extends AsyncNotifier<List<DailyTrip>> {
     await _write(next);
   }
 
-  Future<void> remove(DailyTrip trip) => _write([...?state.value?.where((other) => other.id != trip.id)]);
+  Future<void> remove(DailyTrip trip) async {
+    await _read();
+    await _write([...?state.value?.where((other) => other.id != trip.id)]);
+  }
 
   /// Where [trip] is among the saved ones, -1 when it isn't
   int indexOf(DailyTrip trip) => state.value?.indexWhere((other) => other.id == trip.id) ?? -1;
 
   /// Puts back a trip just removed, where it was ([at]: its place then), unless it is back already
   Future<void> restore(DailyTrip trip, int at) async {
+    await _read();
     final trips = [...?state.value];
     if (trips.any((other) => other.id == trip.id)) {
       return;

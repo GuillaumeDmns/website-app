@@ -150,6 +150,26 @@ void main() {
     });
   });
 
+  test('a trip saved, put back or taken out before they are read leaves the others', () async {
+    const request = JourneyRequest(from: JourneyPlace.currentLocation(), to: JourneyPlace.stopArea(name: 'Nation', id: 'IDFM:70003'));
+    final kept = [DailyTrip.of(trip, request, now: now).toJson()];
+    final other = journey([transit(saved, 480, line: rerA, from: gareDeLyon, to: nation)]);
+    Future<List<Object?>> after(Future<void> Function(DailyTrips trips) change) async {
+      final store = MemoryStore({'daily_trips': kept});
+      final container = testContainer(FakeBackend(), store: store);
+      await sessionOf(container);
+      await change(container.read(dailyTripsProvider.notifier));
+      return await store.readJson('daily_trips') as List;
+    }
+
+    expect(await after((trips) => trips.save(other, request)), hasLength(2));
+    // The same one is still saved once
+    expect(await after((trips) => trips.save(trip, request)), hasLength(1));
+    final another = DailyTrip.of(other, request, now: now.add(const Duration(minutes: 1)));
+    expect(await after((trips) => trips.restore(another, 0)), hasLength(2));
+    expect(await after((trips) => trips.remove(another)), hasLength(1));
+  });
+
   test('keeps the trips on the device, once each, and forgets them', () async {
     final store = MemoryStore();
     final container = testContainer(FakeBackend(), store: store);

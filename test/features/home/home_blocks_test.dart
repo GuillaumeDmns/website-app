@@ -119,6 +119,19 @@ void main() {
       expect(ids(container.read(homeBlocksProvider)).last, 'stop:IDFM:70001');
     });
 
+    test('a star given before it is read brings back what the user had taken out', () async {
+      final store = MemoryStore({
+        'home_blocks': const HomeLayout(blocks: [AroundBlock()], hidden: {'trips', 'traffic'}).toJson(),
+      });
+      final container = testContainer(backend, store: store);
+      await sessionOf(container);
+      await container.read(homeLayoutProvider.notifier).starred('trips');
+
+      final layout = HomeLayout.fromJson(await store.readJson('home_blocks'))!;
+      expect(ids(layout.blocks), ['around']);
+      expect(layout.hidden, {'traffic'});
+    });
+
     test('a stored page is read as it is, whatever the favorites', () async {
       await store.writeJson(HomeLayoutController.key, const HomeLayout(blocks: [TrafficBlock()]).toJson());
       await store.writeJson('favorites', [stop(-1, chatelet).toJson()]);
