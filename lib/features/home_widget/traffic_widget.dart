@@ -117,8 +117,8 @@ Future<bool> _placed() async =>
 
 /// From the app (Android): keeps the favorite lines for the widget, and shows [traffic] on it when known (the app's own
 /// `trafficProvider`: no request of its own). The lines are kept even without a widget placed, so that one placed
-/// later knows them at once.
-Future<void> syncTrafficWidget(List<Favorite> favorites, List<LineTraffic>? traffic) async {
+/// later knows them at once. [keptAt]: when the traffic dates from if it was kept for offline (`offlineProvider`).
+Future<void> syncTrafficWidget(List<Favorite> favorites, List<LineTraffic>? traffic, {DateTime? keptAt}) async {
   try {
     final lines = trafficWidgetLines(favorites);
     await HomeWidget.saveWidgetData<String>('traffic_lines', lines);
@@ -127,7 +127,7 @@ Future<void> syncTrafficWidget(List<Favorite> favorites, List<LineTraffic>? traf
     }
     final parsed = readTrafficWidgetLines(lines);
     if (traffic != null) {
-      await _save(trafficWidgetContent(parsed, traffic, DateTime.now()));
+      await _save(trafficWidgetContent(parsed, traffic, keptAt ?? DateTime.now()));
     } else if (parsed.isEmpty) {
       await _save({'traffic_rows': null, 'traffic_message': currentL10n.trafficWidgetNoLine});
     }

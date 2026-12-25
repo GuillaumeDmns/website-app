@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/mobility_api.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/home_widget/android_widgets.dart';
 import 'package:website_app/features/home_widget/traffic_widget.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -144,6 +145,16 @@ void main() {
     expect(placed.data['traffic_lines'], '');
     expect(placed.data['traffic_rows'], isNull);
     expect(placed.data['traffic_message'], currentL10n.trafficWidgetNoLine);
+  });
+
+  test('the traffic kept for offline is dated from when it was kept', () async {
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5]);
+    final keptAt = DateTime.now().subtract(const Duration(minutes: 25));
+    await syncTrafficWidget(favorites, traffic, keptAt: keptAt);
+
+    expect(widgets.data['traffic_rows'], isNotNull);
+    expect(widgets.data['traffic_updated'], formatClock(keptAt));
+    expect(widgets.data['traffic_fetched_at'], '${keptAt.millisecondsSinceEpoch}');
   });
 
   test('a tap on the widget opens the line, or the traffic page', () {

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 
 import '../support/fake_home_widget.dart';
 import '../support/memory_store.dart';
@@ -24,6 +25,23 @@ void main() {
     expect(widgets.data['traffic_lines'], startsWith('C01742|'));
     // The home page's own traffic: the widget asks nothing more
     expect(backend.requestsTo('/api/v2/traffic'), hasLength(1));
+    await closeApp(tester);
+  });
+
+  testWidgets('offline, the traffic kept on the device keeps its date on the widget', (tester) async {
+    final keptAt = DateTime.now().subtract(const Duration(minutes: 25));
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5]);
+    final backend = standardBackend();
+    final Object? traffic = (await tester.runAsync(() => backend.dio().get<Object?>('/api/v2/traffic')))!.data;
+    final store = MemoryStore({
+      ...lines([rerA, metro1]),
+      'http_cache:/api/v2/traffic?': {'at': keptAt.toIso8601String(), 'data': traffic},
+    });
+    await pumpApp(tester, backend..down = true, store: store);
+
+    expect(widgets.data['traffic_rows'], isNotNull);
+    expect(widgets.data['traffic_updated'], formatClock(keptAt));
+    expect(widgets.data['traffic_fetched_at'], '${keptAt.millisecondsSinceEpoch}');
     await closeApp(tester);
   });
 

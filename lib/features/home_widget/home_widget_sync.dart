@@ -15,6 +15,7 @@ import '../../core/api/mobility_api.dart';
 import '../../app/routes.dart';
 import '../../core/auth/token_store.dart';
 import '../../core/config.dart';
+import '../../core/offline/offline_cache.dart';
 import '../../core/platform/app_shown.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/wall_clock.dart';
@@ -78,12 +79,13 @@ Future<void> _useAppGroup() async {
   }
 }
 
-Future<void> pushDeparturesToWidget(StopDepartures departures) async {
+/// Shows [departures] on the widget; [keptAt], when they date from if they were kept for offline (`offlineProvider`)
+Future<void> pushDeparturesToWidget(StopDepartures departures, {DateTime? keptAt}) async {
   if (!homeWidgetSupported) {
     return;
   }
   try {
-    await _write(widgetData(departures, DateTime.now()));
+    await _write(widgetData(departures, keptAt ?? DateTime.now()));
   } catch (e) {
     debugPrint('Home widget update failed: $e');
   }
@@ -308,7 +310,7 @@ final widgetsOnLeavingProvider = Provider<void>((ref) {
   }
   ref.listen(appShownProvider, (_, shown) {
     if (!shown) {
-      _refreshAndroidWidgets(ref.read(mobilityApiProvider), ref.read(wallClockProvider)(), const Duration(minutes: 1));
+      _refreshAndroidWidgets(ref.read(widgetsApiProvider), ref.read(wallClockProvider)(), const Duration(minutes: 1));
     }
   });
 });
@@ -341,7 +343,7 @@ class HomeWidgetSync extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     if (widgetHost == WidgetHost.android) {
-      _refreshAndroidWidgets(ref.read(mobilityApiProvider), DateTime.now(), const Duration(minutes: 10));
+      _refreshAndroidWidgets(ref.read(widgetsApiProvider), DateTime.now(), const Duration(minutes: 10));
       return const SizedBox.shrink();
     }
     final favorite = (ref.watch(favoritesProvider).value ?? const <Favorite>[])
@@ -354,7 +356,8 @@ class HomeWidgetSync extends ConsumerWidget {
       if (departures.stop.id != _lastStop || stale) {
         _lastStop = departures.stop.id;
         _lastPush = now;
-        Future.microtask(() => pushDeparturesToWidget(departures));
+        final keptAt = ref.read(offlineProvider);
+        Future.microtask(() => pushDeparturesToWidget(departures, keptAt: keptAt));
       }
     }
     return const SizedBox.shrink();
@@ -379,7 +382,8 @@ class TrafficWidgetSync extends ConsumerWidget {
     if (favorites != null && (!identical(favorites, _lastFavorites) || !identical(traffic, _lastTraffic))) {
       _lastFavorites = favorites;
       _lastTraffic = traffic;
-      Future.microtask(() => syncTrafficWidget(favorites, traffic));
+      final keptAt = ref.read(offlineProvider);
+      Future.microtask(() => syncTrafficWidget(favorites, traffic, keptAt: keptAt));
     }
     return const SizedBox.shrink();
   }

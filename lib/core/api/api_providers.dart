@@ -77,6 +77,21 @@ final apiDioProvider = Provider<Dio>((ref) {
 
 final mobilityApiProvider = Provider<MobilityApi>((ref) => MobilityApi(ref.watch(apiDioProvider)));
 
+/// The API never given an answer kept for offline: the home screen widgets have their own copy, with its date, and an
+/// old answer taken for a new one would be said fresh there
+final widgetsApiProvider = Provider<MobilityApi>((ref) {
+  final dio = ref.watch(apiDioProvider);
+  return MobilityApi(dio.clone(
+    interceptors: Interceptors()
+      ..clear(keepImplyContentTypeInterceptor: false)
+      ..addAll([
+        for (final interceptor in dio.interceptors)
+          // Its answers are kept all the same
+          interceptor is OfflineCacheInterceptor ? InterceptorsWrapper(onResponse: interceptor.onResponse) : interceptor,
+      ]),
+  ));
+});
+
 extension CancellableApi on Ref {
   /// The API for what this provider reads itself: its requests still on their way are given up when it is disposed
   /// or built again (the page left, the text typed further, the map moved), instead of going on to the end for
