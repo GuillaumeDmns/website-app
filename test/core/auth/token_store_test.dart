@@ -7,6 +7,7 @@ import 'package:website_app/core/auth/token_store.dart';
 import 'package:website_app/features/auth/auth_controller.dart';
 
 import '../../support/fake_backend.dart';
+import '../../support/memory_store.dart';
 import '../../support/test_container.dart';
 
 /// A secure storage that can be missing or locked, as Linux's without a keyring
@@ -43,8 +44,8 @@ void main() {
   setUp(() => backend = FakeBackend()..get('/api/v2/traffic', []));
 
   /// The app's providers on [keyring]
-  Future<ProviderContainer> containerOn(_Keyring keyring) async {
-    final container = testContainer(backend, overrides: [tokenStoreProvider.overrideWithValue(TokenStore(keyring))]);
+  Future<ProviderContainer> containerOn(_Keyring keyring, {MemoryStore? store}) async {
+    final container = testContainer(backend, store: store, overrides: [tokenStoreProvider.overrideWithValue(TokenStore(keyring))]);
     await sessionOf(container);
     return container;
   }
@@ -78,6 +79,22 @@ void main() {
 
     await container.read(authControllerProvider.notifier).signOut();
     expect(container.read(tokenStoreProvider).signedIn, isFalse);
+  });
+
+  test("a keyring locked at one start doesn't lose what the account keeps on the device alone", () async {
+    final keyring = _Keyring({'dev.refresh_token': 'stored'}, readable: false, writable: false);
+    final store = MemoryStore({'account_data': true, 'daily_trips': ['trip'], 'home_blocks': ['around']});
+    final container = await containerOn(keyring, store: store);
+    expect(container.read(authControllerProvider), AuthStatus.guest);
+    expect(await store.readJson('daily_trips'), ['trip']);
+
+    // Unlocked at the next one
+    keyring
+      ..readable = true
+      ..writable = true;
+    expect((await containerOn(keyring, store: store)).read(authControllerProvider), AuthStatus.signedIn);
+    expect(await store.readJson('daily_trips'), ['trip']);
+    expect(await store.readJson('home_blocks'), ['around']);
   });
 
   test('a renewed token that could not be stored is not replaced by the one before it, used already', () async {

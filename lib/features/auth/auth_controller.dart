@@ -31,9 +31,10 @@ class AuthController extends Notifier<AuthStatus> {
     if (tokenStore.signedIn) {
       // Also for the sessions started before the mark existed
       await store.writeJson(_accountDataKey, true);
-    } else if (await store.readJson(_accountDataKey) == true) {
+    } else if (!tokenStore.unreadable && await store.readJson(_accountDataKey) == true) {
       // An account's copies without its session: brought by the transfer to a new phone, which leaves the tokens
-      // behind. They are the account's, not a guest's (its favorites have the server's ids): signing in brings them back
+      // behind. They are the account's, not a guest's (its favorites have the server's ids): signing in brings them back.
+      // (Not with a keyring locked at this start: the session is there, and the daily trips are kept nowhere else.)
       await _clearUserData();
     }
     state = tokenStore.signedIn ? AuthStatus.signedIn : AuthStatus.guest;

@@ -45,6 +45,9 @@ class TokenStore {
     return token != null && expiry != null && DateTime.now().isBefore(expiry.subtract(_expiryMargin));
   }
 
+  /// The storage could not be read ([load]): not signed in, without knowing whether there is an account
+  bool get unreadable => _storage.unreadable;
+
   Future<void> load() async {
     _refreshToken = await _storage.read(key: _refreshTokenKey);
     _guestToken = await _storage.read(key: _guestTokenKey);
@@ -94,6 +97,8 @@ class _Storage {
   final FlutterSecureStorage _device;
   final _values = <String, String?>{};
 
+  bool unreadable = false;
+
   /// Whose last value the device didn't take: its own is out of date
   final _unsaved = <String>{};
 
@@ -102,6 +107,7 @@ class _Storage {
       try {
         _values[key] = await _device.read(key: key);
       } catch (e) {
+        unreadable = true;
         _failed(e);
       }
     }
