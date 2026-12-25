@@ -113,7 +113,8 @@ class OfflineCacheInterceptor extends Interceptor {
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     // No answer at all: network down or server unreachable (not a request given up by the app itself)
-    if (err.response == null && err.type != DioExceptionType.cancel && _cacheable(err.requestOptions)) {
+    final unreachable = err.response == null && err.type != DioExceptionType.cancel;
+    if ((unreachable || _restarting(err.response)) && _cacheable(err.requestOptions)) {
       final key = _key(err.requestOptions);
       final cached = _pending[key] ?? await store.answers.read(key);
       if (cached != null) {
@@ -126,10 +127,17 @@ class OfflineCacheInterceptor extends Interceptor {
           extra: {'offlineAt': at},
         ));
       }
-      onOffline(DateTime.now());
+      if (unreachable) {
+        onOffline(DateTime.now());
+      }
     }
     handler.next(err);
   }
+
+  /// The proxy answering in place of the server, which is restarting (an update): the backend's own 503 say why, in a
+  /// `code` (a quota used up, real time down)
+  static bool _restarting(Response<dynamic>? response) =>
+      const {502, 503, 504}.contains(response?.statusCode) && (response!.data is! Map || (response.data as Map)['code'] == null);
 }
 
 /// The app's offline cache: its answers are written when the app leaves the screen (screen off, another app, a tab

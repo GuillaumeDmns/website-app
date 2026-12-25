@@ -144,6 +144,27 @@ void main() {
     await expectLater(dio.get<Object>('/api/v2/traffic'), throwsA(isA<DioException>()));
   });
 
+  test('while the server restarts, its last answers are served, dated; what it refuses itself is said', () async {
+    backend.get('/api/v2/traffic', []);
+    await dio.get<Object>('/api/v2/traffic');
+
+    // nginx's, without a code
+    backend.on('GET', '/api/v2/traffic', (_) => FakeResponse.problem(503, detail: 'The server is restarting'));
+    expect((await dio.get<Object>('/api/v2/traffic')).data, isEmpty);
+    expect(offlineSince, isNotNull);
+
+    // Nothing kept: its error, and not said offline
+    offlineSince = null;
+    backend.on('GET', '/api/v2/lines/C01371', (_) => FakeResponse.problem(503));
+    await expectLater(dio.get<Object>('/api/v2/lines/C01371'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNull);
+
+    // The server's own refusals
+    backend.on('GET', '/api/v2/traffic', (_) => FakeResponse.problem(503, code: 'quota_exhausted'));
+    await expectLater(dio.get<Object>('/api/v2/traffic'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNull);
+  });
+
   test('forgets everything at sign-out', () async {
     backend.get('/api/v2/traffic', []);
     backend.get('/api/v2/me/favorites', []);
