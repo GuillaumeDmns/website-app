@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
+import '../../core/api/request_retry.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/telemetry/telemetry.dart';
 import '../../core/utils/refresh.dart';
@@ -43,7 +44,7 @@ final journeyPlanProvider = FutureProvider.autoDispose.family<JourneyPlan, Journ
   telemetry.timing('journey', watch.elapsed);
   // Its ends named as the user chose them ("Travail", "Ma position"), the options of one way on the same lines
   return plan.copyWith(journeys: [for (final journey in withWayLines(plan.journeys)) request.namesOf(journey)]);
-});
+}, retry: neverRetry);
 
 /// Next departures of a ride's line from its boarding stop that stop at its alighting stop, with their arrival there,
 /// from the time the traveller gets there (now when null), refreshed while shown, and with the screen off while GO
@@ -128,7 +129,7 @@ final sharedJourneyProvider = FutureProvider.autoDispose.family<JourneyOption?, 
     }
   }
   return best;
-});
+}, retry: neverRetry);
 
 /// Option opened in the detail page (kept here rather than in the URL: it is a snapshot of a search)
 class SelectedJourney extends Notifier<JourneyOption?> {
