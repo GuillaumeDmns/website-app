@@ -10,16 +10,18 @@ import 'platforms.dart';
 const _channel = MethodChannel('com.guillaumedamiens.live_notification/bridge');
 
 /// Shares a link to [location] (a path of the app, e.g. `/stops/IDFM:71264`) on the web app: the system share sheet
-/// on Android, iOS, macOS and in browsers that have one, else the link is copied.
-Future<void> shareLink(BuildContext context, {required String title, required String location}) async {
+/// on Android, iOS, macOS and in browsers that have one, else the link is copied. With a [text], what is behind the link is said too, copied with
+/// it: the title, the text, then the link alone on its line.
+Future<void> shareLink(BuildContext context, {required String title, required String location, String? text}) async {
   final url = Routes.webLink(location);
+  final message = text == null ? url : '$title\n$text\n$url';
   final messenger = ScaffoldMessenger.maybeOf(context);
   var shared = false;
   if (kIsWeb) {
-    shared = await browser.share(title, url);
+    shared = await browser.share(title, url, text: text);
   } else if (hasNativeBridge) {
     try {
-      await _channel.invokeMethod<void>('share', {'title': title, 'text': '$title\n$url'});
+      await _channel.invokeMethod<void>('share', {'title': title, 'text': text == null ? '$title\n$url' : message});
       shared = true;
     } catch (e) {
       debugPrint('Share failed: $e');
@@ -29,7 +31,7 @@ Future<void> shareLink(BuildContext context, {required String title, required St
     return;
   }
   try {
-    await Clipboard.setData(ClipboardData(text: url));
+    await Clipboard.setData(ClipboardData(text: message));
     messenger?.showSnackBar(SnackBar(content: Text(currentL10n.linkCopied)));
   } catch (e) {
     // Clipboard refused (some browsers): the link to select by hand
@@ -38,7 +40,7 @@ Future<void> shareLink(BuildContext context, {required String title, required St
         context: context,
         builder: (context) => AlertDialog(
           title: Text(title),
-          content: SelectableText(url),
+          content: SelectableText(message),
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(context.l10n.close))],
         ),
       );

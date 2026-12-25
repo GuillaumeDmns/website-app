@@ -68,7 +68,7 @@ Future<void> _request() async {
 }
 
 extension type _ShareData._(JSObject _) implements JSObject {
-  external factory _ShareData({String title, String url});
+  external factory _ShareData({String title, String text, String url});
 }
 
 /// System share sheet of the browser (phones, some desktops); false when there is none or it failed
@@ -82,12 +82,14 @@ extension type _Location._(JSObject _) implements JSObject {
 /// Loads the page again: the web app's latest version
 void reload() => _location.reload();
 
-Future<bool> share(String title, String url) async {
+Future<bool> share(String title, String url, {String? text}) async {
   if (!_navigator.has('share')) {
     return false;
   }
   try {
-    await _navigator.callMethod<JSPromise<JSAny?>>('share'.toJS, _ShareData(title: title, url: url)).toDart;
+    // Without text, no such member: a null one would be shared as "null"
+    final data = text == null ? _ShareData(title: title, url: url) : _ShareData(title: title, text: text, url: url);
+    await _navigator.callMethod<JSPromise<JSAny?>>('share'.toJS, data).toDart;
     return true;
   } catch (e) {
     // Cancelled by the user counts as done
