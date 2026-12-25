@@ -133,6 +133,7 @@
       }
     }
   },
+  "searchTitle": "Recherche",
   "searchHint": "Arrêt, adresse, lieu, ligne…",
   "clear": "Effacer",
   "noResults": "Aucun résultat",

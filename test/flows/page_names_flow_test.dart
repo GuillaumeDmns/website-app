@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/page_names.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/samples.dart';
@@ -56,6 +57,31 @@ void main() {
     expect(names.last, app);
 
     expect(backend.requests.where((request) => request.path == '/api/v2/lines/${metro1.id}'), hasLength(1));
+    await closeApp(tester);
+  });
+
+  testWidgets('every page of the app has a name of its own, but the home page', (tester) async {
+    final names = windowNames(tester);
+    await pumpApp(tester, standardBackend(), overrides: [pagesNameWindowProvider.overrideWithValue(true)]);
+    final app = currentL10n.appTitle;
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    final place = JourneyPlace.stopArea(name: gareDeLyon.name, id: gareDeLyon.id, lat: gareDeLyon.lat, lon: gareDeLyon.lon);
+    for (final (page, name) in [
+      (Routes.search, currentL10n.searchTitle),
+      ('/stops/${chatelet.id}/timetable?line=${metro1.id}', '${currentL10n.scheduledTimetable} · Châtelet'),
+      (Routes.journey(JourneyRequest(from: const JourneyPlace.currentLocation(), to: place)), currentL10n.towards(gareDeLyon.name)),
+      (Routes.go, currentL10n.go),
+      (Routes.homeEdit, currentL10n.homeEdit),
+      (Routes.settings, currentL10n.settingsTitle),
+      (Routes.login, currentL10n.signInAction),
+    ]) {
+      router.go(page);
+      await settle(tester);
+      expect(names.last, '$name · $app', reason: page);
+    }
+    router.go(Routes.home);
+    await settle(tester);
+    expect(names.last, app);
     await closeApp(tester);
   });
 
