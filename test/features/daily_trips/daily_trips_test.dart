@@ -145,6 +145,19 @@ void main() {
       expect(night?.resumesAt, at(27, 25));
     });
 
+    test("the day before's rides, kept without network, say nothing once the next ones have begun", () {
+      LastTripAlert? kept(DateTime now, {ScheduledRide? next}) =>
+          lastTripAlert(trip, (ride) => RideSpan(first: scheduled(at(3, 30)), last: scheduled(at(22, 41)), next: next), now);
+
+      // The métro's first ride at 3:30, 5 min from the start: over until then
+      expect(kept(at(27, 24), next: scheduled(at(27, 30)))?.over, isTrue);
+      expect(kept(at(27, 25), next: scheduled(at(27, 30))), isNull);
+      expect(kept(at(33, 0), next: scheduled(at(27, 30))), isNull);
+      // No ride known the following days: over until 3:00 in Paris
+      expect(kept(at(24, 0))?.over, isTrue);
+      expect(kept(at(33, 0)), isNull);
+    });
+
     test('has nothing to say of lines running all night, or without their spans', () {
       expect(lastTripAlert(trip, (ride) => span(at(22, 41), next: at(23, 1)), at(22, 0)), isNull);
       expect(lastTripAlert(trip, (ride) => null, at(22, 0)), isNull);

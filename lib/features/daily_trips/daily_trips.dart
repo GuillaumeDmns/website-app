@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/api/models.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/utils/geo.dart';
+import '../../core/utils/paris_time.dart';
 import '../auth/auth_controller.dart';
 import '../journey/journey_request.dart';
 import '../journey/journey_retime.dart';
@@ -191,6 +192,14 @@ List<JourneyOption> upcomingTrips(JourneyOption trip, {required RideLookup looku
 /// Below this gap between a service day's last ride and the next day's first, the line runs all night: no last one
 const _allNight = Duration(hours: 1);
 
+/// Whether the rides after [span]'s night have begun, [offset] from the start of the trip: the span kept from the day
+/// before while the server can't be reached. It says nothing of tonight.
+bool _ofANightGone(RideSpan span, Duration offset, DateTime now) {
+  final last = span.last?.departure;
+  final next = span.next?.departure ?? (last == null ? null : nextServiceDayAfter(last));
+  return next != null && !next.subtract(offset).isAfter(now);
+}
+
 /// The latest time to leave the start of a trip tonight, from the last rides of its lines
 class LastTripAlert {
   const LastTripAlert({this.leaveBy, this.resumesAt, required this.ride, this.lastDeparture});
@@ -211,7 +220,7 @@ class LastTripAlert {
 }
 
 /// When [trip] must start at the latest tonight given the last rides of its lines ([spans], by section: null while
-/// unknown), or null when no ride has a last one (lines running all night, unknown spans). Each ride is reached from
+/// unknown), or null when no ride has a last one (lines running all night, unknown spans, or a night gone's). Each ride is reached from
 /// the start of the trip in the time its sections before take (waits aside).
 LastTripAlert? lastTripAlert(JourneyOption trip, RideSpan? Function(JourneySection ride) spans, DateTime now) {
   var offset = Duration.zero;
@@ -219,7 +228,7 @@ LastTripAlert? lastTripAlert(JourneyOption trip, RideSpan? Function(JourneySecti
   for (final section in trip.sections) {
     if (section.kind == SectionKind.transit) {
       final span = spans(section);
-      if (span != null) {
+      if (span != null && !_ofANightGone(span, offset, now)) {
         legs.add((ride: section, offset: offset, span: span));
       }
     }
