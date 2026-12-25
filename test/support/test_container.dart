@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/api_providers.dart';
+import 'package:website_app/core/api/request_retry.dart';
 import 'package:website_app/core/config.dart';
 import 'package:website_app/core/storage/local_store.dart';
 import 'package:website_app/features/auth/auth_controller.dart';
@@ -18,7 +19,7 @@ ProviderContainer testContainer(FakeBackend backend, {MemoryStore? store, String
   FlutterSecureStorage.setMockInitialValues({refreshTokenKey: ?refreshToken});
   backend.post('/api/auth/guest', {'jwt': 'guest-token', 'expiresIn': 2592000});
   backend.post('/api/token/refresh', {'jwt': 'access-token', 'refreshToken': 'next-refresh-token', 'expiresIn': 3600});
-  final container = ProviderContainer(overrides: [
+  final container = ProviderContainer(retry: retryRequest, overrides: [
     dioFactoryProvider.overrideWithValue(backend.dio),
     localStoreProvider.overrideWithValue(store ?? MemoryStore()),
     ...overrides,

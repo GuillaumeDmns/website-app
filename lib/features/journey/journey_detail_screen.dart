@@ -12,6 +12,7 @@ import '../../core/map/map_overlay.dart';
 import '../../core/platform/share.dart';
 import '../../core/utils/colors.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
 import '../go/go_controller.dart';
@@ -81,7 +82,17 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
             alignment: Alignment.centerLeft,
             child: IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: back),
           ),
-          if (shared != null && shared.isLoading)
+          if (shared case AsyncValue(:final error?, isLoading: false))
+            // Why, with what helps (signing in once a guest's searches of the day are used), not "not found"
+            ErrorMessage(
+              message: error.toString(),
+              error: error,
+              onRetry: () {
+                ref.invalidate(journeyPlanProvider);
+                ref.invalidate(sharedJourneyProvider(widget.query));
+              },
+            )
+          else if (shared != null && shared.isLoading)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
