@@ -2,10 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/favorites/favorites_screen.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
+import 'package:website_app/features/search/recent_searches.dart';
+import 'package:website_app/features/search/search_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../support/memory_store.dart';
@@ -77,6 +80,50 @@ void main() {
     for (final text in ['Ma pharmacie', 'Châtelet', metro1.label, currentL10n.favoritesTrips]) {
       await expectInFavorites(tester, text);
     }
+
+    await closeApp(tester);
+  });
+
+  testWidgets('before typing, what is starred is listed once, not among the recent searches too', (tester) async {
+    PlaceResult place(PlaceType type, String id, String name, double lat, double lon) =>
+        PlaceResult(type: type, id: id, name: name, lat: lat, lon: lon);
+    // As the search page keeps them, the starred ones chosen a few meters from their place for the pharmacy
+    final doubles = [
+      RecentSearch.place(place(PlaceType.stopArea, chatelet.id, 'Châtelet', chatelet.lat, chatelet.lon)),
+      const RecentSearch.line(metro1),
+      RecentSearch.place(place(PlaceType.poi, 'osm:N4001', 'Pharmacie des Halles', 48.85971, 2.34701)),
+    ];
+    final others = [
+      RecentSearch.place(place(PlaceType.stopArea, nation.id, 'Nation', nation.lat, nation.lon)),
+      const RecentSearch.line(rerA),
+    ];
+    final favorites = [
+      Favorite(id: -1, kind: FavoriteKind.stop, label: 'Châtelet', lat: chatelet.lat, lon: chatelet.lon, stopAreaId: chatelet.id, stop: chatelet),
+      const Favorite(id: -2, kind: FavoriteKind.line, line: metro1),
+      const Favorite(id: -3, kind: FavoriteKind.place, label: 'Pharmacie des Halles', lat: 48.8597, lon: 2.347),
+    ];
+    Finder inSearch(String text) => find.descendant(of: find.byType(SearchScreen), matching: find.text(text));
+    Future<MemoryStore> open(List<RecentSearch> recents) async {
+      final store = await pumpApp(tester, standardBackend(), store: MemoryStore({
+        'favorites': [for (final favorite in favorites) favorite.toJson()],
+        'recent_searches': [for (final recent in recents) recent.toJson()],
+      }));
+      await tapOn(tester, find.text(currentL10n.homeSearchHint));
+      return store;
+    }
+
+    final store = await open([...doubles, ...others]);
+    for (final text in ['Châtelet', metro1.label, 'Pharmacie des Halles', currentL10n.recent, 'Nation', rerA.label]) {
+      expect(inSearch(text), findsOneWidget, reason: text);
+    }
+    // Only hidden: still kept, for the day the star is taken off
+    expect('${store.values['recent_searches']}', contains(chatelet.id));
+    await closeApp(tester);
+
+    // Nothing else searched: no title over nothing
+    await open(doubles);
+    expect(inSearch('Châtelet'), findsOneWidget);
+    expect(inSearch(currentL10n.recent), findsNothing);
 
     await closeApp(tester);
   });
