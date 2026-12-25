@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/utils/paris_time.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/day_chips.dart';
 import '../../../l10n/l10n.dart';
@@ -44,7 +45,7 @@ class _TimeSheetState extends State<_TimeSheet> {
           ? _When.arriveBy
           : _When.leaveAt;
 
-  /// The day chosen ([dayOf]) and the time on it
+  /// The day chosen ([dayOf]) and the time on it, a clock's in Paris
   late DateTime _day;
   late int _hour;
   late int _minute;
@@ -55,7 +56,7 @@ class _TimeSheetState extends State<_TimeSheet> {
   void initState() {
     super.initState();
     // A time already chosen, else now; to the minute (a train leaves at 8:07)
-    final initial = (widget.request.datetime ?? DateTime.now()).toLocal();
+    final initial = parisTime(widget.request.datetime ?? DateTime.now());
     _day = dayOf(initial);
     _hour = initial.hour;
     _minute = initial.minute;
@@ -100,10 +101,10 @@ class _TimeSheetState extends State<_TimeSheet> {
 
   /// Shows [time] on the day chips and the wheels
   void _show(DateTime time) {
-    final local = time.toLocal();
-    _day = dayOf(local);
-    _hour = local.hour;
-    _minute = local.minute;
+    final clock = parisTime(time);
+    _day = dayOf(clock);
+    _hour = clock.hour;
+    _minute = clock.minute;
     // New wheels' positions: the old controllers are let go once the wheels have taken the new ones
     final (hours, minutes) = (_hours, _minutes);
     _hours = FixedExtentScrollController(initialItem: _hour);
@@ -130,9 +131,9 @@ class _TimeSheetState extends State<_TimeSheet> {
     super.dispose();
   }
 
-  DateTime get _today => dayOf(DateTime.now());
+  DateTime get _today => dayOf(parisTime(DateTime.now()));
 
-  DateTime get _chosen => DateTime(_day.year, _day.month, _day.day, _hour, _minute);
+  DateTime get _chosen => parisInstant(_day.year, _day.month, _day.day, _hour, _minute);
 
   String _dayWords(BuildContext context) {
     final days = _day.difference(_today).inDays;

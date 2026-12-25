@@ -6,6 +6,7 @@ import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/widgets/day_chips.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/widgets/ui.dart';
@@ -28,8 +29,7 @@ void main() {
   FakeBackend backend() {
     final backend = standardBackend();
     backend.on('GET', '/api/v2/stops/IDFM:70001/timetable', (request) {
-      final now = DateTime.now();
-      final day = DateTime(now.year, now.month, now.day);
+      final day = todayAt(0);
       return FakeResponse(Timetable(stop: chatelet, line: rerA, date: day, directions: [
         TimetableDirection(name: 'Fontenay-sous-Bois', departures: [
           for (var minutes = 5 * 60 + 30; minutes < 25 * 60; minutes += 10)
@@ -78,7 +78,7 @@ void main() {
 
     // Tomorrow's
     await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final tomorrow = parisTime(DateTime.now()).add(const Duration(days: 1));
     expect(fake.requestsTo('/api/v2/stops/IDFM:70001/timetable').last.queryParameters['date'],
         '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}');
 
@@ -86,7 +86,7 @@ void main() {
   });
 
   // Days of 23 and of 25 h: a train at 8:12 read 7:12 or 9:12, and "Demain" kept today
-  for (final today in [DateTime(2027, 3, 28, 12), DateTime(2027, 10, 31, 12)]) {
+  for (final today in [parisInstant(2027, 3, 28, 12), parisInstant(2027, 10, 31, 12)]) {
     testWidgets('the day the clocks change, the hours a clock shows and the next day ($today)', (tester) async {
       final fake = standardBackend()
         ..on('GET', '/api/v2/stops/IDFM:70001/timetable', (request) => FakeResponse(Timetable(
@@ -98,7 +98,7 @@ void main() {
                   // The night before the change, the morning after it, then after midnight
                   for (final (day, hour, minute) in [(0, 0, 41), (0, 8, 12), (1, 0, 34)])
                     TimetableEntry(
-                      time: DateTime(today.year, today.month, today.day + day, hour, minute).toUtc(),
+                      time: parisInstant(today.year, today.month, today.day + day, hour, minute),
                       destination: 'Fontenay-sous-Bois',
                     ),
                 ]),

@@ -12,8 +12,8 @@ bool showsLate(Duration off, {bool delayed = false}) => off >= shownOffset || (d
 bool showsEarly(Duration off) => off <= -shownOffset;
 
 /// The app's one rule for a time moved by the real time, everywhere one is shown (a station's board, a vehicle's stops,
-/// the notification of a departure followed, GO): the minutes between the clocks [planned] and [time] print (local
-/// time, to the minute), late above 0, early below; 0 when shown on time: less than [shownOffset] off and not
+/// the notification of a departure followed, GO): the minutes between the clocks [planned] and [time] print (to
+/// the minute), late above 0, early below; 0 when shown on time: less than [shownOffset] off and not
 /// [delayed] (the RER A's +45 s, 21:07:41 then 21:08:26, is on time), or both printing the same minute. A delay said
 /// in words (`3 min de retard`) says these minutes: what the two clocks shown differ by.
 int movedMinutes(DateTime time, DateTime? planned, {bool delayed = false}) {
@@ -32,8 +32,8 @@ int movedMinutes(DateTime time, DateTime? planned, {bool delayed = false}) {
 DateTime shownTime(DateTime time, DateTime? planned, {bool delayed = false}) =>
     planned != null && movedMinutes(time, planned, delayed: delayed) == 0 ? planned : time;
 
-/// The minute a clock prints for [time]: its local time without the seconds
+/// The minute a clock prints for [time], without the seconds: the same one in every time zone
 DateTime _printedMinute(DateTime time) {
-  final local = time.toLocal();
-  return local.subtract(Duration(seconds: local.second, milliseconds: local.millisecond, microseconds: local.microsecond));
+  final utc = time.toUtc();
+  return utc.subtract(Duration(seconds: utc.second, milliseconds: utc.millisecond, microseconds: utc.microsecond));
 }

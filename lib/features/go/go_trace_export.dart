@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../core/api/models.dart';
 import '../../core/platform/share.dart';
 import '../../core/storage/local_store.dart';
+import '../../core/utils/paris_time.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../l10n/l10n.dart';
@@ -180,7 +181,7 @@ class _SessionTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
     final clock = DateFormat.Hm(l10n.localeName);
-    final when = '${formatDay(summary.start, DateTime.now())} · ${clock.format(summary.start)}–${clock.format(summary.end)}'
+    final when = '${formatDay(summary.start, DateTime.now())} · ${clock.format(parisTime(summary.start))}–${clock.format(parisTime(summary.end))}'
         ' · ${formatDuration(summary.end.difference(summary.start).inSeconds)}';
     final route = [?summary.from, ?summary.to].join(' → ');
     // GO following it now in green, mistakes marked in the warning color: the sessions worth exporting
@@ -191,7 +192,7 @@ class _SessionTile extends StatelessWidget {
     ];
     return ListTile(
       onTap: onTap,
-      title: Text(route.isEmpty ? clock.format(summary.start) : route, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: Text(route.isEmpty ? clock.format(parisTime(summary.start)) : route, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

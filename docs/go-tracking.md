@@ -474,7 +474,7 @@ before boarding on its own, never waiting for a departure gone minutes ago witho
 trace reached it, on board within 4 min of the departure taken leaving and off no earlier than 2 min before it was due
 at the alighting stop (10 December: off at 9:07:39 on a rough fix for a train arriving at 9:09:56), and on board each
 ride the departure the user took (`taken` events, else `traces/expected.json`, written by hand: per session a `note`, `taken` per ride step by
-train number or local time, and `taps` for traces older than the `choose` events). Run it before committing a change
+train number or time in Paris, and `taps` for traces older than the `choose` events). Run it before committing a change
 to GO:
 
 ```bash

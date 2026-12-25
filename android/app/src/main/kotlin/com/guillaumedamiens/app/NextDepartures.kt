@@ -154,7 +154,10 @@ class NextDepartures : HomeWidgetProvider() {
         return when {
             timeLeft && minutes < 1 -> context.getString(R.string.widget_soon)
             timeLeft && minutes < 60 -> context.getString(R.string.widget_minutes, minutes)
-            else -> DateFormat.getTimeFormat(context).format(Date(departure.at))
+            // The time of Paris wherever the device is, as in the app (`parisTime`)
+            else -> DateFormat.getTimeFormat(context)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("Europe/Paris") }
+                .format(Date(departure.at))
         }
     }
 

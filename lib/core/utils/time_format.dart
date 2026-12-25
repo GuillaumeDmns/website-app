@@ -4,11 +4,12 @@ import 'package:intl/intl.dart';
 
 import '../../l10n/l10n.dart';
 import '../api/models.dart';
+import 'paris_time.dart';
 
-/// `08:05` in local time
+/// `08:05`, the time of Paris wherever the device is ([parisTime])
 String formatClock(DateTime time) {
-  final local = time.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  final clock = parisTime(time);
+  return '${clock.hour.toString().padLeft(2, '0')}:${clock.minute.toString().padLeft(2, '0')}';
 }
 
 /// Short label of a departure as shown in lists, on the app's one scale of nearness: `À quai` (`À l'arrêt` for a bus,
@@ -91,25 +92,25 @@ extension RoundedMinutes on Duration {
 String formatFare(int cents) =>
     NumberFormat.currency(locale: currentL10n.localeName, symbol: '€', decimalDigits: 2).format(cents / 100);
 
-/// The day of [time] on the calendar, at midnight UTC: a day more is then always 24 h more, the days the clocks change
-/// too (23 or 25 h long on the device's clock)
+/// The day of [time] on the calendar (an instant's: of its [parisTime]), at midnight UTC: a day more is then always 24 h
+/// more, the days the clocks change too (23 or 25 h long)
 DateTime dayOf(DateTime time) => DateTime.utc(time.year, time.month, time.day);
 
-/// The hour a clock shows at [time], counted from the service day [day] ([dayOf]): after midnight they go on (24, 25…)
+/// The hour a clock shows in Paris at [time], counted from the service day [day] ([dayOf]): after midnight they go on (24, 25…)
 int serviceHour(DateTime time, DateTime day) {
-  final local = time.toLocal();
-  return dayOf(local).difference(day).inDays * 24 + local.hour;
+  final clock = parisTime(time);
+  return dayOf(clock).difference(day).inDays * 24 + clock.hour;
 }
 
-/// `sam. 3 oct.` (`Sat, Oct 3`), or `aujourd'hui` / `demain`
+/// `sam. 3 oct.` (`Sat, Oct 3`), or `aujourd'hui` / `demain`: the day it is in Paris
 String formatDay(DateTime time, DateTime now) {
-  final local = time.toLocal();
-  return switch (dayOf(local).difference(dayOf(now)).inDays) {
+  final clock = parisTime(time);
+  return switch (dayOf(clock).difference(dayOf(parisTime(now))).inDays) {
     0 => currentL10n.today,
     1 => currentL10n.tomorrow,
-    _ => DateFormat.MMMEd(currentL10n.localeName).format(local),
+    _ => DateFormat.MMMEd(currentL10n.localeName).format(clock),
   };
 }
 
-/// `11 oct. 2026` (`Oct 11, 2026`), in local time
-String formatShortDate(DateTime time) => DateFormat.yMMMd(currentL10n.localeName).format(time.toLocal());
+/// `11 oct. 2026` (`Oct 11, 2026`), in Paris
+String formatShortDate(DateTime time) => DateFormat.yMMMd(currentL10n.localeName).format(parisTime(time));
