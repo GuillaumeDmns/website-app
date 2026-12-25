@@ -7,11 +7,11 @@ import 'package:flutter/foundation.dart';
 import '../config.dart';
 import 'answers_store.dart';
 
-/// The offline cache's answers in files of their own, in the app's cache folder ([answersFolder]); [earlier]: where the
-/// app's versions before them kept them
-AnswersStore? answerFiles(AnswersStore earlier) {
+/// Answers in files of their own, in the folder [name] of the app's cache ([answersFolder]), none longer than
+/// [maxLength]; [earlier]: where the app's versions before them kept them
+AnswersStore? answerFiles(String name, {AnswersStore? earlier, int maxLength = AnswersStore.maxLength}) {
   try {
-    return AnswerFiles(answersFolder(), earlier: earlier);
+    return AnswerFiles(answersFolder(name), earlier: earlier, maxLength: maxLength);
   } catch (e) {
     debugPrint('No folder for the answers: $e');
     return null;
@@ -22,9 +22,10 @@ AnswersStore? answerFiles(AnswersStore earlier) {
 /// written whole again at each change: sixty answers in it were as many times all of them as the app left the screen,
 /// and each step of GO, which keeps its session there, wrote them all once more.
 class AnswerFiles implements AnswersStore {
-  AnswerFiles(this.folder, {this.earlier});
+  AnswerFiles(this.folder, {this.earlier, this.maxLength = AnswersStore.maxLength});
 
   final Directory folder;
+  final int maxLength;
 
   /// Read until the first answers are kept here, then forgotten
   AnswersStore? earlier;
@@ -43,9 +44,9 @@ class AnswerFiles implements AnswersStore {
 
   @override
   Future<void> save(Map<String, KeptAnswer> answers) async {
-    final path = folder.path;
+    final (path, longest) = (folder.path, maxLength);
     try {
-      await Isolate.run(() => _save(path, answers));
+      await Isolate.run(() => _save(path, answers, longest));
     } catch (e) {
       debugPrint('Answers not kept: $e');
       return;
@@ -99,11 +100,11 @@ KeptAnswer? _read(String path, String key) {
   return json is Map && json['key'] == key ? AnswersStore.decoded(json) : null;
 }
 
-void _save(String path, Map<String, KeptAnswer> answers) {
+void _save(String path, Map<String, KeptAnswer> answers, int longest) {
   final folder = Directory(path)..createSync(recursive: true);
   final written = <String>[];
   for (final MapEntry(:key, :value) in answers.entries) {
-    if (AnswersStore.encoded(value, key: key) case final text?) {
+    if (AnswersStore.encoded(value, key: key, longest: longest) case final text?) {
       final file = _pathOf(path, key);
       // Whole or not at all: the system may stop the app meanwhile
       File('$file.tmp')
@@ -123,15 +124,15 @@ void _save(String path, Map<String, KeptAnswer> answers) {
   }
 }
 
-/// The app's cache folder on this device, which the system may empty when it lacks room: a file gone is an answer the
+/// The folder [name] of the app's cache on this device, which the system may empty when it lacks room: a file gone is an answer the
 /// app doesn't have
 @visibleForTesting
-Directory answersFolder({Map<String, String>? environment}) {
+Directory answersFolder(String name, {Map<String, String>? environment}) {
   final variables = environment ?? Platform.environment;
   final home = variables['HOME'] ?? '';
-  final name = '${AppConfig.storagePrefix}offline';
+  final own = '${AppConfig.storagePrefix}$name';
   Directory under(String folder, [String? app]) =>
-      Directory([folder, ?app, name].join(Platform.pathSeparator));
+      Directory([folder, ?app, own].join(Platform.pathSeparator));
   if (Platform.isAndroid) {
     // Flutter's temporary folder is `code_cache`, emptied at each update of the app: `cache` is beside it
     final temporary = Directory.systemTemp;

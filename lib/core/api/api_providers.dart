@@ -11,6 +11,7 @@ import '../offline/offline_cache.dart';
 import '../platform/app_shown.dart';
 import '../utils/refresh.dart';
 import '../utils/wall_clock.dart';
+import '../storage/local_store.dart';
 import 'auth_api.dart';
 import 'auth_interceptor.dart';
 import 'client_headers.dart';
@@ -75,7 +76,7 @@ final apiDioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
-final mobilityApiProvider = Provider<MobilityApi>((ref) => MobilityApi(ref.watch(apiDioProvider)));
+final mobilityApiProvider = Provider<MobilityApi>((ref) => MobilityApi(ref.watch(apiDioProvider), network: ref.watch(localStoreProvider).network));
 
 extension CancellableApi on Ref {
   /// The API for what this provider reads itself: its requests still on their way are given up when it is disposed
@@ -92,6 +93,10 @@ extension CancellableApi on Ref {
         invalidateSelf();
       }
     });
-    return watch(mobilityApiProvider).cancelledWith(cancelToken, onFresh: freshFor, onUnreachable: () => unreachable = true);
+    return watch(mobilityApiProvider).cancelledWith(cancelToken, onFresh: freshFor, onUnreachable: () => unreachable = true, onChanged: () {
+      if (mounted) {
+        invalidateSelf();
+      }
+    });
   }
 }

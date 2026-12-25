@@ -51,8 +51,14 @@ class OfflineCacheInterceptor extends Interceptor {
 
   static final _excluded = RegExp(r'/(vehicles|run|departed|rides(?!/span)|bikes|search|reverse)\b|^/api/v2/(nearby|stops|line-paths/bus)$|^/api/v2/me(/export|/api-tokens)?$');
 
+  /// Among a request's `extra`: its answer is kept elsewhere (`NetworkAnswers`)
+  static const keptApart = 'keptApart';
+
   static bool _cacheable(RequestOptions options) =>
-      options.method == 'GET' && options.path.startsWith('/api/v2/') && !_excluded.hasMatch(options.path);
+      options.method == 'GET' &&
+      options.path.startsWith('/api/v2/') &&
+      !_excluded.hasMatch(options.path) &&
+      options.extra[keptApart] != true;
 
   static String _key(RequestOptions options) => '${options.uri.path}?${options.uri.query}';
 

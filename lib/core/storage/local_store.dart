@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import 'answer_files_stub.dart' if (dart.library.io) 'answer_files_io.dart';
 import 'answers_store.dart';
+import 'network_answers.dart';
 
 /// Small JSON documents kept on the device (cache of the favorites, recent searches). Works on every platform
 /// (localStorage on the web). Failures are ignored: it is only a cache. Keys get [AppConfig.storagePrefix].
@@ -16,7 +17,13 @@ class LocalStore {
   final SharedPreferencesAsync _preferences;
 
   /// Where the backend's answers are kept for the offline mode: files of their own, among the documents on the web
-  late final AnswersStore answers = answerFiles(LocalAnswers(this)) ?? LocalAnswers(this);
+  late final AnswersStore answers = answerFiles('offline', earlier: LocalAnswers(this)) ?? LocalAnswers(this);
+
+  /// The map of the network; null on the web, whose browser keeps it itself
+  late final NetworkAnswers? network = switch (answerFiles('network', maxLength: NetworkAnswers.maxLength)) {
+    final files? => NetworkAnswers(files),
+    null => null,
+  };
 
   static String _stored(String key) => '${AppConfig.storagePrefix}$key';
 

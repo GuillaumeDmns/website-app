@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
+import '../offline/offline_cache.dart';
+import '../storage/network_answers.dart';
 import 'api_exception.dart';
 import 'fresh_answers.dart';
 import 'models.dart';
 
 /// Backend mobility endpoints (`/api/v2`).
 class MobilityApi {
-  MobilityApi(this._dio, {this.cancelToken, this.onFresh, this.onUnreachable});
+  MobilityApi(this._dio, {this.cancelToken, this.onFresh, this.onUnreachable, this.network, this.onChanged});
 
   final Dio _dio;
 
@@ -21,10 +25,16 @@ class MobilityApi {
   /// Told of a read the server couldn't be reached for (not a journey search, which only goes on a gesture)
   final void Function()? onUnreachable;
 
+  /// The map of the network kept on the device, null where there is no such place (the web)
+  final NetworkAnswers? network;
+
+  /// Told that a part of the map of the network given as kept has changed since: to be read again
+  final void Function()? onChanged;
+
   /// The same API whose reads (GET) are given up when [cancelToken] is cancelled: those of a page left, of a text
   /// typed further, of a part of the map moved away from. What changes something on the server always goes through.
-  MobilityApi cancelledWith(CancelToken cancelToken, {void Function(Duration maxAge)? onFresh, void Function()? onUnreachable}) =>
-      MobilityApi(_dio, cancelToken: cancelToken, onFresh: onFresh, onUnreachable: onUnreachable);
+  MobilityApi cancelledWith(CancelToken cancelToken, {void Function(Duration maxAge)? onFresh, void Function()? onUnreachable, void Function()? onChanged}) =>
+      MobilityApi(_dio, cancelToken: cancelToken, onFresh: onFresh, onUnreachable: onUnreachable, network: network, onChanged: onChanged);
 
   ApiException _failure(DioException error) {
     if (error.response == null && error.type != DioExceptionType.cancel && error.requestOptions.path != _journeys) {
@@ -51,10 +61,10 @@ class MobilityApi {
           {'minLat': minLat, 'minLon': minLon, 'maxLat': maxLat, 'maxLon': maxLon, 'limit': limit});
 
   /// The paths of every metro, RER, train, tram and cable car line: the network under the map's stops
-  Future<List<LinePaths>> guidedLinePaths() => _getList('/api/v2/line-paths', LinePaths.fromJson);
+  Future<List<LinePaths>> guidedLinePaths() => _getNetwork('/api/v2/line-paths', LinePaths.fromJson);
 
   /// Every station of the metro, RER, train, tram and cable car lines, with those lines only (GTFS)
-  Future<List<StopAreaSummary>> stations() => _getList('/api/v2/stations', StopAreaSummary.fromJson);
+  Future<List<StopAreaSummary>> stations() => _getNetwork('/api/v2/stations', StopAreaSummary.fromJson);
 
   /// The paths of the bus lines crossing a box (at most 0.1° a side), cut to it
   Future<List<LinePaths>> busLinePaths(double minLat, double minLon, double maxLat, double maxLon) =>
@@ -290,6 +300,63 @@ class MobilityApi {
     } on DioException catch (e) {
       throw _failure(e);
     }
+  }
+
+  /// A part of the map of the network: as kept from an earlier start of the app, at once, and asked again behind it
+  /// ([onChanged] when it isn't the latest any more), else from the backend
+  Future<List<T>> _getNetwork<T>(String path, T Function(Map<String, dynamic>) fromJson) async {
+    final network = this.network;
+    if (network == null) {
+      return _getList(path, fromJson);
+    }
+    if (await network.read(path) case (:final etag, :final body)) {
+      try {
+        final kept = await _parseApart(body, fromJson);
+        if (network.asked.add(path)) {
+          unawaited(_askNetwork(network, path, etag: etag).then((changed) => changed == null ? null : onChanged?.call(), onError: (Object _) {
+            // Without network: the next start asks
+          }));
+        }
+        return kept;
+      } catch (e) {
+        debugPrint('$path kept but not read: $e');
+      }
+    }
+    network.asked.add(path);
+    try {
+      return _parse((await _askNetwork(network, path))!, fromJson);
+    } on DioException catch (e) {
+      network.asked.remove(path);
+      throw _failure(e);
+    }
+  }
+
+  static List<T> _parse<T>(List<Object?> body, T Function(Map<String, dynamic>) fromJson) =>
+      [for (final item in body) fromJson(item! as Map<String, dynamic>)];
+
+  /// Off the screen's thread: the app is starting. (Static: what is sent there must hold nothing of the API.)
+  static Future<List<T>> _parseApart<T>(List<Object?> body, T Function(Map<String, dynamic>) fromJson) =>
+      compute((body) => _parse(body, fromJson), body);
+
+  /// The backend's latest [path], kept; null when it still is the one of [etag] (304, without a body). Not given up with
+  /// the provider: it is for the next start too.
+  Future<List<Object?>?> _askNetwork(NetworkAnswers network, String path, {String? etag}) async {
+    final response = await _dio.get<Object?>(
+      path,
+      options: Options(
+        headers: {'If-None-Match': ?etag},
+        extra: {OfflineCacheInterceptor.keptApart: true},
+        validateStatus: (status) => status == 200 || status == 304 && etag != null,
+      ),
+    );
+    final body = response.data;
+    if (response.statusCode == 304 || body is! List<Object?>) {
+      return null;
+    }
+    if (response.headers.value('etag') case final latest?) {
+      await network.save(path, latest, body);
+    }
+    return body;
   }
 
   Future<List<String>> _getStrings(String path) async {
