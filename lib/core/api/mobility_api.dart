@@ -145,12 +145,14 @@ class MobilityApi {
     }
   }
 
-  /// Scheduled departures of [lineId] from [stopAreaId] over the service day [date] (today when null)
+  /// Scheduled departures of [lineId] from [stopAreaId] over the service day [date] (the one running now when null), up
+  /// to the last one of the night, as [stopServiceHours]
   Future<Timetable> timetable(String stopAreaId, String lineId, {DateTime? date}) =>
       _get('/api/v2/stops/${Uri.encodeComponent(stopAreaId)}/timetable', Timetable.fromJson, {
         'lineId': lineId,
         if (date != null)
           'date': '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+        'serviceDay': true,
       });
 
   /// First and last departures of the lines of [stopAreaId] over the service day [date] (the one running now when null),
