@@ -206,6 +206,12 @@ class _Suggestions extends ConsumerWidget {
     ];
     final recents = (ref.watch(recentSearchesProvider).value ?? const <RecentSearch>[])
         .where((recent) => !isPicking || recent.place != null)
+        // Listed once: not what is starred, just above (kept for the day its star is taken off)
+        .where((recent) => switch (recent.place) {
+              final place? when place.type == PlaceType.stopArea => stops.every((favorite) => favorite.stopAreaId != place.id),
+              final place? => ref.read(favoritesProvider.notifier).placeFavorite(place.lat, place.lon) == null,
+              null => lines.every((line) => line.id != recent.line?.id),
+            })
         .toList();
 
     return ListView(
