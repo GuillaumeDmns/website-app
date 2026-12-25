@@ -9,6 +9,9 @@ on:
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
+# These jobs only read the repository
+permissions:
+  contents: read
 jobs:
   test:
     name: Test
@@ -52,11 +55,9 @@ jobs:
           flutter pub get
           dart run build_runner build -d
       - name: Integration tests (Linux app)
-        # One file at a time: started for a second file in the same run, the Linux app never connects
-        run: |
-          for test in integration_test/*_test.dart; do
-            xvfb-run -a flutter test "$test" -d linux
-          done
+        # One file per run: started for a second one, the Linux app never connects. Not device_heading_test.dart: it needs
+        # a phone's compass, and the app was built and started once more to skip it
+        run: xvfb-run -a flutter test integration_test/app_test.dart -d linux
 
   web:
     name: Build web
@@ -114,7 +115,7 @@ jobs:
       - name: Gradle build cache
         # The compiled plugins (Kotlin, Java) come back from ~/.gradle/caches, saved with it
         run: mkdir -p ~/.gradle && echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
-      # Signed with the debug key here: the upload key stays off GitHub until the Play Store (android/key.properties).
+      # Signed with the debug key here: the release key is only given to the releases (release.yml).
       # arm64 only (every phone of the last years): one Dart AOT compilation and one native maplibre instead of three.
       # The releases (release.yml) keep the three architectures.
       - name: Android (prod)
