@@ -66,7 +66,7 @@ class VehicleScreen extends ConsumerStatefulWidget {
   final String? towards;
   final bool follow;
 
-  /// The user said they are in it ("Je suis à bord"): they may be told when to get off
+  /// The user said they are in it, or picked it at the platform [at] ("Je suis à bord"): they may be told when to get off
   final bool aboard;
   final LineSummary? line;
 
@@ -171,9 +171,9 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         : track?.stateAt(now) ??
             vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
     final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
-    // In it ("Je suis à bord"): told when to get off at one of its next stops
+    // In it ("Je suis à bord"): told when to get off at one of its next stops. Picked at the platform, once it is there
     final boarded = !widget.aboard || detail == null ? null : getOffRide(ride, placed?.vehicle ?? vehicle, detail);
-    final getOff = boarded != null && branch != null && getOffStops(boarded).isNotEmpty
+    final getOff = boarded != null && branch != null && mayBeAboard(boarded, widget.at) && getOffStops(boarded).isNotEmpty
         ? () => _getOff(detail!, branch, boarded, (placed?.vehicle ?? vehicle)?.destination ?? run?.destination)
         : null;
     // Its journey looked for, or the line's vehicles

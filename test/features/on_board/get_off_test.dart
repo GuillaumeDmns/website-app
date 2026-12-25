@@ -68,6 +68,17 @@ void main() {
     expect(journeyTo(waiting, 1)!.sections.single.from!.stopAreaId, chatelet.id);
   });
 
+  test('picked at the platform: in it once it stands there or has left, never on its way to it', () {
+    // Nation's platform: the train comes from Gare de Lyon, stands there, has left it
+    expect(mayBeAboard(ride(2, 1.4), nation.id), isFalse);
+    expect(mayBeAboard(ride(2, 2), nation.id), isTrue);
+    expect(mayBeAboard(ride(3, 2.5), nation.id), isTrue);
+    // Its first stop, not left yet; its stops served not given; found on board, without a platform
+    expect(mayBeAboard(ride(0, -0.001), chatelet.id), isTrue);
+    expect(mayBeAboard(RideData(stops: ride(0, null).stops.sublist(2), at: -0.6), chatelet.id), isTrue);
+    expect(mayBeAboard(ride(2, 1.4), null), isTrue);
+  });
+
   test('the stops it served unknown: the stop it left put in front, from the vehicle', () {
     // Only its next stops, as without its journey: between Châtelet, left at 8:00, and Gare de Lyon
     final next = RideData(stops: [for (final stop in ride(0, null).stops.skip(1)) stop], at: -0.6);

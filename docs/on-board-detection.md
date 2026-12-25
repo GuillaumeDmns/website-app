@@ -171,7 +171,8 @@ Tried and left out, no gain on the whole: keeping a vehicle the real time no lon
 
 Once the user has opened their vehicle from the page (its address says `aboard=1`), its page offers "Me prévenir de
 descendre" first, the one green action (decided on 21 December 2026: a button then the list, GO's screen, from "Je suis à
-bord" only). A sheet lists its next stops with when it gets there (`chooseGetOff`); the one chosen starts GO:
+bord" only). A train picked at the platform (`still`) offers it too, once it stands there or has left (`mayBeAboard`):
+before, GO would have the user board it at an earlier stop. A sheet lists its next stops with when it gets there (`chooseGetOff`); the one chosen starts GO:
 
 - **The journey** (`getOffJourney`): a single ride on the vehicle, from the stop it last left (or stands at, or its first
   one while it hasn't left it) to the one chosen, at the real time's times, on its branch's path. When the ride lacks the
