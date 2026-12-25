@@ -241,7 +241,7 @@ class _BlockRow extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
                     if (block is StopBlock)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -260,7 +260,7 @@ class _BlockRow extends ConsumerWidget {
                         ),
                       )
                     else
-                      Text(blockHint(context, block), maxLines: 2, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+                      Text(blockHint(context, block), style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
                   ],
                 ),
               ),

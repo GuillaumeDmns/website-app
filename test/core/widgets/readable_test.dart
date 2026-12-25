@@ -14,6 +14,7 @@ import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/features/journey/widgets/journey_timeline.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
+import 'package:website_app/features/vehicle/vehicle_ride.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../../support/android_text_scaler.dart';
@@ -46,6 +47,31 @@ void main() {
     await tester.pumpWidget(page(const TimelineRow(color: Colors.red, time: '00:43', child: Text('Châtelet'))));
     expect(linesOf(tester, '00:43'), 1);
   });
+
+  for (final large in [false, true]) {
+    testWidgets("a vehicle's stops say their whole name in the height of their row${large ? ' with a large text' : ''}", (tester) async {
+      const names = ['Champs-Élysées - Clemenceau', 'Palais Royal - Musée du Louvre', 'Nation'];
+      await tester.pumpWidget(page(
+        SingleChildScrollView(
+          child: VehicleRide(
+            ride: RideData(stops: [for (final name in names) RideStop(stopId: name, name: name, time: DateTime.utc(2026, 12, 25, 18, 10))]),
+            color: Colors.amber,
+            mode: TransportMode.metro,
+            now: DateTime.utc(2026, 12, 25, 18),
+          ),
+        ),
+        large: large,
+        width: large ? 412 : 320,
+      ));
+
+      final rows = [for (final name in names) tester.getCenter(find.text(name)).dy];
+      expect(rows[1] - rows[0], closeTo(rows[2] - rows[1], 0.1), reason: 'the rail keeps its steps');
+      for (final name in names) {
+        final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: find.text(name), matching: find.byType(RichText)));
+        expect(paragraph.didExceedMaxLines, isFalse, reason: name);
+      }
+    });
+  }
 
   testWidgets('a round action says its whole name with a large text', (tester) async {
     await tester.pumpWidget(page(RoundAction(icon: Icons.schedule, label: 'Fiche horaire', onPressed: () {}), width: 110));
