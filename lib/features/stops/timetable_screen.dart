@@ -69,7 +69,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final theme = Theme.of(context);
     final stop = ref.watch(stopAreaProvider(widget.stopAreaId));
     final detail = stop.value;
-    final today = dayOf(parisTime(ref.watch(nowProvider).value ?? DateTime.now()));
+    // The service day: after midnight the night's last trains are still today's, until 3:00
+    final today = serviceDayAt(ref.watch(nowProvider).value ?? DateTime.now());
     final date = widget.date == null ? today : dayOf(widget.date!);
     final line = detail == null
         ? null
@@ -219,7 +220,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             _TimetableBody(
               key: ValueKey('${line.id}|$date'),
               timetableKey: timetableKey!,
-              isToday: date == today,
+              today: today,
               direction: shown,
               nowRow: _nowRow,
               onLoaded: () {
@@ -247,14 +248,14 @@ class _TimetableBody extends ConsumerWidget {
   const _TimetableBody({
     super.key,
     required this.timetableKey,
-    required this.isToday,
+    required this.today,
     required this.direction,
     required this.nowRow,
     required this.onLoaded,
   });
 
   final TimetableKey timetableKey;
-  final bool isToday;
+  final DateTime today;
   final int direction;
   final GlobalKey nowRow;
   final VoidCallback onLoaded;
@@ -282,6 +283,7 @@ class _TimetableBody extends ConsumerWidget {
     final theme = Theme.of(context);
     final shown = data.directions[direction];
     final now = ref.watch(nowProvider).value ?? DateTime.now();
+    final isToday = timetableKey.date == today;
     final next = isToday ? shown.departures.where((entry) => entry.time.isAfter(now)).firstOrNull : null;
 
     // Destinations other than the main one get a letter, explained below the grid
@@ -311,7 +313,7 @@ class _TimetableBody extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, now)),
+              context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, today)),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),

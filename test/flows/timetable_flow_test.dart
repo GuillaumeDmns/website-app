@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +9,6 @@ import 'package:website_app/app/routes.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/paris_time.dart';
-import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/core/widgets/day_chips.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/core/widgets/ui.dart';
@@ -79,7 +80,7 @@ void main() {
 
     // Tomorrow's
     await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
-    final tomorrow = parisTime(DateTime.now()).add(const Duration(days: 1));
+    final tomorrow = serviceDayAt(DateTime.now()).add(const Duration(days: 1));
     expect(fake.requestsTo('/api/v2/stops/IDFM:70001/timetable').last.queryParameters['date'],
         '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}');
 
@@ -93,7 +94,7 @@ void main() {
         TimetableDirection towards(String name) => TimetableDirection(name: name, departures: [
               TimetableEntry(time: day.add(const Duration(hours: 12)), destination: name),
             ]);
-        final today = dayOf(parisTime(DateTime.now()));
+        final today = serviceDayAt(DateTime.now());
         final asked = DateTime.parse('${request.queryParameters['date'] ?? today.toIso8601String().substring(0, 10)}T00:00:00Z');
         return FakeResponse(Timetable(stop: chatelet, line: rerA, date: day, directions: [
           if (request.queryParameters['lineId'] == metro1.id) ...[towards('La Défense'), towards('Nation')]
@@ -128,6 +129,74 @@ void main() {
       ),
     );
     expect(chosen(), currentL10n.towards('La Défense'));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('after midnight the timetable is still the night\'s, up to its last trains, until 3:00', (tester) async {
+    // 0:05 in Paris on the 26th: the last trains of the 25th are to come
+    final midnight = parisInstant(2026, 12, 26, 0, 5);
+    final clock = StreamController<DateTime>();
+    addTearDown(clock.close);
+    final fake = standardBackend()
+      ..on('GET', '/api/v2/stops/IDFM:70001/timetable', (request) {
+        final day = DateTime.parse('${request.queryParameters['date']}T00:00:00Z');
+        return FakeResponse(Timetable(stop: chatelet, line: rerA, date: day, directions: [
+          TimetableDirection(name: 'Fontenay-sous-Bois', departures: [
+            for (final (after, hour, minute) in [(0, 6, 10), (0, 23, 50), (1, 0, 3), (1, 0, 20), (1, 0, 49)])
+              TimetableEntry(time: parisInstant(day.year, day.month, day.day + after, hour, minute), destination: 'Fontenay-sous-Bois'),
+          ]),
+        ]).toJson());
+      });
+    await pumpApp(tester, fake, overrides: [
+      initialLocationProvider.overrideWithValue(Routes.timetable(chatelet.id, lineId: rerA.id)),
+      nowProvider.overrideWith((ref) => clock.stream),
+    ]);
+    clock.add(midnight);
+    await settle(tester);
+
+    Map<String, dynamic> asked() => fake.requestsTo('/api/v2/stops/IDFM:70001/timetable').last.queryParameters;
+    Color? colorOf(String minute) => tester
+        .widget<Text>(find.descendant(of: find.byType(TimetableScreen), matching: find.textContaining(RegExp('^$minute\$'))).first)
+        .style
+        ?.color;
+    // The whole service day of the 25th, "Aujourd'hui" by its chip and over its hours
+    expect(asked(), containsPair('date', '2026-12-25'));
+    expect(asked(), containsPair('serviceDay', true));
+    expect(tester.widget<DayChips>(find.byType(DayChips)).day, DateTime.utc(2026, 12, 25));
+    expect(tester.widget<DayChips>(find.byType(DayChips)).today, DateTime.utc(2026, 12, 25));
+    expect(find.text(currentL10n.timetableCount(5, currentL10n.today)), findsOneWidget);
+    // The 0:03 is gone, the 0:20 is the next one, the 0:49 to come
+    final scheme = Theme.of(tester.element(find.byType(TimetableScreen))).colorScheme;
+    expect(colorOf('03')?.withValues(alpha: 1), scheme.onSurfaceVariant);
+    expect(colorOf('20'), scheme.onPrimary);
+    expect(colorOf('49'), isNull);
+    expect(find.text(currentL10n.timetableHour('00')).hitTestable(), findsOneWidget);
+
+    // "Demain" is the day already begun for the calendar
+    await tapOn(tester, find.text(currentL10n.timeTomorrowCapital));
+    expect(asked(), containsPair('date', '2026-12-26'));
+    expect(find.text(currentL10n.timetableCount(5, currentL10n.tomorrow)), findsOneWidget);
+    await tapOn(tester, find.text(currentL10n.timeTodayCapital));
+    expect(asked(), containsPair('date', '2026-12-26'), reason: 'the 25th is kept');
+    expect(tester.widget<DayChips>(find.byType(DayChips)).day, DateTime.utc(2026, 12, 25));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('left open through the night, the timetable goes on to the next day at 3:00', (tester) async {
+    final clock = StreamController<DateTime>();
+    addTearDown(clock.close);
+    final fake = backend();
+    await pumpApp(tester, fake, overrides: [
+      initialLocationProvider.overrideWithValue(Routes.timetable(chatelet.id, lineId: rerA.id)),
+      nowProvider.overrideWith((ref) => clock.stream),
+    ]);
+    for (final (hour, minute, date) in [(2, 59, '2026-12-25'), (3, 0, '2026-12-26')]) {
+      clock.add(parisInstant(2026, 12, 26, hour, minute));
+      await settle(tester);
+      expect(fake.requestsTo('/api/v2/stops/IDFM:70001/timetable').last.queryParameters['date'], date);
+    }
 
     await closeApp(tester);
   });
