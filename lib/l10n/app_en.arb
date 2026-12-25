@@ -209,6 +209,7 @@
   "journeyNotFound": "Journey not found or already gone",
   "searchAgain": "Search again",
   "co2": "{grams} g CO₂",
+  "journeyShareRide": "Towards {destination} at {time} from {stop}",
   "journeyShareTitle": "Journey {from} → {to}",
   "go": "GO",
   "goResume": "Resume GO",

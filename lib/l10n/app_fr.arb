@@ -554,6 +554,20 @@
       }
     }
   },
+  "journeyShareRide": "Direction {destination} à {time} depuis {stop}",
+  "@journeyShareRide": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "stop": {
+        "type": "String"
+      }
+    }
+  },
   "journeyShareTitle": "Itinéraire {from} → {to}",
   "@journeyShareTitle": {
     "placeholders": {
