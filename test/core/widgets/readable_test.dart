@@ -27,8 +27,8 @@ void main() {
     await initializeDateFormatting();
   });
 
-  Widget page(Widget child, {bool large = true, double width = 380}) => MediaQuery(
-        data: MediaQueryData(textScaler: large ? const AndroidTextScaler() : TextScaler.noScaling),
+  Widget page(Widget child, {bool large = true, double width = 380, Size screen = const Size(412, 915)}) => MediaQuery(
+        data: MediaQueryData(size: screen, textScaler: large ? const AndroidTextScaler() : TextScaler.noScaling),
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           locale: const Locale('fr'),
@@ -180,9 +180,14 @@ void main() {
       LineDeparturesRow(now: now, row: LineDepartures(line: rerA, destination: destination, departures: [next])),
       TrainDepartureRow(now: now, line: rerA, destination: destination, departure: next.copyWith(mission: 'QIKY')),
     ]) {
-      for (final large in [true, false]) {
-        await tester.pumpWidget(ProviderScope(child: page(row, large: large)));
-        expect(tester.widget<Text>(find.text(destination)).maxLines, large ? 2 : 1, reason: '${row.runtimeType}');
+      // With a large text, on a usual phone, on a small one
+      for (final (large, screen, lines) in [
+        (true, const Size(412, 915), 2),
+        (false, const Size(412, 915), 1),
+        (false, const Size(320, 640), 2),
+      ]) {
+        await tester.pumpWidget(ProviderScope(child: page(row, large: large, screen: screen, width: screen.width - 32)));
+        expect(tester.widget<Text>(find.text(destination)).maxLines, lines, reason: '${row.runtimeType} $screen');
         expect(tester.takeException(), isNull);
       }
     }
