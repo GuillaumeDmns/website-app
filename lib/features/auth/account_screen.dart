@@ -9,6 +9,7 @@ import '../../core/api/models.dart';
 import '../../core/platform/share.dart';
 import '../../core/widgets/async_view.dart';
 import '../../l10n/l10n.dart';
+import 'account_photo.dart';
 import 'api_tokens_section.dart';
 import 'auth_controller.dart';
 
@@ -151,7 +152,7 @@ class _SignedInState extends ConsumerState<_SignedIn> {
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: CircleAvatar(child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase())),
+          leading: const AccountAvatar(size: 40),
           title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: account.firstName != null && account.email != null ? Text(account.email!) : null,
         ),
