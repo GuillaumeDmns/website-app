@@ -12,6 +12,7 @@ import '../../l10n/l10n.dart';
 import '../location/location_providers.dart';
 import '../platform/app_attention.dart';
 import '../platform/app_shown.dart';
+import '../platform/reduced_motion.dart';
 import '../utils/geo.dart';
 import '../utils/refresh.dart';
 import 'base_map_style.dart';
@@ -87,6 +88,9 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   /// A camera animation runs until this timer ends: the glide and the panel's moves wait for it (a move would stop it)
   Timer? _animation;
 
+  /// The device asks for less motion ([reducedMotion]): the camera goes where it has to at once
+  bool _reducedMotion = false;
+
   /// What moves on its own ([PinMotion]: a line's vehicles, the camera following one) is moved at each step of this
   /// timer, as often as it moves half a pixel on the screen ([MapMotion]), the camera and the vehicles in the same
   /// frame of the map; only while the app is on screen and someone looks at it ([_motionAllowed])
@@ -136,6 +140,19 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     });
   }
 
+  /// The camera to [update] ([padding] with it) in an animation, or at once when the device asks for less motion
+  void _moveTo(MapController? controller, Duration duration, EdgeInsets padding, CameraUpdate update) {
+    if (_reducedMotion) {
+      _animation?.cancel();
+      _animation = null;
+      _cameraPadding = padding;
+      unawaited(controller?.moveCamera(update));
+      return;
+    }
+    _animating(duration, padding);
+    unawaited(controller?.animateCamera(update, animation: CameraAnimation.ease(duration: duration)));
+  }
+
   static Geographic _geo(LatLng point) => Geographic(lon: point.longitude, lat: point.latitude);
 
   void _frame(MapOverlay overlay) {
@@ -159,19 +176,16 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     _framedFit = overlay.fit;
     // Where the panel goes to rest: the page just changed, the sheet is on its way
     final padding = framePadding(_restingPanel, _height);
-    _animating(const Duration(milliseconds: 500), padding);
+    const duration = Duration(milliseconds: 500);
     if (overlay.fit.length == 1) {
-      unawaited(controller.animateCamera(
+      _moveTo(controller, duration, padding,
         // North up: only a follow turns the map
         CameraUpdate.position(center: _geo(overlay.fit.single), zoom: 16, bearing: 0, pitch: 0, padding: padding),
-        animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
-      ));
+      );
       return;
     }
-    unawaited(controller.animateCamera(
-      CameraUpdate.bounds(_bounds(overlay.fit), bearing: 0, pitch: 0, padding: padding, maxZoom: 17),
-      animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
-    ));
+    _moveTo(controller, duration, padding,
+        CameraUpdate.bounds(_bounds(overlay.fit), bearing: 0, pitch: 0, padding: padding, maxZoom: 17));
   }
 
   /// The map opens on the user and the stops closest to them ([MapOverlay.opening]), once: a stop to go to in sight,
@@ -179,11 +193,8 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   void _frameOpening(MapController controller, List<LatLng> points) {
     _openingDone = true;
     final padding = framePadding(_restingPanel, _height);
-    _animating(const Duration(milliseconds: 500), padding);
-    unawaited(controller.animateCamera(
-      CameraUpdate.bounds(_bounds(points), bearing: 0, pitch: 0, padding: padding, maxZoom: 17),
-      animation: const CameraAnimation.ease(duration: Duration(milliseconds: 500)),
-    ));
+    _moveTo(controller, const Duration(milliseconds: 500), padding,
+        CameraUpdate.bounds(_bounds(points), bearing: 0, pitch: 0, padding: padding, maxZoom: 17));
   }
 
   /// "Ma position": the user in the middle of the part of the map above the panel, closer when zoomed out far
@@ -196,11 +207,8 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     _openingDone = true;
     const duration = Duration(milliseconds: 500);
     final padding = framePadding(_restingPanel, _height);
-    _animating(duration, padding);
-    unawaited(controller.animateCamera(
-      CameraUpdate.position(center: _geo(user), zoom: math.max(controller.camera?.zoom ?? 16, 15), padding: padding),
-      animation: const CameraAnimation.ease(duration: duration),
-    ));
+    _moveTo(controller, duration, padding,
+        CameraUpdate.position(center: _geo(user), zoom: math.max(controller.camera?.zoom ?? 16, 15), padding: padding));
   }
 
   /// The points' bounds, at least about 300 m wide so that close points aren't zoomed in too much
@@ -241,6 +249,10 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     if (shown != null && shown.sameView(view)) {
       return;
     }
+    // Less motion asked: the camera stays until the user is well away from its middle, then goes there at once
+    if (_reducedMotion && motion == null && shown != null && !shown.farFrom(view)) {
+      return;
+    }
     _shown = view;
     _followPadding = followPadding(_livePanel, _height, overhead: view.overhead);
     // Moving on its own: the motion's steps take the camera with it
@@ -250,7 +262,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       return;
     }
     // A small step (the smoothed position, the compass): glided to, step by step
-    if (shown != null && shown.closeTo(view)) {
+    if (!_reducedMotion && shown != null && shown.closeTo(view)) {
       _camera ??= shown;
       _target = view;
       if (_glide == null) {
@@ -264,8 +276,10 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     _camera = view;
     _target = view;
     final padding = followPadding(_restingPanel, _height, overhead: view.overhead);
-    _animating(duration, padding);
-    unawaited(controller.animateCamera(
+    _moveTo(
+      controller,
+      duration,
+      padding,
       CameraUpdate.position(
         center: _geo(view.position),
         zoom: view.zoom,
@@ -273,8 +287,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
         pitch: view.pitch,
         padding: padding,
       ),
-      animation: const CameraAnimation.ease(duration: duration),
-    ));
+    );
     if (motion != null) {
       _planMotion();
     }
@@ -378,7 +391,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     final last = _lastGlide;
     _lastGlide = now;
     final pixels = metersBetween(camera.position, target.position) / MapMotion.metersPerPixel(target.position.latitude, target.zoom);
-    final close = pixels <= 2;
+    final close = pixels <= 2 || _reducedMotion;
     final shown = close ? target : camera.glideTo(target, last == null ? 1 / 60 : math.min(0.1, now.difference(last).inMicroseconds / 1e6));
     _camera = shown;
     _shown = target;
@@ -506,11 +519,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     if (_ready) {
       const duration = Duration(milliseconds: 500);
       final padding = framePadding(_restingPanel, _height);
-      _animating(duration, padding);
-      unawaited(_controller?.animateCamera(
-        CameraUpdate.position(bearing: 0, pitch: 0, padding: padding),
-        animation: const CameraAnimation.ease(duration: duration),
-      ));
+      _moveTo(_controller, duration, padding, CameraUpdate.position(bearing: 0, pitch: 0, padding: padding));
     }
   }
 
@@ -522,11 +531,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
     }
     const duration = Duration(milliseconds: 300);
     final padding = _cameraPadding;
-    _animating(duration, padding);
-    unawaited(controller.animateCamera(
-      CameraUpdate.position(bearing: 0, padding: padding),
-      animation: const CameraAnimation.ease(duration: duration),
-    ));
+    _moveTo(controller, duration, padding, CameraUpdate.position(bearing: 0, padding: padding));
   }
 
   void _recenter() {
@@ -617,7 +622,10 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
 
   @override
   Widget build(BuildContext context) {
-    final (:overlay, :user, :accuracy) = watchMapView(ref);
+    final (overlay: shown, :user, :accuracy) = watchMapView(ref);
+    _reducedMotion = reducedMotion(context);
+    // Turned and tilted by the phone in the hand, the map is all motion: from above, north up
+    final overlay = _reducedMotion && shown.follow != null ? shown.withFollow(shown.follow!.steady) : shown;
     // Off screen nothing is drawn, and a window left for an hour moves nothing (its vehicles are no longer asked)
     final allowed = ref.watch(appShownProvider) && ref.watch(attendedProvider.select((attention) => attention != Attention.gone));
     if (allowed != _motionAllowed) {
@@ -654,11 +662,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
           // In the middle of the part of the map above the panel, not behind its edge
           const duration = Duration(milliseconds: 500);
           final padding = framePadding(_restingPanel, _height);
-          _animating(duration, padding);
-          unawaited(_controller?.animateCamera(
-            CameraUpdate.position(center: _geo(position), zoom: 16, padding: padding),
-            animation: const CameraAnimation.ease(duration: duration),
-          ));
+          _moveTo(_controller, duration, padding, CameraUpdate.position(center: _geo(position), zoom: 16, padding: padding));
         }
       }
     });
