@@ -918,11 +918,17 @@ void main() {
     await tapOn(tester, find.text(currentL10n.goThere));
 
     expect(find.text(currentL10n.noJourneyFound), findsOneWidget);
+    // An hour before now is passed: not offered, it would search the same again
+    expect(find.text(currentL10n.journeyEarlier), findsNothing);
     await tapOn(tester, find.text(currentL10n.journeyLater));
     final datetime = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String);
     expect(datetime.difference(DateTime.now()).inMinutes, inInclusiveRange(55, 61));
     // Nothing avoided: not offered
     expect(find.text(currentL10n.searchEveryMode), findsNothing);
+    // An hour later still: back to it with "Plus tôt"
+    await tapOn(tester, find.text(currentL10n.journeyLater));
+    await tapOn(tester, find.text(currentL10n.journeyEarlier));
+    expect(DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String), datetime);
 
     await closeApp(tester);
   });
@@ -934,6 +940,7 @@ void main() {
     ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.journey(JourneyRequest(
           from: JourneyPlace.stopArea(name: chatelet.name, id: chatelet.id, lat: chatelet.lat, lon: chatelet.lon),
           to: JourneyPlace.stopArea(name: nation.name, id: nation.id, lat: nation.lat, lon: nation.lon),
+          datetime: DateTime.now().add(const Duration(hours: 5)),
         )));
     await settle(tester);
     // An overflow would fail the test

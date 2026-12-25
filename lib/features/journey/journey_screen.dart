@@ -197,6 +197,7 @@ class JourneyScreen extends ConsumerWidget {
                         request.copyWith(datetime: () => cursor.datetime, arriveBy: cursor.arriveBy),
                       ),
                       onEveryMode: request.modes.isEmpty ? null : () => _update(context, request.copyWith(modes: const {})),
+                      searchedAt: request.datetime ?? now,
                       onShift: (by) => _update(
                         context,
                         request.copyWith(datetime: () => (request.datetime ?? DateTime.now()).add(by)),
@@ -524,6 +525,7 @@ class _Results extends StatelessWidget {
     required this.onSelect,
     required this.onOpen,
     required this.onPage,
+    required this.searchedAt,
     required this.onShift,
     this.onEveryMode,
     this.onChoose,
@@ -548,6 +550,13 @@ class _Results extends StatelessWidget {
   final ValueChanged<JourneyOption> onOpen;
   final ValueChanged<PageCursor> onPage;
 
+  /// The time searched for
+  final DateTime searchedAt;
+
+  /// Whether searching at [time] is another search: a time passed goes back to now ([JourneyRequest.withoutPastTime]),
+  /// "Plus tôt" to one would do nothing
+  bool _ahead(DateTime time) => !time.isBefore(now.subtract(const Duration(minutes: 1)));
+
   /// Moves the search in time (no result: an hour earlier or later)
   final ValueChanged<Duration> onShift;
 
@@ -561,6 +570,7 @@ class _Results extends StatelessWidget {
     if (plan.journeys.isEmpty) {
       // Nothing at this time (the night, mostly): another time in one tap
       final hour = DateTime.now().hour;
+      const before = Duration(hours: -1);
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 28, 12, 24),
         child: Column(
@@ -574,11 +584,12 @@ class _Results extends StatelessWidget {
               alignment: WrapAlignment.center,
               spacing: 8,
               children: [
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.chevron_left, size: 18),
-                  label: Text(context.l10n.journeyEarlier),
-                  onPressed: () => plan.earlier != null ? onPage(plan.earlier!) : onShift(const Duration(hours: -1)),
-                ),
+                if (_ahead(plan.earlier?.datetime ?? searchedAt.add(before)))
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.chevron_left, size: 18),
+                    label: Text(context.l10n.journeyEarlier),
+                    onPressed: () => plan.earlier != null ? onPage(plan.earlier!) : onShift(before),
+                  ),
                 OutlinedButton.icon(
                   iconAlignment: IconAlignment.end,
                   icon: const Icon(Icons.chevron_right, size: 18),
@@ -649,11 +660,11 @@ class _Results extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            if (plan.earlier != null)
+            if (plan.earlier case final earlier? when _ahead(earlier.datetime))
               TextButton.icon(
                 icon: const Icon(Icons.keyboard_arrow_up),
                 label: Text(context.l10n.earlier),
-                onPressed: () => onPage(plan.earlier!),
+                onPressed: () => onPage(earlier),
               ),
             const Spacer(),
             if (plan.later != null)
