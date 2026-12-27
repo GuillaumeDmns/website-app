@@ -242,10 +242,16 @@ void main() {
     await tapOn(tester, find.text(currentL10n.next));
     await tapOn(tester, find.text(currentL10n.next));
     expect(find.text(currentL10n.welcomePlacesTitle), findsOneWidget);
+    // Where someone lives never goes to the phone's log (a bug report holds it)
+    final log = <String?>[];
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => log.add(message);
     await tapOn(tester, find.text(currentL10n.home));
     await tester.enterText(find.byType(TextField), 'rivoli');
     await settle(tester);
     await tapOn(tester, find.text('10 Rue de Rivoli (Paris)'));
+    debugPrint = print;
+    expect(log.where((message) => message!.contains(RegExp(r'48[.,]\d+'))), isEmpty);
 
     final saved = find.text(currentL10n.favoriteSaved(currentL10n.home));
     expect(saved, findsOneWidget);
