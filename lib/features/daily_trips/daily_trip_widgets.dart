@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../app/routes.dart';
 import '../go/go_controller.dart';
+import '../go/widgets/go_top_bar.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
@@ -350,6 +351,19 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
     }
   }
 
+  /// GO on [journey], the trip as the card shows it: opened as it is when it follows this trip already, asking first
+  /// when it follows another one (as a journey's detail does)
+  Future<void> _go(JourneyOption journey, JourneyRequest request) async {
+    final followed = ref.read(goControllerProvider)?.journey;
+    if (followed == null || !sameTrip(followed, journey)) {
+      if (followed != null && !await confirmGoReplace(context) || !mounted) {
+        return;
+      }
+      ref.read(goControllerProvider.notifier).start(journey, request);
+    }
+    context.push(Routes.go);
+  }
+
   Future<void> _remove() => removeSavedTrip(context, ref, widget.trip);
 
   /// The departures of [journey]'s first ride, as [upcomingTrips] asks them: why it has none to give
@@ -505,8 +519,7 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                   style: FilledButton.styleFrom(minimumSize: const Size(60, 44), padding: const EdgeInsets.symmetric(horizontal: 18)),
                   onPressed: !known ? openDetail : () {
                     HapticFeedback.mediumImpact();
-                    ref.read(goControllerProvider.notifier).start(next, trip.request);
-                    context.push(Routes.go);
+                    _go(next, trip.request);
                   },
                   child: Text(context.l10n.go),
                 ),

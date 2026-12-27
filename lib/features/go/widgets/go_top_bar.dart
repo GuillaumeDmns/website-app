@@ -221,3 +221,19 @@ Future<void> confirmGoStop(BuildContext context, WidgetRef ref) async {
 /// GO over: its page leaves for the one GO was launched from (a journey's detail, a daily trip, the page under GO's
 /// bar), home when it was opened alone (a link, the app's start)
 void leaveGo(GoRouter router) => router.canPop() ? router.pop() : router.go(Routes.home);
+
+/// "Remplacer le trajet suivi ?": GO follows another trip, which starting this one ends
+Future<bool> confirmGoReplace(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.goReplaceQuestion),
+        content: Text(context.l10n.goReplaceText),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(MaterialLocalizations.of(context).cancelButtonLabel)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.goReplace)),
+        ],
+      ),
+    ) ??
+    false;
