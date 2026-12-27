@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/api/models.dart';
+import '../../core/utils/geo.dart';
 import '../../core/utils/mode_kind.dart';
 import '../../l10n/l10n.dart';
 
@@ -45,9 +46,10 @@ class JourneyPlace {
       return JourneyPlace.stopArea(name: name ?? param, id: param);
     }
     final parts = param.split(',');
-    final lat = parts.length == 2 ? double.tryParse(parts[0]) : null;
-    final lon = parts.length == 2 ? double.tryParse(parts[1]) : null;
-    return lat == null || lon == null ? null : JourneyPlace.point(name: name ?? currentL10n.pointOnMap, lat: lat, lon: lon);
+    final position = parts.length == 2 ? positionOf(parts[0], parts[1]) : null;
+    return position == null
+        ? null
+        : JourneyPlace.point(name: name ?? currentL10n.pointOnMap, lat: position.latitude, lon: position.longitude);
   }
 
   @override
