@@ -150,6 +150,23 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the position refused to the app: said before anything else, one tap from allowing it', (tester) async {
+    final checks = _SystemChecks(GoSystemIssue.notificationsOff, denied: true);
+    await pumpApp(tester, standardBackend(), overrides: [
+      goControllerProvider.overrideWith(() => _FollowedJourney(followed(const GoProgress(step: 0, phase: GoPhase.moving)))),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+      goSystemChecksProvider.overrideWithValue(checks),
+    ]);
+    await tapOn(tester, find.text(currentL10n.go).first);
+    expect(find.text(currentL10n.goNotificationsOff), findsNothing);
+    await tapOn(tester, find.text(currentL10n.goLocationDenied));
+    expect(checks.fixed, [GoSystemIssue.locationDenied]);
+    expect(find.text(currentL10n.goLocationDenied), findsNothing);
+    // Then the next thing missing
+    expect(find.text(currentL10n.goNotificationsOff), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets("notifications allowed in the system's prompt over GO: the notice goes at once", (tester) async {
     final checks = _SystemChecks(GoSystemIssue.notificationsOff);
     await pumpApp(tester, standardBackend(), overrides: [
@@ -941,13 +958,17 @@ void main() {
 
 /// The system's answers: [issue] until it is fixed
 class _SystemChecks extends GoSystemChecks {
-  _SystemChecks(this._issue);
+  _SystemChecks(this._issue, {this._denied = false});
 
   GoSystemIssue? _issue;
+  bool _denied;
   final fixed = <GoSystemIssue>[];
 
   @override
   Future<GoSystemIssue?> issue() async => _issue;
+
+  @override
+  Future<bool> locationDenied() async => _denied;
 
   /// Granted outside the app's own fix (the prompt GO's start asks)
   void allow() => _issue = null;
@@ -955,7 +976,11 @@ class _SystemChecks extends GoSystemChecks {
   @override
   Future<void> fix(GoSystemIssue issue) async {
     fixed.add(issue);
-    _issue = null;
+    if (issue == GoSystemIssue.locationDenied) {
+      _denied = false;
+    } else {
+      _issue = null;
+    }
   }
 }
 

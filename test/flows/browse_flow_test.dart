@@ -242,6 +242,25 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a broken link to a place opens the home page, not a point in the ocean', (tester) async {
+    await pumpApp(tester, standardBackend());
+    final router = GoRouter.of(tester.element(find.text(currentL10n.homeSearchHint)));
+    for (final link in ['/place?lat=abc&lon=2', '/place?lat=200&lon=2', '/around?name=Ici', '/bikes/123?lat=48.8']) {
+      router.go(link);
+      await settle(tester);
+      expect(router.state.uri.path, Routes.home, reason: link);
+    }
+    router.go('/place?lat=48.86&lon=2.34');
+    await settle(tester);
+    expect(find.byType(MapPlaceScreen), findsOneWidget);
+    // A journey to nowhere: its end is left to choose
+    router.go('/journey?from=48.86,2.34&to=95.0,500.0');
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+
+    await closeApp(tester);
+  });
+
   testWidgets('a place handed over by another app opens the journeys to it over the home page', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);
@@ -279,6 +298,32 @@ void main() {
     await settle(tester);
     expect(find.text('Page Not Found'), findsNothing);
     expect(find.text(currentL10n.homeSearchHint), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a journey opened from the launcher or another app is step-free for who chose it', (tester) async {
+    final backend = standardBackend();
+    await pumpApp(tester, backend, store: MemoryStore({
+      'journey_preferences': {'wheelchair': true, 'walk': 'SLOW'},
+    }));
+    final router = GoRouter.of(tester.element(find.text(currentL10n.homeSearchHint)));
+    Future<Map<String, dynamic>> open(String link) async {
+      await router.routeInformationProvider.didPushRouteInformation(RouteInformation(uri: Uri.parse(link)));
+      await settle(tester);
+      final asked = backend.requestsTo('/api/v2/journeys').last.queryParameters;
+      router.go(Routes.home);
+      await settle(tester);
+      return asked;
+    }
+
+    for (final link in ['/journey?from=here&to=48.850000%2C2.350000&toName=Maison&launch=1', 'geo:48.8606,2.3376?q=Louvre']) {
+      final asked = await open(link);
+      expect(asked['wheelchair'].toString(), 'true', reason: link);
+      expect(asked, containsPair('walkingSpeed', 'SLOW'), reason: link);
+    }
+    // A link shared keeps its own options
+    expect((await open('/journey?from=48.86,2.34&to=48.850000%2C2.350000&toName=Maison'))['wheelchair'].toString(), isNot('true'));
 
     await closeApp(tester);
   });

@@ -465,19 +465,20 @@ class _CalloutArrow extends CustomPainter {
   bool shouldRepaint(_CalloutArrow oldDelegate) => oldDelegate.color != color;
 }
 
-/// What the system holds back from GO (the precise position, the notifications, the Live Update), said where the
+/// What the system holds back from GO (the position, the precise one, the notifications, the Live Update), said where the
 /// journey is followed, one tap from where it is granted; nothing when all is there
 class GoSystemNotice extends ConsumerWidget {
   const GoSystemNotice({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final issue = ref.watch(goSystemIssueProvider).value;
+    final issue = (ref.watch(goLocationDeniedProvider).value ?? false) ? GoSystemIssue.locationDenied : ref.watch(goSystemIssueProvider).value;
     if (issue == null) {
       return const SizedBox.shrink();
     }
     final l10n = context.l10n;
     final (icon, text) = switch (issue) {
+      GoSystemIssue.locationDenied => (Icons.location_disabled, l10n.goLocationDenied),
       GoSystemIssue.approximateLocation => (Icons.location_searching, l10n.goApproximateLocation),
       GoSystemIssue.notificationsOff => (Icons.notifications_off_outlined, l10n.goNotificationsOff),
       GoSystemIssue.liveUpdatesOff => (Icons.notifications_paused_outlined, l10n.goLiveUpdatesOff),
@@ -488,6 +489,7 @@ class GoSystemNotice extends ConsumerWidget {
         padding: const EdgeInsets.all(12),
         onTap: () async {
           await ref.read(goSystemChecksProvider).fix(issue);
+          ref.invalidate(goLocationDeniedProvider);
           ref.invalidate(goSystemIssueProvider);
         },
         child: Row(

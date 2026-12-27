@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../app/routes.dart';
 import '../go/go_controller.dart';
+import '../go/widgets/go_top_bar.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
@@ -24,6 +25,7 @@ import '../journey/journey_labels.dart';
 import '../journey/journey_preferences.dart';
 import '../journey/journey_providers.dart';
 import '../journey/journey_request.dart';
+import '../journey/journey_retime.dart';
 import '../journey/widgets/journey_card.dart';
 import '../traffic/traffic_providers.dart';
 import 'daily_trips.dart';
@@ -349,7 +351,26 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
     }
   }
 
+  /// GO on [journey], the trip as the card shows it: opened as it is when it follows this trip already, asking first
+  /// when it follows another one (as a journey's detail does)
+  Future<void> _go(JourneyOption journey, JourneyRequest request) async {
+    final followed = ref.read(goControllerProvider)?.journey;
+    if (followed == null || !sameTrip(followed, journey)) {
+      if (followed != null && !await confirmGoReplace(context) || !mounted) {
+        return;
+      }
+      ref.read(goControllerProvider.notifier).start(journey, request);
+    }
+    context.push(Routes.go);
+  }
+
   Future<void> _remove() => removeSavedTrip(context, ref, widget.trip);
+
+  /// The departures of [journey]'s first ride, as [upcomingTrips] asks them: why it has none to give
+  AsyncValue<List<Ride>>? _firstDepartures(JourneyOption journey, DateTime now) {
+    final plan = retimeJourney(journey, lookup: (_) => null, now: now).rides.values.firstOrNull;
+    return plan == null ? null : ref.watch(rideOptionsProvider(plan.key));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -361,7 +382,16 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
     final trip = reversed ? _back : widget.trip;
     final reach = withinReach(trip, user);
     final options = upcomingTrips(trip.journey, lookup: watchRides(ref, now), now: now);
-    final next = options.first;
+    // Without a known departure, no time is shown: the trip's own only give its lines and its duration
+    final known = options.isNotEmpty;
+    final next = options.firstOrNull ?? trip.journey;
+    final departures = known ? null : _firstDepartures(trip.journey, now);
+    void openDetail() {
+      final journey = known ? next : retimeJourney(trip.journey, lookup: (_) => null, now: now).journey;
+      ref.read(selectedJourneyProvider.notifier).select(journey, trip.request);
+      context.push(Routes.journeyDetailOf(trip.request, journey));
+    }
+
     final last = lastTripAlert(trip.journey, watchSpans(ref), now);
     // The last ride close: when to leave at the latest is what matters now
     final leaveBy = last?.leaveBy;
@@ -389,10 +419,7 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 4, 4, 14),
-      onTap: () {
-        ref.read(selectedJourneyProvider.notifier).select(next, trip.request);
-        context.push(Routes.journeyDetailOf(trip.request, next));
-      },
+      onTap: openDetail,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -437,6 +464,14 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                             Flexible(child: Text(context.l10n.leaveBefore(formatClock(leaveBy)), style: large?.copyWith(color: colors.warning))),
                           ],
                         )
+                      else if (!known)
+                        if (departures?.hasValue ?? true)
+                          Text(context.l10n.widgetNoDeparture, style: theme.textTheme.bodyMedium?.copyWith(color: colors.muted))
+                        else if (departures!.hasError)
+                          Text(context.l10n.dailyTripNoTimes, style: theme.textTheme.bodyMedium?.copyWith(color: colors.muted))
+                        else
+                          // Its place while the departures load
+                          _Loading(width: 110, style: large)
                       else if (reach)
                         Text(
                           switch (leaveIn.inMinutes) {
@@ -449,19 +484,21 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                       else
                         // Not where it starts: its time, never "Dans 3 min" for a departure out of reach
                         Text(context.l10n.departureAtTime(formatClock(next.departure)), style: large),
-                      const SizedBox(height: 2),
-                      Text(
-                        night
-                            ? [
-                                context.l10n.goArrivesIn(formatDuration(leaveBy.difference(now).inSeconds)),
-                                if (last!.ride.line case final line? when last.lastDeparture != null)
-                                  context.l10n.lastRideOf(modeNoun(line.mode), line.name ?? '', formatClock(last.lastDeparture!)),
-                              ].join(' · ')
-                            : reach
-                            ? '${formatClock(next.departure)} → ${formatClock(next.arrival)}'
-                            : context.l10n.dailyTripFrom(startName, formatClock(next.arrival)),
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      if (known || night) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          night
+                              ? [
+                                  context.l10n.goArrivesIn(formatDuration(leaveBy.difference(now).inSeconds)),
+                                  if (last!.ride.line case final line? when last.lastDeparture != null)
+                                    context.l10n.lastRideOf(modeNoun(line.mode), line.name ?? '', formatClock(last.lastDeparture!)),
+                                ].join(' · ')
+                              : reach
+                              ? '${formatClock(next.departure)} → ${formatClock(next.arrival)}'
+                              : context.l10n.dailyTripFrom(startName, formatClock(next.arrival)),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -477,13 +514,12 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
                 else
                   Text(formatDuration(next.duration), style: large),
                 const SizedBox(width: 12),
-                // Straight to GO on the next departure: the usual gesture for a daily trip
+                // Straight to GO on the next departure: the usual gesture for a daily trip; its detail without one
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size(60, 44), padding: const EdgeInsets.symmetric(horizontal: 18)),
-                  onPressed: () {
+                  onPressed: !known ? openDetail : () {
                     HapticFeedback.mediumImpact();
-                    ref.read(goControllerProvider.notifier).start(next, trip.request);
-                    context.push(Routes.go);
+                    _go(next, trip.request);
                   },
                   child: Text(context.l10n.go),
                 ),
@@ -491,7 +527,10 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
             ),
           ),
           Padding(padding: const EdgeInsets.only(top: 10, right: 12), child: SectionsStrip(journey: next)),
-          Padding(padding: const EdgeInsets.only(top: 10, right: 12), child: _StationDepartures(options: options)),
+          if (known)
+            Padding(padding: const EdgeInsets.only(top: 10, right: 12), child: _StationDepartures(options: options))
+          else if (departures?.isLoading ?? false)
+            Padding(padding: const EdgeInsets.only(top: 10), child: _Loading(width: 180, style: theme.textTheme.bodyMedium)),
           if (disrupted != null)
             Padding(
               padding: const EdgeInsets.only(top: 10, right: 12),
@@ -517,6 +556,21 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
       ),
     );
   }
+}
+
+/// Holds the place of a text of [style] while it loads
+class _Loading extends StatelessWidget {
+  const _Loading({required this.width, required this.style});
+
+  final double width;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: width,
+        decoration: BoxDecoration(color: context.colors.subtle, borderRadius: BorderRadius.circular(6)),
+        child: ExcludeSemantics(child: Text('', style: style)),
+      );
 }
 
 /// The times at the station: when the trip's first ride leaves its stop, for the next departures of the trip. What

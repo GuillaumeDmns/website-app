@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -13,6 +14,7 @@ import '../../core/location/location_providers.dart';
 import '../../core/location/position_feed.dart';
 import '../../core/map/map_overlay.dart';
 import '../../core/platform/app_shown.dart';
+import '../../core/platform/go_system.dart';
 import '../../core/platform/live_journey.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/utils/geo.dart';
@@ -217,6 +219,10 @@ class GoController extends Notifier<GoState?> {
   /// The location back (turned on again, a session taken up after a restart): from when fixes are new, the rough one
   /// waiting for a second one to agree with it, and the next fix to place anywhere on the journey ([GoInput.relocate])
   DateTime? _reacquireFrom;
+
+  /// The device gives no position (not allowed): asked again once the app is active again, see [_positionsAllowed]
+  bool _positionsRefused = false;
+  AppLifecycleListener? _lifecycle;
   Position? _reacquireRough;
   Position? _beforeOff;
   bool _relocateNext = false;
@@ -234,10 +240,10 @@ class GoController extends Notifier<GoState?> {
   @override
   GoState? build() {
     ref.listen(authControllerProvider, (previous, status) {
-      // Signed out: the followed journey was the account's
-      if (previous == AuthStatus.signedIn && status == AuthStatus.guest) {
-        _stopFeeds();
-        state = null;
+      // Signed out: the followed journey was the account's. Ended as "Terminer" does, its notification and the service
+      // keeping the app running included
+      if (previous == AuthStatus.signedIn && status == AuthStatus.guest && state != null) {
+        stop();
       }
     });
     // Off screen (screen off, app in the background): nothing to draw, fewer fixes
@@ -524,7 +530,7 @@ class GoController extends Notifier<GoState?> {
 
     state = current.copyWith(recalculating: true, error: () => null);
     try {
-      if (await _walkAgain(current, position)) {
+      if (await _walkAgain(current, position) || !ref.mounted || state?.startedAt != current.startedAt) {
         return;
       }
       final request = current.request;
@@ -536,6 +542,10 @@ class GoController extends Notifier<GoState?> {
             walkingSpeed: request.walkingSpeed.apiName,
             bikeShare: request.bikeShare,
           );
+      // Ended meanwhile, or another journey followed: not started again
+      if (!ref.mounted || state?.startedAt != current.startedAt) {
+        return;
+      }
       final journey = plan.journeys.firstOrNull;
       if (journey == null) {
         state = state?.copyWith(recalculating: false, error: () => currentL10n.goNoJourneyFound);
@@ -559,7 +569,9 @@ class GoController extends Notifier<GoState?> {
         );
       }
     } catch (e) {
-      state = state?.copyWith(recalculating: false, error: () => currentL10n.goRecalculateFailed('$e'));
+      if (ref.mounted && state?.startedAt == current.startedAt) {
+        state = state?.copyWith(recalculating: false, error: () => currentL10n.goRecalculateFailed('$e'));
+      }
     }
   }
 
@@ -716,8 +728,11 @@ class GoController extends Notifier<GoState?> {
       debugPrint('GO positions unavailable: $e');
       if (e is LocationServiceDisabledException) {
         _onService(false);
+      } else {
+        _positionsRefused = true;
       }
     });
+    _lifecycle = AppLifecycleListener(onResume: _positionsAllowed);
     _service = feed.serviceEnabled.listen(_onService, onError: (Object e) => debugPrint('GO location status unavailable: $e'));
     _askPositions();
     unawaited(_seed());
@@ -749,6 +764,20 @@ class GoController extends Notifier<GoState?> {
     _trace?.service(enabled, _now());
     state = current.copyWith(locationOff: !enabled);
     _update();
+  }
+
+  /// The app active again (back from the system's settings, or from its prompt): the device's stream, ended when the
+  /// position was refused, is opened again once it is allowed, and the next good fix may be anywhere on the journey
+  Future<void> _positionsAllowed() async {
+    if (!_positionsRefused || await ref.read(goSystemChecksProvider).locationDenied()) {
+      return;
+    }
+    // (stopped, or back by itself meanwhile)
+    if (_positionsRefused && _feed != null) {
+      _positionsRefused = false;
+      _reacquire();
+      _feed?.reopen();
+    }
   }
 
   /// The location back: fixes from now on only, a precise one or two rough ones agreeing, then placed anywhere on the
@@ -787,6 +816,7 @@ class GoController extends Notifier<GoState?> {
   }
 
   void _onFix(Position position) {
+    _positionsRefused = false;
     _trace?.fix(position, _now());
     if (state?.locationOff == true) {
       // Fixes again: the location is back (its status may come later, or never on this platform)
@@ -901,6 +931,9 @@ class GoController extends Notifier<GoState?> {
     });
     _positions?.cancel();
     _positions = null;
+    _positionsRefused = false;
+    _lifecycle?.dispose();
+    _lifecycle = null;
     // The app's regular positions again
     _feed?.need = null;
     _feed = null;

@@ -23,6 +23,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import com.google.android.gms.common.api.ResolvableApiException
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
@@ -37,6 +38,9 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity: FlutterFragmentActivity() {
     private val CHANNEL = "com.guillaumedamiens.live_notification/bridge"
     private val NOTIFICATION_PERMISSION_REQUEST = 7541
+
+    /** This instance's channel to its Dart side, [bridge] while it is the latest one */
+    private var ownBridge: MethodChannel? = null
 
     /** The notification of a departure followed without a journey, posted again when the app is back on screen */
     private var followed: Notification? = null
@@ -69,11 +73,13 @@ class MainActivity: FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         LiveJourneyNotification.createChannels(this)
+        LiveJourneyNotification.clearPaused(this)
         WidgetBridge.register(flutterEngine, this, receivesLaunches = true)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, DeviceHeading.CHANNEL).setStreamHandler(DeviceHeading(this))
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         bridge = channel
+        ownBridge = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "updateJourney" -> {
@@ -92,11 +98,11 @@ class MainActivity: FlutterFragmentActivity() {
                     )
                     val locationGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    if (GoService.latest == null && locationGranted) {
-                        // First update: the foreground service keeps GO running with the screen off (a location
-                        // service can't start without the location permission)
-                        GoService.start(this, notification)
-                    } else {
+                    // The foreground service keeps GO running with the screen off: from the first update, else as soon as
+                    // the location is allowed (a location service can't start without it) and the app on screen
+                    val starts = !GoService.running && !GoService.refused && locationGranted &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                    if (!starts || !GoService.start(this, notification)) {
                         GoService.latest = notification
                         // Swiped away: not back before the app is (onResume)
                         if (!LiveJourneyNotification.dismissedByUser) {
@@ -265,6 +271,7 @@ class MainActivity: FlutterFragmentActivity() {
     /** Back on screen: GO's notification, if the user had swiped it away, is posted again with the journey's progress */
     override fun onResume() {
         super.onResume()
+        GoService.refused = false
         if (LiveJourneyNotification.dismissedByUser) {
             LiveJourneyNotification.dismissedByUser = false
             (GoService.latest ?: followed)?.let {
@@ -281,7 +288,12 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        bridge = null
+        // Not when another instance of the app (opened by another app) follows the journey meanwhile
+        if (bridge === ownBridge) {
+            bridge = null
+            GoService.pause(this)
+        }
+        ownBridge = null
         WidgetBridge.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }

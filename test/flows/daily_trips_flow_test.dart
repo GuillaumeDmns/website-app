@@ -1,15 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
+import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
+import 'package:website_app/features/go/go_tracker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
+import 'package:website_app/features/journey/journey_detail_screen.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -122,6 +126,56 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('without a known departure, a trip gives no time: unknown, none left, still loading', (tester) async {
+    final saved = DateTime.utc(2026, 10, 7, 7);
+    final trip = DailyTrip.of(
+      journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480)]),
+      const JourneyRequest(
+        from: JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34),
+        to: JourneyPlace.point(name: 'Bureau', lat: 48.8484, lon: 2.3959),
+      ),
+      now: saved,
+    );
+    final midday = DateTime.now().copyWith(hour: 13, minute: 0);
+    final card = find.byType(DailyTripCard);
+    Future<FakeBackend> open(FakeResponse Function() rides) async {
+      final backend = standardBackend()
+        ..on('GET', '/api/v2/lines/*/rides', (_) => rides())
+        ..on('GET', '/api/v2/lines/*/rides/span', (_) => FakeResponse(const RideSpan().toJson()));
+      await pumpApp(tester, backend, store: MemoryStore({DailyTrips.key: [trip.toJson()]}), position: const LatLng(48.8601, 2.3402), overrides: [
+        nowProvider.overrideWith((ref) => Stream.value(midday)),
+      ]);
+      await scrollTo(tester, card);
+      return backend;
+    }
+
+    void noTime() {
+      final texts = find.descendant(of: card, matching: find.byType(RichText));
+      for (final text in tester.widgetList<RichText>(texts)) {
+        expect(text.text.toPlainText(), isNot(matches(RegExp(r'\d\d:\d\d|^Dans '))));
+      }
+    }
+
+    for (final failure in [const FakeResponse.unreachable(), FakeResponse.problem(503)]) {
+      await open(() => failure);
+      noTime();
+      expect(find.descendant(of: card, matching: find.text(currentL10n.dailyTripNoTimes)), findsOneWidget);
+      // Its lines and its usual duration stay
+      expect(find.descendant(of: card, matching: find.byType(LineBadge)), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining('13')), findsOneWidget);
+      await closeApp(tester);
+    }
+
+    await open(() => const FakeResponse([]));
+    noTime();
+    expect(find.descendant(of: card, matching: find.text(currentL10n.widgetNoDeparture)), findsOneWidget);
+    // GO on no departure: the trip's detail, where the others can be looked for
+    await tapOn(tester, find.descendant(of: card, matching: find.widgetWithText(FilledButton, currentL10n.go)));
+    expect(find.byType(GoScreen), findsNothing);
+    expect(find.byType(JourneyDetailScreen), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('a Vélib trip: it leaves now, with the bikes at the station it starts from', (tester) async {
     final backend = standardBackend();
     final saved = DateTime.utc(2026, 10, 7, 7);
@@ -182,6 +236,66 @@ void main() {
     expect(go.started?.rides.single.departure.isAfter(DateTime.now().toUtc()), isTrue);
     expect(find.byType(GoScreen), findsOneWidget);
     expect(backend.requestsTo('/api/v2/journeys'), isEmpty);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('GO following a journey: a card\'s GO takes it up again as it is, or asks before replacing it by another trip',
+      (tester) async {
+    final saved = DateTime.utc(2026, 10, 7, 7);
+    const from = JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34);
+    DailyTrip tripBy(LineSummary line, String to, StopAreaSummary stop) => DailyTrip.of(
+          journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480, line: line, to: stop)]),
+          JourneyRequest(from: from, to: JourneyPlace.point(name: to, lat: stop.lat, lon: stop.lon)),
+          now: saved,
+        );
+    final go = _FollowingGo();
+    await pumpApp(tester, standardBackend(), store: MemoryStore({
+      DailyTrips.key: [tripBy(metro1, 'Bureau', nation).toJson(), tripBy(rerA, 'Piscine', gareDeLyon).toJson()],
+    }), overrides: [
+      goControllerProvider.overrideWith(() => go),
+      liveJourneyProvider.overrideWithValue(_NoLiveJourney()),
+    ]);
+    // GO of the card of the trip by [line]
+    Future<void> tapGo(LineSummary line) async {
+      final button = find.descendant(
+        of: find.byWidgetPredicate((widget) => widget is DailyTripCard && widget.trip.journey.rides.single.line?.id == line.id),
+        matching: find.widgetWithText(FilledButton, currentL10n.go),
+      );
+      await scrollTo(tester, button);
+      await tapOn(tester, button);
+    }
+
+    // GO on the RER's trip, on board, then home again
+    await tapGo(rerA);
+    expect(go.starts, 1);
+    go.onBoard();
+    final followed = go.state!;
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+    expect(find.byType(GoScreen), findsNothing);
+
+    // Another trip's GO: asked first; given up, GO goes on with its own
+    await tapGo(metro1);
+    expect(find.text(currentL10n.goReplaceQuestion), findsOneWidget);
+    await tapOn(tester, find.widgetWithText(TextButton, 'Annuler'));
+    expect(go.starts, 1);
+    expect(go.state, same(followed));
+    expect(find.byType(GoScreen), findsNothing);
+
+    // Its own: GO opened where it is, never started over
+    await tapGo(rerA);
+    expect(find.text(currentL10n.goReplaceQuestion), findsNothing);
+    expect(find.byType(GoScreen), findsOneWidget);
+    expect(go.starts, 1);
+    expect(go.state, same(followed));
+    await tapOn(tester, find.byTooltip(currentL10n.back).first);
+
+    // Replaced once the user says so
+    await tapGo(metro1);
+    await tapOn(tester, find.text(currentL10n.goReplace));
+    expect(go.starts, 2);
+    expect(go.state!.journey.rides.single.line?.id, metro1.id);
+    expect(find.byType(GoScreen), findsOneWidget);
 
     await closeApp(tester);
   });
@@ -301,4 +415,33 @@ class _StartedGo extends GoController {
 
   @override
   void start(JourneyOption journey, JourneyRequest? request) => started = journey;
+}
+
+/// GO without its system side: counts the journeys started, and keeps the one followed
+class _FollowingGo extends GoController {
+  var starts = 0;
+
+  @override
+  GoState? build() => null;
+
+  @override
+  void start(JourneyOption journey, JourneyRequest? request) {
+    starts++;
+    state = GoState(
+      tracker: GoTracker(journey),
+      request: request ?? const JourneyRequest(),
+      progress: GoProgress(step: 0, phase: GoPhase.moving, lastFixAt: DateTime.now()),
+      startedAt: DateTime.now(),
+      plannedArrival: journey.arrival,
+    );
+  }
+
+  /// The user on the first ride, the second step
+  void onBoard() => state = state!.copyWith(progress: GoProgress(step: 1, phase: GoPhase.onBoard, lastFixAt: DateTime.now()));
+}
+
+/// No notification nor screen kept on in the tests
+class _NoLiveJourney implements LiveJourney {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }

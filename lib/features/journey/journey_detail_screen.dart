@@ -14,6 +14,7 @@ import '../../core/utils/colors.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../daily_trips/daily_trip_widgets.dart';
+import '../go/widgets/go_top_bar.dart';
 import '../go/go_controller.dart';
 import '../go/go_tracker.dart';
 import 'journey_labels.dart';
@@ -165,7 +166,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
             onGo: () async {
               if (followed == null) {
                 // GO follows another trip: replaced only once the user says so
-                if (go != null && !await _confirmReplace(context)) {
+                if (go != null && !await confirmGoReplace(context)) {
                   return;
                 }
                 ref.read(goControllerProvider.notifier).start(journey, request);
@@ -360,22 +361,6 @@ class _AccessibilityVerdict extends ConsumerWidget {
     );
   }
 }
-
-/// "Remplacer le trajet suivi ?": GO follows another trip, which starting this one ends
-Future<bool> _confirmReplace(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.goReplaceQuestion),
-        content: Text(context.l10n.goReplaceText),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(MaterialLocalizations.of(context).cancelButtonLabel)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.goReplace)),
-        ],
-      ),
-    ) ??
-    false;
 
 /// Whether the section at [index] is a wait right after a walk, a transfer or another move (not a Vélib ride, whose
 /// stations have their own rows): the move's line says it, `4 min à pied, 3 min d'attente`

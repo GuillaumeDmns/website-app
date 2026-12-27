@@ -31,11 +31,14 @@ class JourneyPreferences {
 class JourneyPreferencesController extends Notifier<JourneyPreferences> {
   static const _key = 'journey_preferences';
 
+  /// Done once the device's copy is read: what opens a search as the app starts waits for it
+  late Future<void> loaded;
+
   @override
   JourneyPreferences build() {
     // Reloaded when the session changes (the device copy is cleared at sign-out, kept from a guest at sign-in)
     ref.watch(authControllerProvider);
-    _load();
+    loaded = _load();
     return const JourneyPreferences();
   }
 

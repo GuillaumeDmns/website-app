@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/map/map_overlay.dart';
+import '../core/utils/geo.dart';
 import '../core/api/models.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/home/home_edit_screen.dart';
@@ -20,6 +21,7 @@ import '../features/home/around_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/home_widget/widget_setup_screen.dart';
 import '../features/journey/journey_detail_screen.dart';
+import '../features/journey/journey_preferences.dart';
 import '../features/journey/journey_request.dart';
 import '../features/journey/journey_screen.dart';
 import '../features/lines/line_screen.dart';
@@ -38,6 +40,21 @@ import 'shell.dart';
 /// Where the app opens: the home page, or what a home screen widget asked for (`main.dart`)
 final initialLocationProvider = Provider<String>((ref) => Routes.home);
 
+/// Opens [location], asked for from outside the app (a launcher shortcut, the quick settings tile, a place of another
+/// app), over the home page. A journey search gets what the traveller is, as every new one in the app: a shortcut kept
+/// by the launcher doesn't know of step-free journeys chosen since.
+Future<void> _openAsked(Ref ref, GoRouter router, String location) async {
+  final uri = Uri.parse(location);
+  if (uri.path != Routes.journeyPath) {
+    router.push(location);
+    return;
+  }
+  await ref.read(journeyPreferencesProvider.notifier).loaded;
+  if (ref.mounted) {
+    router.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest.fromQuery(uri.queryParameters))));
+  }
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   // Re-evaluates the redirect when the session changes, without rebuilding the router
   final authListenable = ValueNotifier<AuthStatus>(ref.read(authControllerProvider));
@@ -55,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final asked = widgetLaunchLocation(state.uri);
       router.go(Routes.home);
       if (asked != null) {
-        router.push(asked);
+        _openAsked(ref, router, asked);
       }
     },
     redirect: (context, state) {
@@ -66,7 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // the page would be gone with them
       if (state.uri.queryParameters[launchParameter] == '1' && status != AuthStatus.unknown && ref.read(onboardingDoneProvider)) {
         final asked = withoutLaunch(state.uri);
-        Future.microtask(() => router.push(asked));
+        Future.microtask(() => _openAsked(ref, router, asked));
         return Routes.home;
       }
       final location = state.matchedLocation;
@@ -138,21 +155,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           _route(path: Routes.go, builder: (context, state) => const GoScreen()),
           _route(
             path: Routes.aroundPath,
+            redirect: _withPosition,
             builder: (context, state) {
               final query = state.uri.queryParameters;
               return AroundScreen(
-                position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
+                position: _positionOf(state)!,
                 name: query['name'] ?? currentL10n.place,
               );
             },
           ),
           _route(
             path: '${Routes.bikesPath}/:id',
+            redirect: _withPosition,
             builder: (context, state) {
               final query = state.uri.queryParameters;
               return BikeStationScreen(
                 id: state.pathParameters['id']!,
-                position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
+                position: _positionOf(state)!,
                 name: query['name'] ?? '',
                 initial: state.extra is BikeStation ? state.extra! as BikeStation : null,
               );
@@ -160,10 +179,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _route(
             path: Routes.placePath,
+            redirect: _withPosition,
             builder: (context, state) {
               final query = state.uri.queryParameters;
               return MapPlaceScreen(
-                position: LatLng(double.tryParse(query['lat'] ?? '') ?? 0, double.tryParse(query['lon'] ?? '') ?? 0),
+                position: _positionOf(state)!,
                 name: query['name'],
                 address: query['address'],
                 category: query['category'],
@@ -243,8 +263,14 @@ Page<void> _instant(GoRouterState state, Widget child) => NoTransitionPage<void>
       child: child,
     );
 
-GoRoute _route({required String path, required GoRouterWidgetBuilder builder}) =>
-    GoRoute(path: path, pageBuilder: (context, state) => _instant(state, builder(context, state)));
+/// Where a place's address says it is, null when it doesn't or can't be read (a link cut on its way)
+LatLng? _positionOf(GoRouterState state) => positionOf(state.uri.queryParameters['lat'], state.uri.queryParameters['lon']);
+
+/// A place without its position is no page: the home page, not a point in the ocean at 0,0
+String? _withPosition(BuildContext context, GoRouterState state) => _positionOf(state) == null ? Routes.home : null;
+
+GoRoute _route({required String path, required GoRouterWidgetBuilder builder, GoRouterRedirect? redirect}) =>
+    GoRoute(path: path, redirect: redirect, pageBuilder: (context, state) => _instant(state, builder(context, state)));
 
 class _SplashScreen extends StatelessWidget {
   const _SplashScreen();

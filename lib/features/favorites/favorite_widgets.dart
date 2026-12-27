@@ -47,7 +47,6 @@ Future<void> chooseFavoritePlace(BuildContext context, WidgetRef ref, FavoriteKi
   final router = GoRouter.of(context);
 
   final place = await router.push<JourneyPlace>(Routes.pickPlace(title, allowCurrentLocation: false));
-  debugPrint('chooseFavoritePlace($kind): ${place?.param ?? 'cancelled'}');
   if (place == null) {
     return;
   }
