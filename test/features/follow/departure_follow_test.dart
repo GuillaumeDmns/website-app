@@ -12,6 +12,7 @@ import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/follow/departure_follow.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/journey/journey_request.dart';
+import 'package:website_app/features/stops/stop_screen.dart';
 import 'package:website_app/l10n/l10n.dart';
 
 import '../../support/fake_backend.dart';
@@ -47,6 +48,33 @@ void main() {
       final same = noAimed.copyWith(time: at(6));
       expect(findFollowed([same, noAimed.copyWith(time: at(10))], followed), same);
       expect(findFollowed([noAimed.copyWith(time: at(10))], followed), isNull);
+    });
+
+    test('the metro behind is another one, however close', () {
+      final [first, second, third, fourth] = [for (final minutes in [5, 7, 9, 12]) Departure(time: at(minutes), realtime: true)];
+      final before = [first, second, third];
+      // It left: the next ones moved up
+      expect(findFollowed([second, third, fourth], first, before: before, now: at(5)), isNull);
+      expect(findFollowed([second, third, fourth], third, before: before, now: at(5)), third);
+      // Each a little later than said, it included
+      Departure later(Departure departure) => departure.copyWith(time: departure.time.add(const Duration(seconds: 50)));
+      expect(findFollowed([for (final departure in before) later(departure)], first, before: before, now: at(5)), later(first));
+      expect(findFollowed([later(second), later(third), later(fourth)], first, before: before, now: at(5)), isNull);
+      // Much later, but none was to leave yet
+      Departure late(Departure departure) => departure.copyWith(time: departure.time.add(const Duration(seconds: 100)));
+      expect(findFollowed([for (final departure in before) late(departure)], first, before: before, now: at(2)), late(first));
+      // Alone on the list, two minutes later
+      expect(findFollowed([second], first, before: before, now: at(5)), isNull);
+      expect(sameStopDeparture(first, second), isFalse);
+      expect(sameStopDeparture(first, first.copyWith(time: at(5).add(const Duration(seconds: 40)))), isTrue);
+    });
+
+    test('another train is never taken for it', () {
+      final followed = departure(at(5), trainNumber: '101');
+      expect(findFollowed([departure(at(7), trainNumber: '103')], followed, before: [followed]), isNull);
+      expect(sameStopDeparture(followed, departure(at(5), trainNumber: '103')), isFalse);
+      // Another planned time
+      expect(findFollowed([departure(at(7))], departure(at(5)), before: [departure(at(5))]), isNull);
     });
   });
 
@@ -123,6 +151,24 @@ void main() {
       expect(live.departures.last.status, contains('voie B'));
       expect(live.departures.last.tone, LiveJourneyTone.caution);
       expect(backend.requestsTo('/api/v2/stops/${chatelet.id}/departures'), hasLength(1));
+    });
+
+    test('gone from the stop, the next one is not followed in its place', () async {
+      final now = DateTime.now().toUtc();
+      Departure metro(int seconds) => Departure(time: now.add(Duration(seconds: seconds)), realtime: true);
+      trains = [metro(-10), metro(125), metro(260)];
+      container.read(departureFollowProvider.notifier).follow(followedTrain(metro(-10)));
+      await pumpEventQueue();
+      await pumpEventQueue();
+
+      trains = [metro(125), metro(260)];
+      container.invalidate(stopDeparturesProvider(chatelet.id));
+      await pumpEventQueue();
+      await pumpEventQueue();
+      expect(backend.requestsTo('/api/v2/stops/${chatelet.id}/departures'), hasLength(2));
+      expect(container.read(departureFollowProvider)!.departure.time, metro(-10).time);
+      expect(live.departures, hasLength(1));
+      container.read(departureFollowProvider.notifier).stop();
     });
 
     test('"Arrêter" in the notification ends it', () async {
