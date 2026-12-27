@@ -20,6 +20,7 @@ import '../features/home/around_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/home_widget/widget_setup_screen.dart';
 import '../features/journey/journey_detail_screen.dart';
+import '../features/journey/journey_preferences.dart';
 import '../features/journey/journey_request.dart';
 import '../features/journey/journey_screen.dart';
 import '../features/lines/line_screen.dart';
@@ -38,6 +39,21 @@ import 'shell.dart';
 /// Where the app opens: the home page, or what a home screen widget asked for (`main.dart`)
 final initialLocationProvider = Provider<String>((ref) => Routes.home);
 
+/// Opens [location], asked for from outside the app (a launcher shortcut, the quick settings tile, a place of another
+/// app), over the home page. A journey search gets what the traveller is, as every new one in the app: a shortcut kept
+/// by the launcher doesn't know of step-free journeys chosen since.
+Future<void> _openAsked(Ref ref, GoRouter router, String location) async {
+  final uri = Uri.parse(location);
+  if (uri.path != Routes.journeyPath) {
+    router.push(location);
+    return;
+  }
+  await ref.read(journeyPreferencesProvider.notifier).loaded;
+  if (ref.mounted) {
+    router.push(Routes.journey(ref.read(journeyPreferencesProvider).apply(JourneyRequest.fromQuery(uri.queryParameters))));
+  }
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   // Re-evaluates the redirect when the session changes, without rebuilding the router
   final authListenable = ValueNotifier<AuthStatus>(ref.read(authControllerProvider));
@@ -55,7 +71,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final asked = widgetLaunchLocation(state.uri);
       router.go(Routes.home);
       if (asked != null) {
-        router.push(asked);
+        _openAsked(ref, router, asked);
       }
     },
     redirect: (context, state) {
@@ -66,7 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // the page would be gone with them
       if (state.uri.queryParameters[launchParameter] == '1' && status != AuthStatus.unknown && ref.read(onboardingDoneProvider)) {
         final asked = withoutLaunch(state.uri);
-        Future.microtask(() => router.push(asked));
+        Future.microtask(() => _openAsked(ref, router, asked));
         return Routes.home;
       }
       final location = state.matchedLocation;
