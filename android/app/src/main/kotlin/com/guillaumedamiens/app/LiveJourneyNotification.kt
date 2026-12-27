@@ -29,6 +29,9 @@ import androidx.core.graphics.toColorInt
 object LiveJourneyNotification {
     const val NOTIFICATION_ID = 75415
     private const val ALERT_ID = 75416
+
+    /** Not the journey's: the system takes that one away with the service, after this one is posted */
+    private const val PAUSED_ID = 75417
     private const val JOURNEY_CHANNEL_ID = "live_journey_channel"
     private const val ALERTS_CHANNEL_ID = "journey_alerts"
 
@@ -37,6 +40,9 @@ object LiveJourneyNotification {
 
     /** A followed departure stays this long after it left */
     private const val DEPARTURE_KEPT_MS = 60_000L
+
+    /** A journey left paused is over by then */
+    private const val PAUSED_KEPT_MS = 2 * 60 * 60_000L
 
     /** The alerts' channels of earlier versions, removed from the system settings */
     private val OLD_CHANNEL_IDS = listOf("go_alerts", "go_alerts_prepare", "go_alerts_alight", "go_alerts_platform")
@@ -216,11 +222,32 @@ object LiveJourneyNotification {
         }
     }
 
+    /** GO stopped with the app ([GoService.pause]): a tap takes the journey up again, "Terminer" ends it */
+    fun showPaused(context: Context) {
+        dismissedByUser = false
+        val notification = NotificationCompat.Builder(context, JOURNEY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_near_me)
+            .setColor(brand(context))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentTitle(context.getString(R.string.journey_paused))
+            .setContentText(context.getString(R.string.journey_paused_text))
+            .setAutoCancel(true)
+            .setTimeoutAfter(PAUSED_KEPT_MS)
+            .setContentIntent(openApp(context))
+            .addAction(0, context.getString(R.string.journey_finish), finishJourney(context))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(PAUSED_ID, notification)
+    }
+
+    /** The app is open again: the journey is taken up, or over */
+    fun clearPaused(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(PAUSED_ID)
+
     fun cancelJourney(context: Context) {
         dismissedByUser = false
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(NOTIFICATION_ID)
         manager.cancel(ALERT_ID)
+        manager.cancel(PAUSED_ID)
     }
 
     /** What must be done now (get off, a platform changed, a vehicle missed): rings and vibrates, gone after a while */

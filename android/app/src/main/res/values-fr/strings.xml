@@ -21,6 +21,8 @@
     <string name="journey_channel">Trajet en cours</string>
     <string name="journey_channel_description">Progression du trajet suivi en mode GO</string>
     <string name="journey_preparing">Préparation du trajet…</string>
+    <string name="journey_paused">GO est en pause</string>
+    <string name="journey_paused_text">L\'app a été fermée : touchez pour reprendre votre trajet</string>
     <string name="journey_finish">Terminer</string>
     <string name="departure_stop">Arrêter</string>
     <string name="journey_alerts_channel">Alertes de trajet</string>
