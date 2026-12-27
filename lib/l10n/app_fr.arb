@@ -62,6 +62,7 @@
   "nearbySearchedHere": "Recherche autour de ce point",
   "dailyTripsTitle": "Mes trajets",
   "dailyTripReverse": "Trajet retour",
+  "dailyTripNoTimes": "Horaires indisponibles",
   "dailyTripMenu": "Options du trajet",
   "dailyTripName": "{from} → {to}",
   "@dailyTripName": {

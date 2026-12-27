@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
+import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
 import 'package:website_app/features/go/go_controller.dart';
@@ -10,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/features/go/go_screen.dart';
 import 'package:website_app/features/go/go_state.dart';
+import 'package:website_app/features/journey/journey_detail_screen.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -119,6 +121,56 @@ void main() {
     await scrollTo(tester, find.byType(DailyTripCard));
     expect(find.descendant(of: find.byType(DailyTripCard), matching: leaveIn), findsNothing);
     expect(find.descendant(of: find.byType(DailyTripCard), matching: find.textContaining(currentL10n.departureAtTime(''))), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('without a known departure, a trip gives no time: unknown, none left, still loading', (tester) async {
+    final saved = DateTime.utc(2026, 10, 7, 7);
+    final trip = DailyTrip.of(
+      journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480)]),
+      const JourneyRequest(
+        from: JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34),
+        to: JourneyPlace.point(name: 'Bureau', lat: 48.8484, lon: 2.3959),
+      ),
+      now: saved,
+    );
+    final midday = DateTime.now().copyWith(hour: 13, minute: 0);
+    final card = find.byType(DailyTripCard);
+    Future<FakeBackend> open(FakeResponse Function() rides) async {
+      final backend = standardBackend()
+        ..on('GET', '/api/v2/lines/*/rides', (_) => rides())
+        ..on('GET', '/api/v2/lines/*/rides/span', (_) => FakeResponse(const RideSpan().toJson()));
+      await pumpApp(tester, backend, store: MemoryStore({DailyTrips.key: [trip.toJson()]}), position: const LatLng(48.8601, 2.3402), overrides: [
+        nowProvider.overrideWith((ref) => Stream.value(midday)),
+      ]);
+      await scrollTo(tester, card);
+      return backend;
+    }
+
+    void noTime() {
+      final texts = find.descendant(of: card, matching: find.byType(RichText));
+      for (final text in tester.widgetList<RichText>(texts)) {
+        expect(text.text.toPlainText(), isNot(matches(RegExp(r'\d\d:\d\d|^Dans '))));
+      }
+    }
+
+    for (final failure in [const FakeResponse.unreachable(), FakeResponse.problem(503)]) {
+      await open(() => failure);
+      noTime();
+      expect(find.descendant(of: card, matching: find.text(currentL10n.dailyTripNoTimes)), findsOneWidget);
+      // Its lines and its usual duration stay
+      expect(find.descendant(of: card, matching: find.byType(LineBadge)), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining('13')), findsOneWidget);
+      await closeApp(tester);
+    }
+
+    await open(() => const FakeResponse([]));
+    noTime();
+    expect(find.descendant(of: card, matching: find.text(currentL10n.widgetNoDeparture)), findsOneWidget);
+    // GO on no departure: the trip's detail, where the others can be looked for
+    await tapOn(tester, find.descendant(of: card, matching: find.widgetWithText(FilledButton, currentL10n.go)));
+    expect(find.byType(GoScreen), findsNothing);
+    expect(find.byType(JourneyDetailScreen), findsOneWidget);
     await closeApp(tester);
   });
 

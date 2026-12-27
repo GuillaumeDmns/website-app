@@ -57,8 +57,9 @@ void main() {
     expect(options.map((option) => option.departure), [at(2), at(7), at(12)]);
     // The métro at +7 gets to Gare de Lyon at +15, then 2 min on foot: the RER at +20, at Nation at +24
     expect(options.map((option) => option.arrival), [at(24), at(29), at(34)]);
-    // Without departures yet: the planned times, from now
-    expect(upcomingTrips(trip, lookup: (_) => null, now: now), hasLength(1));
+    // Without departures, none is made up: unknown, or none left
+    expect(upcomingTrips(trip, lookup: (_) => null, now: now), isEmpty);
+    expect(upcomingTrips(trip, lookup: (_) => const [], now: now), isEmpty);
   });
 
   test('a Vélib trip has nothing to wait for: it leaves now, as long as it takes', () {

@@ -166,7 +166,8 @@ JourneyOption reverseJourney(JourneyOption journey) {
 
 /// The next ways of making [trip] from [now]: the first departure its first ride can catch, then the following
 /// ones of that ride, each with the connections it gets (see [retimeJourney]); at most [count]. A trip without
-/// public transport (Vélib) has nothing to wait for: it leaves now.
+/// public transport (Vélib) has nothing to wait for: it leaves now. Empty while the departures of its first ride are
+/// unknown, or when none is left: never a time made up from now.
 List<JourneyOption> upcomingTrips(JourneyOption trip, {required RideLookup lookup, required DateTime now, int count = 3}) {
   final index = trip.sections.indexWhere((section) => section.kind == SectionKind.transit);
   if (index < 0) {
@@ -177,7 +178,7 @@ List<JourneyOption> upcomingTrips(JourneyOption trip, {required RideLookup looku
   final taken = plan?.ride;
   final list = plan == null ? null : planRides(plan, lookup);
   if (taken == null || list == null) {
-    return [first.journey];
+    return const [];
   }
   final later = list
       .where((ride) => !ride.departure.cancelled && ride.departure.time.isAfter(taken.departure.time))
