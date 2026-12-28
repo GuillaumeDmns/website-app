@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/app_shown.dart';
@@ -141,7 +143,8 @@ class OfflineCacheInterceptor extends Interceptor {
 }
 
 /// The app's offline cache: its answers are written when the app leaves the screen (screen off, another app, a tab
-/// hidden), where a process may be stopped without notice
+/// hidden), where a process may be stopped without notice, and before a desktop window closes, which ends the process at
+/// once: without waiting for them, what was looked at in the last minutes was missing at the next start
 final offlineCacheProvider = Provider<OfflineCacheInterceptor>((ref) {
   final cache = OfflineCacheInterceptor(
     store: ref.watch(localStoreProvider),
@@ -153,6 +156,12 @@ final offlineCacheProvider = Provider<OfflineCacheInterceptor>((ref) {
       cache.flush();
     }
   });
+  final exit = AppLifecycleListener(onExitRequested: () async {
+    // Never holding the window back for long, whatever the disk does
+    await cache.flush().timeout(const Duration(seconds: 2), onTimeout: () {});
+    return AppExitResponse.exit;
+  });
+  ref.onDispose(exit.dispose);
   ref.onDispose(cache.dispose);
   return cache;
 });

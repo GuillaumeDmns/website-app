@@ -1,10 +1,13 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/api_providers.dart';
 import 'package:website_app/core/offline/offline_cache.dart';
 
 import '../../support/fake_backend.dart';
 import '../../support/memory_store.dart';
+import '../../support/test_container.dart';
 
 void main() {
   late FakeBackend backend;
@@ -64,6 +67,20 @@ void main() {
     expect(store.values.keys, unorderedEquals(['http_cache:/api/v2/traffic?', 'http_cache:/api/v2/nearby/departures?', 'http_cache_index']));
     // The latest answered first in the index
     expect(await store.readJson('http_cache_index'), ['http_cache:/api/v2/nearby/departures?', 'http_cache:/api/v2/traffic?']);
+  });
+
+  test('a desktop window closing waits for them to be written', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // The device's store answers later: closing without waiting for it would lose them
+    store = _SlowStore();
+    final container = testContainer(backend, store: store);
+    backend.get('/api/v2/traffic', <Object>[]);
+    await container.read(mobilityApiProvider).traffic();
+    expect(store.values.keys.where((key) => key.startsWith('http_cache:')), isEmpty);
+
+    await WidgetsBinding.instance.handleRequestAppExit();
+
+    expect(store.values.keys.where((key) => key.startsWith('http_cache:')), hasLength(1));
   });
 
   test('written after a while at the latest, without leaving the screen', () async {
