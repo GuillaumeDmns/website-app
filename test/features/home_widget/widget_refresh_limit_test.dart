@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,6 +70,18 @@ void main() {
     await refreshHomeWidget(backend.dio(), tokens, traffic: false);
 
     expect(widgets.data.keys.where((key) => key.startsWith('stop_')), isEmpty);
+  });
+
+  test("Dart started before the widgets' side listens says it is ready again", () async {
+    var tries = 0;
+    await untilAnswered(() async {
+      if (++tries < 3) {
+        throw MissingPluginException();
+      }
+    }, every: Duration.zero);
+    expect(tries, 3);
+    // Nobody at all: not for ever
+    await expectLater(untilAnswered(() async => throw MissingPluginException(), every: Duration.zero, tries: 2), throwsA(isA<MissingPluginException>()));
   });
 
   test("the app's clients give up on a server that accepts and never answers", () {

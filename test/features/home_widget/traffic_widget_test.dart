@@ -158,6 +158,22 @@ void main() {
     expect(widgets.data['traffic_fetched_at'], '${keptAt.millisecondsSinceEpoch}');
   });
 
+  test("offline, the app's older traffic doesn't take the place of the widget's", () async {
+    final fetchedAt = DateTime.now().subtract(const Duration(minutes: 5));
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5], data: {
+      'traffic_lines': trafficWidgetLines(favorites),
+      'traffic_rows': 'newer\n',
+      'traffic_fetched_at': '${fetchedAt.millisecondsSinceEpoch}',
+    });
+    final older = fetchedAt.subtract(const Duration(minutes: 3));
+    await syncTrafficWidget(favorites, traffic, keptAt: older);
+    expect(widgets.data['traffic_rows'], 'newer\n');
+
+    // Another line starred: the rows it has say nothing of it
+    await syncTrafficWidget(favorites.reversed.toList(), traffic, keptAt: older);
+    expect(widgets.data['traffic_rows'], isNot('newer\n'));
+  });
+
   test('a tap on the widget opens the line, or the traffic page', () {
     expect(widgetLaunchLocation(Uri.parse('guillaumedamiens://line?id=C01371')), '/lines/C01371');
     expect(widgetLaunchLocation(Uri.parse('guillaumedamiens://line?id=')), isNull);

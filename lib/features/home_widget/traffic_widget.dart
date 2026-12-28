@@ -121,8 +121,14 @@ Future<bool> _placed() async =>
 Future<void> syncTrafficWidget(List<Favorite> favorites, List<LineTraffic>? traffic, {DateTime? keptAt}) async {
   try {
     final lines = trafficWidgetLines(favorites);
+    final sameLines = await HomeWidget.getWidgetData<String>('traffic_lines') == lines;
     await HomeWidget.saveWidgetData<String>('traffic_lines', lines);
     if (!await _placed()) {
+      return;
+    }
+    // Offline, the app may have kept an older traffic than the widget's own refresh got
+    final fetchedAt = int.tryParse(await HomeWidget.getWidgetData<String>('traffic_fetched_at') ?? '') ?? 0;
+    if (sameLines && keptAt != null && keptAt.millisecondsSinceEpoch < fetchedAt) {
       return;
     }
     final parsed = readTrafficWidgetLines(lines);

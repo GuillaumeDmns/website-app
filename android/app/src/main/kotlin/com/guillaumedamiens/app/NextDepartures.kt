@@ -514,7 +514,9 @@ class NextDepartures : HomeWidgetProvider() {
         }
         updatePreview(context, widgetData, configured, now)
         scheduleRedraw(context, configured.flatMap { parse(widgetData.getString(key(it, "rows"), null)) }, now,
-            WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, now))
+            // A refresh that never answered is said no longer; departures that become old are said so
+            configured.mapNotNull { widgetData.getString(key(it, "updated_at"), null)?.toLongOrNull()?.plus(OLD_MS) } +
+                listOfNotNull(WidgetLayout.refreshingUntil(widgetData, TAPPED_AT, now)))
 
         val fetchedAt = widgetData.getString(FETCHED_AT, null)?.toLongOrNull() ?: 0
         val askedAt = widgetData.getString(ASKED_AT, null)?.toLongOrNull() ?: 0
@@ -530,10 +532,10 @@ class NextDepartures : HomeWidgetProvider() {
      * again, so the widget is up to date when seen. Exact when Android allows it, so that the minutes are on time.
      * Without any departure left, one more after [STALE_MS] all the same: the redraw it brings with the screen on asks
      * for new departures ([afterRender]); without it, nothing asked for them but [WidgetRefreshWorker], which runs
-     * with the screen on only and which the system holds back for hours for an app seldom opened. At [refreshingUntil]
-     * at the latest too, a refresh asked for that never answered being said no longer.
+     * with the screen on only and which the system holds back for hours for an app seldom opened. At [others]
+     * too: a refresh asked for that never answered being said no longer, departures getting old ([OLD_MS]) being said so.
      */
-    private fun scheduleRedraw(context: Context, rows: List<Row>, now: Long, refreshingUntil: Long?) {
+    private fun scheduleRedraw(context: Context, rows: List<Row>, now: Long, others: List<Long>) {
         val timeLeft = canShowTimeLeft(context)
         val next = rows.flatMap { it.departures }.filter { it.at > now }.flatMap { departure ->
             val left = departure.at - now
@@ -545,7 +547,7 @@ class NextDepartures : HomeWidgetProvider() {
                     else add(departure.at - (left / 60_000) * 60_000 + 500)
                 }
             }
-        }.plus(listOfNotNull(refreshingUntil)).filter { it > now }.minOrNull()
+        }.plus(others).filter { it > now }.minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = redrawIntent(context)
         when {

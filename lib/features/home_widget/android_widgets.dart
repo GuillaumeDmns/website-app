@@ -301,10 +301,14 @@ const launchParameter = 'launch';
 /// `guillaumedamiens://app/traffic?launch=1`. Android gives Flutter's router the path and the query of the link an
 /// activity is started with, not its scheme nor its host: the location itself then, marked so that the router opens it
 /// over the home page ([withoutLaunch]).
-String launchLink(String location) {
+String launchLink(String location) =>
+    Uri.parse(launchLocation(location)).replace(scheme: 'guillaumedamiens', host: 'app').toString();
+
+/// [location] marked as asked for from outside the app: the router opens it over the home page, once the session is
+/// known
+String launchLocation(String location) {
   final uri = Uri.parse(location);
-  return Uri(scheme: 'guillaumedamiens', host: 'app', path: uri.path, queryParameters: {...uri.queryParameters, launchParameter: '1'})
-      .toString();
+  return Uri(path: uri.path, queryParameters: {...uri.queryParameters, launchParameter: '1'}).toString();
 }
 
 /// The location of the app a [launchLink] stands for, as the router gets it

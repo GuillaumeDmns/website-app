@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PluginUtilities;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -169,6 +170,27 @@ Future<Dio> widgetBackgroundDio(Dio dio, TokenStore tokens) async {
   return dio;
 }
 
+/// The first function of the background isolate (Android): home_widget's own [callbackDispatcher], tried again until its
+/// native side answers. `HomeWidgetBackgroundWorker` starts Dart before it listens: about once in two, with the app
+/// closed, Dart said it was ready to nobody, and every refresh asked for waited for good, the widget back to its old
+/// time without a word.
+@pragma('vm:entry-point')
+Future<void> homeWidgetDispatcher() => untilAnswered(callbackDispatcher);
+
+@visibleForTesting
+Future<void> untilAnswered(Future<void> Function() start, {Duration every = const Duration(milliseconds: 50), int tries = 200}) async {
+  for (var left = tries; ; left--) {
+    try {
+      return await start();
+    } on MissingPluginException {
+      if (left <= 1) {
+        rethrow;
+      }
+      await Future<void>.delayed(every);
+    }
+  }
+}
+
 /// Refresh button of the widget (Android; iOS 17, through home_widget's `BackgroundIntent`) and its periodic refresh
 /// (Android), run in a background isolate (the app may be closed): fetches the departures with the device's guest
 /// token ([widgetBackgroundDio]); `refreshtraffic`, the traffic of the "Mes lignes" widget (Android,
@@ -271,7 +293,9 @@ Future<String?> initialWidgetLocation() async {
     if (int.tryParse(await HomeWidget.initiallyLaunchedFromHomeWidgetConfigure() ?? '') case final id?) {
       return Routes.widgetSetup(id, configure: true);
     }
-    return await _takeWidgetLaunch();
+    // Over the home page, which going back finds
+    final location = await _takeWidgetLaunch();
+    return location == null ? null : launchLocation(location);
   } catch (e) {
     debugPrint('Home widget launch failed: $e');
     return null;
@@ -314,6 +338,13 @@ Future<void> initHomeWidget() async {
     try {
       await _useAppGroup();
       await HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
+      if (widgetHost == WidgetHost.android) {
+        // As home_widget registers it, with the app's own dispatcher instead of its own
+        await const MethodChannel('home_widget').invokeMethod<void>('registerBackgroundCallback', [
+          PluginUtilities.getCallbackHandle(homeWidgetDispatcher)!.toRawHandle(),
+          PluginUtilities.getCallbackHandle(homeWidgetBackgroundCallback)!.toRawHandle(),
+        ]);
+      }
     } catch (e) {
       debugPrint('Home widget registration failed: $e');
     }

@@ -61,19 +61,21 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(authControllerProvider, (_, status) => authListenable.value = status);
   ref.onDispose(authListenable.dispose);
 
+  final initialLocation = ref.read(initialLocationProvider);
   late final GoRouter router;
   router = GoRouter(
-    initialLocation: ref.read(initialLocationProvider),
+    initialLocation: initialLocation,
+    // Before the link Android started the app with, which go_router takes first: of a widget's tap
+    // (`guillaumedamiens://stop?id=…`), it only sees an empty path, the home page
+    overridePlatformDefaultLocation: initialLocation != Routes.home,
     refreshListenable: authListenable,
     // Not one of the app's pages. Android hands the router every link the app is opened with: a launcher shortcut
     // (`guillaumedamiens://go?…`) or a place from another app (`geo:…`) opens what it asks for over the home page,
     // which going back finds; anything else (a mistyped address on the web) the home page
     onException: (context, state, router) {
       final asked = widgetLaunchLocation(state.uri);
-      router.go(Routes.home);
-      if (asked != null) {
-        _openAsked(ref, router, asked);
-      }
+      // Marked like a launcher shortcut: started by the link, the app keeps it until the session is known
+      router.go(asked == null ? Routes.home : launchLocation(asked));
     },
     redirect: (context, state) {
       final status = authListenable.value;
