@@ -58,6 +58,7 @@ KindLine networkLine(LinePaths paths) {
       color: parseHexColor(paths.line.color, Colors.grey.shade600),
       lines: [for (final path in paths.paths) shapePoints(path)],
       offsets: paths.offsets,
+      local: kind == ModeKind.bus,
       weight: switch (kind) {
         ModeKind.metro || ModeKind.train => 1,
         ModeKind.tram => 0.8,

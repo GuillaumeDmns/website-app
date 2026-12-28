@@ -1,10 +1,13 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/api_providers.dart';
 import 'package:website_app/core/offline/offline_cache.dart';
 
 import '../../support/fake_backend.dart';
 import '../../support/memory_store.dart';
+import '../../support/test_container.dart';
 
 void main() {
   late FakeBackend backend;
@@ -66,6 +69,20 @@ void main() {
     expect(await store.readJson('http_cache_index'), ['http_cache:/api/v2/nearby/departures?', 'http_cache:/api/v2/traffic?']);
   });
 
+  test('a desktop window closing waits for them to be written', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // The device's store answers later: closing without waiting for it would lose them
+    store = _SlowStore();
+    final container = testContainer(backend, store: store);
+    backend.get('/api/v2/traffic', <Object>[]);
+    await container.read(mobilityApiProvider).traffic();
+    expect(store.values.keys.where((key) => key.startsWith('http_cache:')), isEmpty);
+
+    await WidgetsBinding.instance.handleRequestAppExit();
+
+    expect(store.values.keys.where((key) => key.startsWith('http_cache:')), hasLength(1));
+  });
+
   test('written after a while at the latest, without leaving the screen', () async {
     cache = OfflineCacheInterceptor(store: store, onOffline: (_) {}, onOnline: () {}, flushAfter: const Duration(milliseconds: 20));
     addTearDown(cache.dispose);
@@ -98,13 +115,41 @@ void main() {
   });
 
   test('never keeps real-time-only answers, the stops of the map nor the account', () async {
-    for (final path in ['/api/v2/lines/C1/vehicles', '/api/v2/lines/C1/rides', '/api/v2/bikes/nearby', '/api/v2/search', '/api/v2/nearby', '/api/v2/stops', '/api/v2/me', '/api/v2/me/export']) {
+    for (final path in ['/api/v2/lines/C1/vehicles', '/api/v2/lines/C1/run', '/api/v2/lines/C1/departed', '/api/v2/lines/C1/rides', '/api/v2/line-paths/bus', '/api/v2/bikes/nearby', '/api/v2/search', '/api/v2/nearby', '/api/v2/stops', '/api/v2/me', '/api/v2/me/export']) {
       backend.get(path, {'path': path});
       await dio.get<Object>(path);
     }
     await settle();
 
     expect(store.values.keys.where((key) => key.startsWith('http_cache:')), isEmpty);
+  });
+
+  test('said offline when only the vehicles are asked, as a line left open does; not for a search', () async {
+    backend.down = true;
+    await expectLater(dio.get<Object>('/api/v2/search'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNull);
+    await expectLater(dio.get<Object>('/api/v2/lines/C1/vehicles'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNotNull);
+  });
+
+  test("keeps the first and last rides of the day, the schedule's", () async {
+    backend.get('/api/v2/lines/C1/rides/span', {'last': '2026-12-26T00:15:00Z'});
+    await dio.get<Object>('/api/v2/lines/C1/rides/span');
+    await settle();
+    backend.down = true;
+    expect((await dio.get<Object>('/api/v2/lines/C1/rides/span')).data, {'last': '2026-12-26T00:15:00Z'});
+  });
+
+  test("moving the map close up doesn't take the place of what was looked at", () async {
+    backend.get('/api/v2/stops/IDFM:1/timetable', {'stop': 'IDFM:1'});
+    backend.on('GET', '/api/v2/line-paths/bus', (_) => const FakeResponse([1]));
+    await dio.get<Object>('/api/v2/stops/IDFM:1/timetable');
+    for (var box = 0; box < 60; box++) {
+      await dio.get<Object>('/api/v2/line-paths/bus', queryParameters: {'west': box});
+    }
+    await settle();
+    backend.down = true;
+    expect((await dio.get<Object>('/api/v2/stops/IDFM:1/timetable')).data, {'stop': 'IDFM:1'});
   });
 
   test('keeps the departures around, which the home page shows offline', () async {
@@ -122,6 +167,27 @@ void main() {
     backend.get('/api/v2/traffic', {'status': 500}, status: 500);
 
     await expectLater(dio.get<Object>('/api/v2/traffic'), throwsA(isA<DioException>()));
+  });
+
+  test('while the server restarts, its last answers are served, dated; what it refuses itself is said', () async {
+    backend.get('/api/v2/traffic', []);
+    await dio.get<Object>('/api/v2/traffic');
+
+    // nginx's, without a code
+    backend.on('GET', '/api/v2/traffic', (_) => FakeResponse.problem(503, detail: 'The server is restarting'));
+    expect((await dio.get<Object>('/api/v2/traffic')).data, isEmpty);
+    expect(offlineSince, isNotNull);
+
+    // Nothing kept: its error, and not said offline
+    offlineSince = null;
+    backend.on('GET', '/api/v2/lines/C01371', (_) => FakeResponse.problem(503));
+    await expectLater(dio.get<Object>('/api/v2/lines/C01371'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNull);
+
+    // The server's own refusals
+    backend.on('GET', '/api/v2/traffic', (_) => FakeResponse.problem(503, code: 'quota_exhausted'));
+    await expectLater(dio.get<Object>('/api/v2/traffic'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNull);
   });
 
   test('forgets everything at sign-out', () async {

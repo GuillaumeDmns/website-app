@@ -333,6 +333,57 @@ void main() {
 
     await closeApp(tester);
   });
+
+  testWidgets("offline, a train's page says so, not that the train isn't followed; tried again on demand", (tester) async {
+    final backend = standardBackend();
+    withTheTrain(backend);
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    backend.down = true;
+    await tapOn(tester, find.byType(TrainDepartureRow).first);
+    expect(find.byType(VehicleScreen), findsOneWidget);
+    expect(find.text(currentL10n.errorServerUnreachable), findsOneWidget);
+    expect(find.text(currentL10n.vehicleRunNotFoundOf('other')), findsNothing);
+
+    backend.down = false;
+    await tapOn(tester, find.text(currentL10n.retry));
+    expect(find.text(currentL10n.errorServerUnreachable), findsNothing);
+    expect(find.byType(VehicleRide), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('a train already followed is no longer once the server is gone, its page opened again or not', (tester) async {
+    final backend = standardBackend();
+    withTheTrain(backend);
+    // Still the latest for a while, as the server says
+    for (final path in ['/api/v2/lines/C01742/vehicles', '/api/v2/lines/C01742/run']) {
+      final answer = backend.answerOf(path);
+      backend.on('GET', path, (_) => FakeResponse(answer, maxAge: 31));
+    }
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.byType(TrainDepartureRow).first);
+    expect(find.byType(VehicleRide), findsOneWidget);
+
+    // Left open: said at the next refresh, instead of going on along its planned times
+    backend.down = true;
+    await settle(tester, const Duration(seconds: 40));
+    expect(find.byType(VehicleRide), findsNothing);
+    expect(find.text(currentL10n.errorServerUnreachable), findsOneWidget);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    expect(container.read(mapOverlaysProvider)[container.read(routerLocationProvider)]!.pins.where((pin) => pin.rotation != null), isEmpty);
+
+    // Opened again
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    await tapOn(tester, find.byType(TrainDepartureRow).first);
+    expect(find.byType(VehicleRide), findsNothing);
+    expect(find.text(currentL10n.errorServerUnreachable), findsOneWidget);
+
+    backend.down = false;
+    await tapOn(tester, find.text(currentL10n.retry));
+    expect(find.byType(VehicleRide), findsOneWidget);
+    await closeApp(tester);
+  });
 }
 
 class _NotificationsOff extends GoSystemChecks {

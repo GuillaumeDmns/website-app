@@ -331,4 +331,40 @@ void main() {
 
     await closeApp(tester);
   });
+
+  testWidgets('the server gone, the line says why its vehicles are no longer there', (tester) async {
+    final backend = standardBackend();
+    backend.get('/api/v2/lines/C01371/vehicles', [
+      Vehicle(
+        id: 'moving',
+        destination: 'Nation',
+        direction: 0,
+        branch: 0,
+        fromStopId: chatelet.id,
+        toStopId: gareDeLyon.id,
+        toStopName: 'Gare de Lyon',
+        progress: 0.5,
+        expectedAt: DateTime.now().toUtc().add(const Duration(minutes: 5)),
+      ).toJson(),
+    ]);
+    await pumpApp(tester, backend);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.line(metro1.id, direction: 0));
+    await settle(tester);
+    expect(find.byType(LineVehicleMark), findsOneWidget);
+    expect(find.text(currentL10n.liveUnavailable, skipOffstage: false), findsNothing);
+
+    backend.down = true;
+    await settle(tester, const Duration(seconds: 40));
+    expect(find.byType(LineVehicleMark), findsNothing);
+    expect(find.text(currentL10n.liveUnavailable, skipOffstage: false), findsOneWidget);
+    // And at the top of the page
+    expect(find.textContaining(currentL10n.offlineSince('').split('{').first.trim()), findsOneWidget);
+
+    backend.down = false;
+    await settle(tester, const Duration(seconds: 40));
+    expect(find.byType(LineVehicleMark), findsOneWidget);
+    expect(find.text(currentL10n.liveUnavailable, skipOffstage: false), findsNothing);
+
+    await closeApp(tester);
+  });
 }

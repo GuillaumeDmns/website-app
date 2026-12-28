@@ -249,7 +249,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
   /// between); a vehicle off the line's branches as [vehicleAt] says
   ({List<({Vehicle vehicle, double progress})> vehicles, Map<String, VehicleTrack> tracks, DateTime now}) _vehicles(
       WidgetRef ref, LineDetail? detail) {
-    final fetched = ref.watch(lineVehiclesProvider(widget.lineId)).value;
+    final fetched = ref.watch(shownLineVehiclesProvider(widget.lineId)).value;
     final now = (fetched?.vehicles.isNotEmpty ?? false)
         ? ref.watch(vehicleClockProvider).value ?? DateTime.now()
         : ref.watch(nowProvider).value ?? DateTime.now();
@@ -506,7 +506,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
             child: Consumer(builder: (context, ref, _) {
-              final fetched = ref.watch(lineVehiclesProvider(widget.lineId)).value?.vehicles ?? const <Vehicle>[];
+              final fetched = ref.watch(shownLineVehiclesProvider(widget.lineId)).value?.vehicles ?? const <Vehicle>[];
               int count(String destination) => fetched
                   .where((vehicle) => vehicle.direction == _direction && headsignOf(detail, vehicle) == destination)
                   .length;
@@ -565,7 +565,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                           ],
                   ),
                 );
-                final fetchedAt = ref.watch(lineVehiclesProvider(widget.lineId)).value?.fetchedAt;
+                final fetched = ref.watch(shownLineVehiclesProvider(widget.lineId));
+                final fetchedAt = fetched.value?.fetchedAt;
                 final textScaler = MediaQuery.textScalerOf(context);
                 // The rows stay the same widgets while the vehicles move over them
                 final rows = _rows.of(
@@ -612,6 +613,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Without it, a line without vehicles reads as one where none runs
+                    if (isOutOfReach(fetched))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 0, 8),
+                        child: NoticeLine(icon: Icons.cloud_off, text: context.l10n.liveUnavailable, color: context.colors.muted),
+                      ),
                     if (fetchedAt != null && toTerminus > 0)
                       _LiveVehiclesHeader(
                         count: toTerminus,

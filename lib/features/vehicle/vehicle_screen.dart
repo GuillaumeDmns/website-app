@@ -130,8 +130,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final detailAsync = ref.watch(lineDetailProvider(widget.lineId));
     final detail = detailAsync.value;
     final line = detail?.line ?? widget.line;
-    final runAsync = ref.watch(vehicleRunProvider(_query));
-    final vehiclesAsync = ref.watch(lineVehiclesProvider(widget.lineId));
+    final runAsync = ref.watch(shownVehicleRunProvider(_query));
+    final vehiclesAsync = ref.watch(shownLineVehiclesProvider(widget.lineId));
     final fetched = vehiclesAsync.value;
     final now = (fetched?.vehicles.isNotEmpty ?? false)
         ? ref.watch(vehicleClockProvider).value ?? DateTime.now()
@@ -145,12 +145,14 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final byId = widget.vehicle == null ? null : vehicles.where((vehicle) => vehicle.id == widget.vehicle).firstOrNull;
     final searched = runAsync.value;
     final due = widget.vehicle != null || searched != null || runAsync.isLoading ? null : _dueAtStop(vehicles);
-    final known = byId ?? _latest ?? searched?.vehicle ?? due;
+    // (not where it was last seen, once the server is out of reach)
+    final latest = vehiclesAsync.hasValue ? _latest : null;
+    final known = byId ?? latest ?? searched?.vehicle ?? due;
     // Its journey by its id, once found that way
     final run = searched ??
-        (due == null && _latest == null
+        (due == null && latest == null
             ? null
-            : ref.watch(vehicleRunProvider((lineId: widget.lineId, vehicle: (_latest ?? due)!.id, stop: null, trainNumber: null, aimed: null))).value);
+            : ref.watch(shownVehicleRunProvider((lineId: widget.lineId, vehicle: (latest ?? due)!.id, stop: null, trainNumber: null, aimed: null))).value);
     final found = known == null ? null : sameVehicle(known, vehicles);
     if (found != null) {
       _latest = found;
@@ -164,7 +166,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
             vehicleAt(vehicle, fetched.fetchedAt, now, mode, serves: branch == null ? null : {for (final stop in branch.stops) stop.id}.contains);
     final ride = rideOf(run: run, vehicle: placed?.vehicle ?? vehicle, progress: placed?.progress, mode: mode, now: now);
     // Its journey looked for, or the line's vehicles
-    final waiting = vehicle == null && run == null && (runAsync.isLoading || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
+    final waiting = vehicle == null && run == null && (runAsync.isLoading && !runAsync.hasError || !(vehiclesAsync.hasValue || vehiclesAsync.hasError));
 
     final overlay = detail == null || line == null
         ? MapOverlay.empty
@@ -398,7 +400,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
   }) {
     final theme = Theme.of(context);
     final mode = line.mode;
-    final name = missionOf([vehicle?.name, run?.name]);
+    // (still named, the server out of reach: opened from the line, its address has no destination)
+    final name = missionOf([vehicle?.name, run?.name, _latest?.name]);
     // Its delay as its next stop's clocks differ (the app's one rule)
     final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;
     final delay = switch ((vehicle?.delaySeconds, vehicle?.expectedAt, next?.time, next?.planned)) {
@@ -415,6 +418,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
       ?vehicleLeft(ride, vehicle),
     ].join(' · ');
     final notFound = vehicle == null && run == null && !waiting;
+    // Not asked rather than not followed: offline, the server down
+    final failure = notFound ? ref.watch(shownVehicleRunProvider(_query)).error : null;
 
     return ListView(
       controller: PanelScrollScope.of(context),
@@ -436,7 +441,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
+                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination ?? '?'),
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           Row(
@@ -490,6 +495,15 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         const SizedBox(height: 8),
         if (waiting)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (failure != null)
+          ErrorMessage(
+            message: failure.toString(),
+            error: failure,
+            onRetry: () {
+              ref.invalidate(vehicleRunProvider(_query));
+              ref.invalidate(lineVehiclesProvider(widget.lineId));
+            },
+          )
         else if (notFound)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),

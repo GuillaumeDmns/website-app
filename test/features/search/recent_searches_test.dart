@@ -49,6 +49,23 @@ void main() {
     expect(searches.map((search) => search.key), ['place:${rivoli.id}', 'line:C01371']);
   });
 
+  test('one chosen, or put back, before they are read is added to them', () async {
+    final kept = [
+      {'line': metro1.toJson()},
+      {'place': rivoli.toJson()},
+    ];
+    Future<Object?> after(Future<void> Function(RecentSearches recent) change) async {
+      final store = MemoryStore({'recent_searches': kept});
+      final container = testContainer(FakeBackend(), store: store);
+      await sessionOf(container);
+      await change(container.read(recentSearchesProvider.notifier));
+      return store.readJson('recent_searches');
+    }
+
+    expect(await after((recent) => recent.add(RecentSearch.line(rerA))), hasLength(3));
+    expect(await after((recent) => recent.restore([RecentSearch.line(rerA)])), hasLength(3));
+  });
+
   test('clears them', () async {
     final store = MemoryStore({
       'recent_searches': [

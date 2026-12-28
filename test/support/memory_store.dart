@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:website_app/core/storage/answers_store.dart';
 import 'package:website_app/core/storage/local_store.dart';
+import 'package:website_app/core/storage/network_answers.dart';
 
 /// [LocalStore] in memory (no platform plugin in the tests)
 class MemoryStore implements LocalStore {
@@ -10,6 +12,13 @@ class MemoryStore implements LocalStore {
 
   /// Stored documents, as JSON text like the real store
   final values = <String, String>{};
+
+  @override
+  AnswersStore get answers => LocalAnswers(this);
+
+  /// The map of the network kept, none unless a test gives it
+  @override
+  NetworkAnswers? network;
 
   @override
   Future<Object?> readJson(String key) async => values[key] == null ? null : jsonDecode(values[key]!);

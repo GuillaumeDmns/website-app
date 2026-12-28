@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/app_shown.dart';
+import '../storage/answers_store.dart';
 import '../storage/local_store.dart';
 
 /// When the app last fell back on cached data because the server could not be reached; null while online
@@ -30,8 +32,10 @@ final offlineProvider = NotifierProvider<OfflineController, DateTime?>(OfflineCo
 
 /// Light offline mode: the last answers of the read endpoints (stops, lines, timetables, favorites, traffic,
 /// journeys…) are kept on the device, and served when the server can't be reached. Real-time-only endpoints
-/// (vehicles, departures of a ride, Vélib, search, addresses of a point) are not kept: stale data there would mislead;
-/// nor the stops of the part of the map shown, a new answer at each move of the map.
+/// (vehicles, where one is, the departures of a ride, those measured, Vélib, search, addresses of a point) are not kept:
+/// stale data there would mislead; nor the stops and the buses' paths of the part of the map shown, a new answer at each
+/// move of the map, which took the place of the stops, lines and timetables looked at. The first and last rides of a day
+/// (`rides/span`) are the schedule's.
 class OfflineCacheInterceptor extends Interceptor {
   OfflineCacheInterceptor({
     required this.store,
@@ -47,41 +51,30 @@ class OfflineCacheInterceptor extends Interceptor {
   final void Function(DateTime dataAt) onOffline;
   final void Function() onOnline;
 
-  static const _prefix = 'http_cache:';
-  static const _indexKey = 'http_cache_index';
+  static final _excluded = RegExp(r'/(vehicles|run|departed|rides(?!/span)|bikes|search|reverse)\b|^/api/v2/(nearby|stops|line-paths/bus)$|^/api/v2/me(/export|/api-tokens)?$');
 
-  /// Answers kept, most recent first
-  static const _maxEntries = 60;
+  /// Not kept, but said offline when the server can't be reached: the pages of a line and of a vehicle ask nothing else
+  /// every 30 s, and nothing said why their vehicles were gone
+  static final _whereVehiclesAre = RegExp(r'^/api/v2/lines/[^/]+/(vehicles|run)$');
 
-  /// Bigger answers are not kept (localStorage holds about 5 MB on the web)
-  static const _maxLength = 300000;
-
-  static final _excluded = RegExp(r'/(vehicles|rides|bikes|search|reverse)\b|^/api/v2/(nearby|stops)$|^/api/v2/me(/export|/api-tokens)?$');
+  /// Among a request's `extra`: its answer is kept elsewhere (`NetworkAnswers`)
+  static const keptApart = 'keptApart';
 
   static bool _cacheable(RequestOptions options) =>
-      options.method == 'GET' && options.path.startsWith('/api/v2/') && !_excluded.hasMatch(options.path);
+      options.method == 'GET' &&
+      options.path.startsWith('/api/v2/') &&
+      !_excluded.hasMatch(options.path) &&
+      options.extra[keptApart] != true;
 
-  static String _key(RequestOptions options) => '$_prefix${options.uri.path}?${options.uri.query}';
+  static String _key(RequestOptions options) => '${options.uri.path}?${options.uri.query}';
 
-  /// Every cached answer (sign-out: another account must not see them)
-  static Future<void> clear(LocalStore store) async {
-    final index = await store.readJson(_indexKey);
-    if (index is List) {
-      for (final key in index) {
-        await store.remove('$key');
-      }
-    }
-    await store.remove(_indexKey);
-  }
-
-  /// The answers not written to the device yet, the latest of each request, oldest first. The device's store writes
-  /// its whole file again at each change (Android's DataStore) and keeps it all in memory: writing each answer as it
-  /// came, with the index, rewrote it several times every 30 s on the home page. They are written together when the
-  /// app leaves the screen ([flush], `offlineCacheProvider`), and after [flushAfter] at the latest.
-  final _pending = <String, ({DateTime at, Object data})>{};
+  /// The answers not written to the device yet, the latest of each request, oldest first. They are written together,
+  /// never each one as it comes (several every 30 s on the home page): when the app leaves the screen ([flush],
+  /// `offlineCacheProvider`), and after [flushAfter] at the latest.
+  final _pending = <String, KeptAnswer>{};
   Timer? _flushTimer;
 
-  /// Writes one batch at a time: each one rewrites the index, two at once would lose entries (never cleared then)
+  /// One change at a time: two at once would leave answers behind (never cleared then)
   Future<void> _saving = Future.value();
 
   /// Writes the answers waiting in memory to the device
@@ -93,7 +86,7 @@ class OfflineCacheInterceptor extends Interceptor {
     }
     final entries = Map.of(_pending);
     _pending.clear();
-    return _saving = _saving.then((_) => _save(entries));
+    return _saving = _saving.then((_) => store.answers.save(entries));
   }
 
   /// Every answer kept, written or not (sign-in, sign-out: another account must not see them)
@@ -101,7 +94,7 @@ class OfflineCacheInterceptor extends Interceptor {
     _flushTimer?.cancel();
     _flushTimer = null;
     _pending.clear();
-    return _saving = _saving.then((_) => clear(store));
+    return _saving = _saving.then((_) => store.answers.clear());
   }
 
   /// The app closes: what waits is written, nothing is kept for later
@@ -126,52 +119,39 @@ class OfflineCacheInterceptor extends Interceptor {
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     // No answer at all: network down or server unreachable (not a request given up by the app itself)
-    if (err.response == null && err.type != DioExceptionType.cancel && _cacheable(err.requestOptions)) {
-      final waiting = _pending[_key(err.requestOptions)];
-      final cached = waiting != null
-          ? {'at': waiting.at.toIso8601String(), 'data': waiting.data}
-          : await store.readJson(_key(err.requestOptions));
-      if (cached is Map<String, dynamic> && cached['data'] != null) {
-        final at = DateTime.tryParse(cached['at'] as String? ?? '') ?? DateTime.now();
+    final unreachable = err.response == null && err.type != DioExceptionType.cancel;
+    if ((unreachable || _restarting(err.response)) && _cacheable(err.requestOptions)) {
+      final key = _key(err.requestOptions);
+      final cached = _pending[key] ?? await store.answers.read(key);
+      if (cached != null) {
+        final at = cached.at;
         onOffline(at);
         return handler.resolve(Response<dynamic>(
           requestOptions: err.requestOptions,
-          data: cached['data'],
+          data: cached.data,
           statusCode: 200,
           extra: {'offlineAt': at},
         ));
       }
+      if (unreachable) {
+        onOffline(DateTime.now());
+      }
+    } else if (unreachable && err.type != DioExceptionType.receiveTimeout && _whereVehiclesAre.hasMatch(err.requestOptions.path)) {
+      // (a server too slow to say where they are answers the rest)
       onOffline(DateTime.now());
     }
     handler.next(err);
   }
 
-  Future<void> _save(Map<String, ({DateTime at, Object data})> entries) async {
-    final written = <String>[];
-    for (final MapEntry(:key, :value) in entries.entries) {
-      final entry = jsonEncode({'at': value.at.toIso8601String(), 'data': value.data});
-      if (entry.length <= _maxLength) {
-        await store.writeEncoded(key, entry);
-        written.add(key);
-      }
-    }
-    if (written.isEmpty) {
-      return;
-    }
-    final index = await store.readJson(_indexKey);
-    final keys = [
-      ...written.reversed,
-      ...(index is List ? index.map((item) => '$item').where((item) => !written.contains(item)) : const <String>[]),
-    ];
-    for (final old in keys.skip(_maxEntries)) {
-      await store.remove(old);
-    }
-    await store.writeJson(_indexKey, keys.take(_maxEntries).toList());
-  }
+  /// The proxy answering in place of the server, which is restarting (an update): the backend's own 503 say why, in a
+  /// `code` (a quota used up, real time down)
+  static bool _restarting(Response<dynamic>? response) =>
+      const {502, 503, 504}.contains(response?.statusCode) && (response!.data is! Map || (response.data as Map)['code'] == null);
 }
 
 /// The app's offline cache: its answers are written when the app leaves the screen (screen off, another app, a tab
-/// hidden), where a process may be stopped without notice
+/// hidden), where a process may be stopped without notice, and before a desktop window closes, which ends the process at
+/// once: without waiting for them, what was looked at in the last minutes was missing at the next start
 final offlineCacheProvider = Provider<OfflineCacheInterceptor>((ref) {
   final cache = OfflineCacheInterceptor(
     store: ref.watch(localStoreProvider),
@@ -183,6 +163,12 @@ final offlineCacheProvider = Provider<OfflineCacheInterceptor>((ref) {
       cache.flush();
     }
   });
+  final exit = AppLifecycleListener(onExitRequested: () async {
+    // Never holding the window back for long, whatever the disk does
+    await cache.flush().timeout(const Duration(seconds: 2), onTimeout: () {});
+    return AppExitResponse.exit;
+  });
+  ref.onDispose(exit.dispose);
   ref.onDispose(cache.dispose);
   return cache;
 });

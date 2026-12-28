@@ -43,6 +43,23 @@ void main() {
     expect(backend.requests, hasLength(2));
   });
 
+  test('offline, where the vehicles are is asked again; the rest is still given', () async {
+    final backend = FakeBackend();
+    var offline = false;
+    final dio = backend.dio()..interceptors.add(FreshAnswers(now: () => now, offline: () => offline));
+    const paths = ['/api/v2/lines/C01371/vehicles', '/api/v2/lines/C01371/run', '/api/v2/lines/C01371'];
+    for (final path in paths) {
+      backend.on('GET', path, (_) => const FakeResponse(<Object>[], maxAge: 31));
+      await dio.get<Object>(path);
+    }
+    offline = true;
+    for (final path in paths) {
+      await dio.get<Object>(path);
+    }
+
+    expect([for (final path in paths) backend.requestsTo(path).length], [2, 2, 1]);
+  });
+
   test('errors are not kept, nor the large answers asked once', () async {
     final (backend, dio) = client();
     backend.on('GET', '/api/v2/traffic', (_) => const FakeResponse({'status': 503}, status: 503, maxAge: 60));

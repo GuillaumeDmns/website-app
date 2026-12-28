@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:website_app/features/home_widget/home_widget_sync.dart';
 import 'package:website_app/app/app.dart';
 import 'package:website_app/core/api/api_providers.dart';
+import 'package:website_app/core/api/request_retry.dart';
 import 'package:website_app/core/location/device_heading.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
@@ -62,6 +63,7 @@ Future<MemoryStore> pumpApp(
   final deviceStore = store ?? MemoryStore();
 
   await tester.pumpWidget(ProviderScope(
+    retry: retryRequest,
     overrides: [
       dioFactoryProvider.overrideWithValue(backend.dio),
       // The refreshes and the ages on the tests' clock

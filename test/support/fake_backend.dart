@@ -6,18 +6,20 @@ import 'package:dio/dio.dart';
 
 /// Answer of [FakeBackend]: JSON with a status, or no answer at all (network down)
 class FakeResponse {
-  const FakeResponse(this.data, {this.status = 200, this.maxAge});
+  const FakeResponse(this.data, {this.status = 200, this.maxAge, this.etag});
 
   /// The server can't be reached
   const FakeResponse.unreachable()
       : data = null,
         status = 0,
-        maxAge = null;
+        maxAge = null,
+        etag = null;
 
   /// RFC 9457 problem detail, as the backend answers its errors
   FakeResponse.problem(this.status, {String? detail, String? code})
       : data = {'status': status, 'detail': ?detail, 'code': ?code},
-        maxAge = null;
+        maxAge = null,
+        etag = null;
 
   final Object? data;
 
@@ -26,6 +28,8 @@ class FakeResponse {
 
   /// How long the server says it is the latest (seconds), null when it says nothing
   final int? maxAge;
+
+  final String? etag;
 }
 
 typedef FakeHandler = FakeResponse Function(RequestOptions request);
@@ -55,6 +59,9 @@ class FakeBackend implements HttpClientAdapter {
   void post(String path, Object? data, {int status = 200}) => on('POST', path, (_) => FakeResponse(data, status: status));
 
   void delete(String path, {int status = 204}) => on('DELETE', path, (_) => FakeResponse(null, status: status));
+
+  /// What `GET path` answers now
+  Object? answerOf(String path) => _routes['GET $path']!(RequestOptions(path: path)).data;
 
   /// Requests on [path] (and [method] when given)
   List<RequestOptions> requestsTo(String path, {String? method}) =>
@@ -87,6 +94,7 @@ class FakeBackend implements HttpClientAdapter {
       headers: {
         Headers.contentTypeHeader: [response.status >= 400 ? 'application/problem+json' : Headers.jsonContentType],
         if (response.maxAge case final maxAge?) 'cache-control': ['private, max-age=$maxAge'],
+        'etag': ?switch (response.etag) { final etag? => [etag], null => null },
       },
     );
   }

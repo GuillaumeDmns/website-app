@@ -344,7 +344,7 @@ class _DepartureList extends ConsumerWidget {
         if (!row.line.mode.isRail && departures.realtimeAvailable) row.line.id,
     }.take(_approachLines);
     final vehicles = {
-      for (final id in watched) id: ref.watch(lineVehiclesProvider(id)).value?.vehicles ?? const <Vehicle>[],
+      for (final id in watched) id: ref.watch(shownLineVehiclesProvider(id)).value?.vehicles ?? const <Vehicle>[],
     };
     // Each line's frequency now, over its line's departures
     final hours = ref.watch(stopServiceHoursProvider(stop.id)).value;
