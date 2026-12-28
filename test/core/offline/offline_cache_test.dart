@@ -124,6 +124,14 @@ void main() {
     expect(store.values.keys.where((key) => key.startsWith('http_cache:')), isEmpty);
   });
 
+  test('said offline when only the vehicles are asked, as a line left open does; not for a search', () async {
+    backend.down = true;
+    await expectLater(dio.get<Object>('/api/v2/search'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNull);
+    await expectLater(dio.get<Object>('/api/v2/lines/C1/vehicles'), throwsA(isA<DioException>()));
+    expect(offlineSince, isNotNull);
+  });
+
   test("keeps the first and last rides of the day, the schedule's", () async {
     backend.get('/api/v2/lines/C1/rides/span', {'last': '2026-12-26T00:15:00Z'});
     await dio.get<Object>('/api/v2/lines/C1/rides/span');

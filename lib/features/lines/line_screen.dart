@@ -565,7 +565,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                           ],
                   ),
                 );
-                final fetchedAt = ref.watch(shownLineVehiclesProvider(widget.lineId)).value?.fetchedAt;
+                final fetched = ref.watch(shownLineVehiclesProvider(widget.lineId));
+                final fetchedAt = fetched.value?.fetchedAt;
                 final textScaler = MediaQuery.textScalerOf(context);
                 // The rows stay the same widgets while the vehicles move over them
                 final rows = _rows.of(
@@ -612,6 +613,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Without it, a line without vehicles reads as one where none runs
+                    if (isOutOfReach(fetched))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 0, 8),
+                        child: NoticeLine(icon: Icons.cloud_off, text: context.l10n.liveUnavailable, color: context.colors.muted),
+                      ),
                     if (fetchedAt != null && toTerminus > 0)
                       _LiveVehiclesHeader(
                         count: toTerminus,

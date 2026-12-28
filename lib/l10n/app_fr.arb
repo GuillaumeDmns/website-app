@@ -1477,6 +1477,7 @@
   "@liveTrams": {"placeholders": {"count": {"type": "int"}, "destination": {"type": "String"}}},
   "liveBuses": "{count, plural, =1{1 bus} other{{count} bus}} vers {destination}",
   "@liveBuses": {"placeholders": {"count": {"type": "int"}, "destination": {"type": "String"}}},
+  "liveUnavailable": "Hors ligne : positions en temps réel indisponibles",
   "liveFetchedSecondsAgo": "relevé il y a {seconds} s",
   "@liveFetchedSecondsAgo": {"placeholders": {"seconds": {"type": "int"}}},
   "liveFetchedMinutesAgo": "relevé il y a {minutes} min",

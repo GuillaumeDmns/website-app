@@ -53,6 +53,10 @@ class OfflineCacheInterceptor extends Interceptor {
 
   static final _excluded = RegExp(r'/(vehicles|run|departed|rides(?!/span)|bikes|search|reverse)\b|^/api/v2/(nearby|stops|line-paths/bus)$|^/api/v2/me(/export|/api-tokens)?$');
 
+  /// Not kept, but said offline when the server can't be reached: the pages of a line and of a vehicle ask nothing else
+  /// every 30 s, and nothing said why their vehicles were gone
+  static final _whereVehiclesAre = RegExp(r'^/api/v2/lines/[^/]+/(vehicles|run)$');
+
   /// Among a request's `extra`: its answer is kept elsewhere (`NetworkAnswers`)
   static const keptApart = 'keptApart';
 
@@ -132,6 +136,9 @@ class OfflineCacheInterceptor extends Interceptor {
       if (unreachable) {
         onOffline(DateTime.now());
       }
+    } else if (unreachable && err.type != DioExceptionType.receiveTimeout && _whereVehiclesAre.hasMatch(err.requestOptions.path)) {
+      // (a server too slow to say where they are answers the rest)
+      onOffline(DateTime.now());
     }
     handler.next(err);
   }

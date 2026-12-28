@@ -400,7 +400,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
   }) {
     final theme = Theme.of(context);
     final mode = line.mode;
-    final name = missionOf([vehicle?.name, run?.name]);
+    // (still named, the server out of reach: opened from the line, its address has no destination)
+    final name = missionOf([vehicle?.name, run?.name, _latest?.name]);
     // Its delay as its next stop's clocks differ (the app's one rule)
     final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;
     final delay = switch ((vehicle?.delaySeconds, vehicle?.expectedAt, next?.time, next?.planned)) {
@@ -440,7 +441,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? '?'),
+                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination ?? '?'),
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           Row(

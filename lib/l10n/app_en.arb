@@ -643,6 +643,7 @@
   "liveTrains": "{count, plural, =1{1 train} other{{count} trains}} to {destination}",
   "liveTrams": "{count, plural, =1{1 tram} other{{count} trams}} to {destination}",
   "liveBuses": "{count, plural, =1{1 bus} other{{count} buses}} to {destination}",
+  "liveUnavailable": "Offline: real-time positions unavailable",
   "liveFetchedSecondsAgo": "seen {seconds} s ago",
   "liveFetchedMinutesAgo": "seen {minutes} min ago",
   "liveTrainsCount": "{count, plural, =1{1 train} other{{count} trains}}",

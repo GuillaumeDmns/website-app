@@ -60,6 +60,12 @@ final shownVehicleRunProvider = Provider.autoDispose.family<AsyncValue<VehicleRu
   (ref, query) => _unlessOffline(ref, ref.watch(vehicleRunProvider(query))),
 );
 
+/// Whether [shown] is missing because the server is out of reach, to be said in its place
+bool isOutOfReach(AsyncValue<Object?> shown) => !shown.hasValue && switch (shown.error) {
+      ApiException(:final isUnreachable) => isUnreachable,
+      _ => false,
+    };
+
 AsyncValue<T> _unlessOffline<T>(Ref ref, AsyncValue<T> fetched) {
   final offline = ref.watch(offlineProvider.select((since) => since != null));
   final error = fetched.error;
