@@ -1,6 +1,13 @@
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
 
 /// Models as the backend sends them, for the tests. Times are UTC like the API's.
+
+/// Today at this time in Paris
+DateTime todayAt(int hour, [int minute = 0]) {
+  final now = parisTime(DateTime.now());
+  return parisInstant(now.year, now.month, now.day, hour, minute);
+}
 
 const metro1 = LineSummary(id: 'C01371', name: '1', longName: 'Métro 1', mode: TransportMode.metro, color: 'FFCD00', textColor: '000000');
 const rerA = LineSummary(id: 'C01742', name: 'A', longName: 'RER A', mode: TransportMode.rer, color: 'EB2132', textColor: 'FFFFFF');

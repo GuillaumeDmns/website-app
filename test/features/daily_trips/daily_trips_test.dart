@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/daily_trips/daily_trip_widgets.dart';
 import 'package:website_app/features/daily_trips/daily_trips.dart';
@@ -91,8 +92,8 @@ void main() {
       ),
       now: saved,
     );
-    final evening = DateTime(2026, 12, 9, 22, 42);
-    final morning = DateTime(2026, 12, 9, 8, 10);
+    final evening = parisInstant(2026, 12, 9, 22, 42);
+    final morning = parisInstant(2026, 12, 9, 8, 10);
 
     test('at home in the evening, the trip just saved from home leaves from home, not from work (Parcours §10)', () {
       expect(startsReversed(commute, [home], evening, user: const LatLng(48.8601, 2.3402)), isFalse);
@@ -145,6 +146,19 @@ void main() {
       expect(night?.resumesAt, at(27, 25));
     });
 
+    test("the day before's rides, kept without network, say nothing once the next ones have begun", () {
+      LastTripAlert? kept(DateTime now, {ScheduledRide? next}) =>
+          lastTripAlert(trip, (ride) => RideSpan(first: scheduled(at(3, 30)), last: scheduled(at(22, 41)), next: next), now);
+
+      // The métro's first ride at 3:30, 5 min from the start: over until then
+      expect(kept(at(27, 24), next: scheduled(at(27, 30)))?.over, isTrue);
+      expect(kept(at(27, 25), next: scheduled(at(27, 30))), isNull);
+      expect(kept(at(33, 0), next: scheduled(at(27, 30))), isNull);
+      // No ride known the following days: over until 3:00 in Paris
+      expect(kept(at(24, 0))?.over, isTrue);
+      expect(kept(at(33, 0)), isNull);
+    });
+
     test('has nothing to say of lines running all night, or without their spans', () {
       expect(lastTripAlert(trip, (ride) => span(at(22, 41), next: at(23, 1)), at(22, 0)), isNull);
       expect(lastTripAlert(trip, (ride) => null, at(22, 0)), isNull);
@@ -185,6 +199,6 @@ void main() {
 
 /// As the app shows a time
 String formatLocal(DateTime time) {
-  final local = time.toLocal();
+  final local = parisTime(time);
   return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }

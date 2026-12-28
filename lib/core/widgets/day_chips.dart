@@ -8,7 +8,7 @@ import '../../l10n/l10n.dart';
 class DayChips extends StatelessWidget {
   const DayChips({super.key, required this.day, required this.today, required this.onChanged, this.daysAhead = 30});
 
-  /// The day chosen and today, local, at midnight
+  /// The day chosen and today (`dayOf`), as [onChanged] gives them
   final DateTime day;
   final DateTime today;
   final ValueChanged<DateTime> onChanged;
@@ -20,17 +20,18 @@ class DayChips extends StatelessWidget {
     final date = await showDatePicker(
       context: context,
       initialDate: day,
+      currentDate: today,
       firstDate: today.subtract(const Duration(days: 1)),
       lastDate: today.add(Duration(days: daysAhead)),
     );
     if (date != null) {
-      onChanged(date);
+      onChanged(DateTime.utc(date.year, date.month, date.day));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final days = DateTime(day.year, day.month, day.day).difference(today).inDays;
+    final days = day.difference(today).inDays;
     return Wrap(
       spacing: 8,
       runSpacing: 8,

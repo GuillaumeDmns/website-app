@@ -9,12 +9,14 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/utils/paris_time.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../l10n/l10n.dart';
 import '../../core/widgets/day_chips.dart';
 import '../home/map_stops.dart';
+import '../service_hours/service_hours.dart';
 import '../traffic/traffic_providers.dart';
 import 'stop_screen.dart';
 
@@ -27,30 +29,39 @@ final timetableProvider = FutureProvider.autoDispose.family<Timetable, Timetable
 });
 
 /// Scheduled timetable of a stop area, like a printed one: per line and direction, hours with their minutes. The line
-/// and the day are in the URL (`/stops/{id}/timetable?line=&date=`).
+/// and the day are in the URL, and the direction it opens on (`/stops/{id}/timetable?line=&date=&to=`).
 class TimetableScreen extends ConsumerStatefulWidget {
-  const TimetableScreen({super.key, required this.stopAreaId, this.lineId, this.date});
+  const TimetableScreen({super.key, required this.stopAreaId, this.lineId, this.date, this.towards});
 
   final String stopAreaId;
   final String? lineId;
   final DateTime? date;
+
+  /// Destinations (`A / B`) of the direction to open on
+  final String? towards;
 
   @override
   ConsumerState<TimetableScreen> createState() => _TimetableScreenState();
 }
 
 class _TimetableScreenState extends ConsumerState<TimetableScreen> {
-  int _direction = 0;
+  /// The direction shown, by its name: the days don't all have the same ones, nor in the same order;
+  /// null until one is chosen: the one going [TimetableScreen.towards], else the first one
+  String? _direction;
 
   /// Row of the current hour, scrolled to once loaded
   final _nowRow = GlobalKey();
   Object? _scrolledFor;
 
-  static DateTime _day(DateTime time) => DateTime(time.year, time.month, time.day);
-
-  void _open({String? lineId, DateTime? date}) {
-    setState(() => _direction = 0);
-    context.replace(Routes.timetable(widget.stopAreaId, lineId: lineId ?? widget.lineId, date: date ?? widget.date));
+  /// Another line, on its first direction, or another day, in the direction shown ([direction])
+  void _open({String? lineId, DateTime? date, String? direction}) {
+    setState(() => _direction = direction);
+    context.replace(Routes.timetable(
+      widget.stopAreaId,
+      lineId: lineId ?? widget.lineId,
+      date: date ?? widget.date,
+      towards: lineId == null ? widget.towards : null,
+    ));
   }
 
   @override
@@ -58,8 +69,9 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final theme = Theme.of(context);
     final stop = ref.watch(stopAreaProvider(widget.stopAreaId));
     final detail = stop.value;
-    final today = _day(ref.watch(nowProvider).value ?? DateTime.now());
-    final date = widget.date == null ? today : _day(widget.date!);
+    // The service day: after midnight the night's last trains are still today's, until 3:00
+    final today = serviceDayAt(ref.watch(nowProvider).value ?? DateTime.now());
+    final date = widget.date == null ? today : dayOf(widget.date!);
     final line = detail == null
         ? null
         : detail.lines.where((line) => line.id == widget.lineId).firstOrNull ?? detail.lines.firstOrNull;
@@ -67,6 +79,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final directions = timetableKey == null
         ? const <TimetableDirection>[]
         : ref.watch(timetableProvider(timetableKey)).value?.directions ?? const <TimetableDirection>[];
+    final towards = _direction ?? mostNamed(directions, (direction) => direction.name, widget.towards?.split(' / ') ?? const [])?.name;
+    final shown = directions.indexWhere((direction) => direction.name == towards).clamp(0, directions.length);
 
     return MapOverlayScope(
       overlay: detail == null
@@ -157,7 +171,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                         // The journeys' own day chooser
-                        child: DayChips(day: date, today: today, daysAhead: 60, onChanged: (day) => _open(date: day)),
+                        child: DayChips(
+                          day: date,
+                          today: today,
+                          daysAhead: 60,
+                          onChanged: (day) => _open(date: day, direction: directions.elementAtOrNull(shown)?.name ?? _direction),
+                        ),
                       ),
                       if (directions.length > 1)
                         SizedBox(
@@ -171,8 +190,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ChoiceChip(
                                     label: Text(context.l10n.towards(option.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                    selected: index == _direction.clamp(0, directions.length - 1),
-                                    onSelected: (_) => setState(() => _direction = index),
+                                    selected: index == shown,
+                                    onSelected: (_) => setState(() => _direction = option.name),
                                   ),
                                 ),
                             ],
@@ -201,8 +220,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             _TimetableBody(
               key: ValueKey('${line.id}|$date'),
               timetableKey: timetableKey!,
-              isToday: date == today,
-              direction: _direction,
+              today: today,
+              direction: shown,
               nowRow: _nowRow,
               onLoaded: () {
                 final key = '${line.id}|$date';
@@ -229,14 +248,14 @@ class _TimetableBody extends ConsumerWidget {
   const _TimetableBody({
     super.key,
     required this.timetableKey,
-    required this.isToday,
+    required this.today,
     required this.direction,
     required this.nowRow,
     required this.onLoaded,
   });
 
   final TimetableKey timetableKey;
-  final bool isToday;
+  final DateTime today;
   final int direction;
   final GlobalKey nowRow;
   final VoidCallback onLoaded;
@@ -262,8 +281,9 @@ class _TimetableBody extends ConsumerWidget {
     onLoaded();
 
     final theme = Theme.of(context);
-    final shown = data.directions[direction.clamp(0, data.directions.length - 1)];
+    final shown = data.directions[direction];
     final now = ref.watch(nowProvider).value ?? DateTime.now();
+    final isToday = timetableKey.date == today;
     final next = isToday ? shown.departures.where((entry) => entry.time.isAfter(now)).firstOrNull : null;
 
     // Destinations other than the main one get a letter, explained below the grid
@@ -280,10 +300,9 @@ class _TimetableBody extends ConsumerWidget {
     // Hours of the service day: after midnight they go on (24, 25…) to stay after the evening
     final hours = <int, List<TimetableEntry>>{};
     for (final entry in shown.departures) {
-      final hour = entry.time.toLocal().difference(timetableKey.date).inHours;
-      hours.putIfAbsent(hour, () => []).add(entry);
+      hours.putIfAbsent(serviceHour(entry.time, timetableKey.date), () => []).add(entry);
     }
-    final currentHour = isToday ? now.difference(timetableKey.date).inHours : null;
+    final currentHour = isToday ? serviceHour(now, timetableKey.date) : null;
     final firstShownHour = currentHour == null ? null : hours.keys.where((hour) => hour >= currentHour).firstOrNull;
 
     return SliverPadding(
@@ -294,7 +313,7 @@ class _TimetableBody extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, DateTime(now.year, now.month, now.day))),
+              context.l10n.timetableCount(shown.departures.length, formatDay(timetableKey.date, today)),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
@@ -374,7 +393,7 @@ class _Minute extends StatelessWidget {
     final text = Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: entry.time.toLocal().minute.toString().padLeft(2, '0')),
+          TextSpan(text: parisTime(entry.time).minute.toString().padLeft(2, '0')),
           if (letter != null)
             TextSpan(
               text: letter,

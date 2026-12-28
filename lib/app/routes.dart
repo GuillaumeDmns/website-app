@@ -57,13 +57,15 @@ abstract final class Routes {
 
   static String stop(String stopAreaId) => '/stops/${Uri.encodeComponent(stopAreaId)}';
 
-  /// Scheduled timetable of a stop area: [lineId] (the first line of the stop when null) on [date] (today when null)
-  static String timetable(String stopAreaId, {String? lineId, DateTime? date}) => Uri(
+  /// Scheduled timetable of a stop area: [lineId] (the first line of the stop when null) on [date] (today when null),
+  /// opened [towards] a direction of the line, one of its destinations or several (`A / B`): its first one when null
+  static String timetable(String stopAreaId, {String? lineId, DateTime? date, String? towards}) => Uri(
         path: '/stops/${Uri.encodeComponent(stopAreaId)}/timetable',
         queryParameters: {
           'line': ?lineId,
           if (date != null)
             'date': '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+          'to': ?towards,
         },
       ).toString();
 

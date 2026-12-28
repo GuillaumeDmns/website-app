@@ -257,7 +257,7 @@ void main() {
   });
 
   testWidgets('in the morning, the trip to work is the first card: when to leave and GO', (tester) async {
-    final morning = DateTime.now().copyWith(hour: 8, minute: 0);
+    final morning = todayAt(8);
     final saved = DateTime.utc(2026, 10, 7, 7);
     final trip = DailyTrip.of(
       journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480)]),
@@ -286,7 +286,7 @@ void main() {
     addTearDown(clock.close);
     await pumpApp(tester, standardBackend(),
         store: MemoryStore({'favorites': [work.toJson()]}), overrides: [nowProvider.overrideWith((ref) => clock.stream)]);
-    clock.add(DateTime.now().copyWith(hour: 8, minute: 0));
+    clock.add(todayAt(8));
     await settle(tester);
 
     var pageBuilds = 0;
@@ -298,7 +298,7 @@ void main() {
     };
     addTearDown(() => debugOnRebuildDirtyWidget = previous);
     for (var tick = 1; tick <= 3; tick++) {
-      clock.add(DateTime.now().copyWith(hour: 8, minute: tick));
+      clock.add(todayAt(8, tick));
       await tester.pump();
     }
     expect(pageBuilds, 0);
@@ -307,7 +307,7 @@ void main() {
   });
 
   testWidgets('in the morning without a daily trip, no "Aller au travail" chip: the Travail pill does it', (tester) async {
-    final morning = DateTime.now().copyWith(hour: 8, minute: 0);
+    final morning = todayAt(8);
     await pumpApp(tester, standardBackend(),
         store: MemoryStore({'favorites': [work.toJson()]}), overrides: [nowProvider.overrideWith((ref) => Stream.value(morning))]);
 

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/mobility_api.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/home_widget/android_widgets.dart';
 import 'package:website_app/features/home_widget/traffic_widget.dart';
@@ -62,7 +63,7 @@ void main() {
   });
 
   test('without favorite line, the widget says how to add one', () {
-    final content = trafficWidgetContent(const [], traffic, DateTime(2026, 11, 17, 8, 30));
+    final content = trafficWidgetContent(const [], traffic, parisInstant(2026, 11, 17, 8, 30));
 
     expect(content['traffic_rows'], isNull);
     expect(content['traffic_message'], currentL10n.trafficWidgetNoLine);

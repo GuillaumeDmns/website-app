@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/offline/offline_banner.dart';
@@ -85,7 +86,7 @@ void main() {
   testWidgets('offline, data kept on the device are said as old as they are, never up to date (audit O1)', (tester) async {
     final clock = StreamController<DateTime>();
     addTearDown(clock.close);
-    final now = DateTime(2026, 12, 9, 22, 10);
+    final now = parisInstant(2026, 12, 9, 22, 10);
     final container = ProviderContainer(overrides: [nowProvider.overrideWith((ref) => clock.stream)]);
     addTearDown(container.dispose);
     Widget app(AsyncValue<int> value) => UncontrolledProviderScope(
@@ -98,7 +99,7 @@ void main() {
           ),
         );
     // The server stopped answering; the app served what it kept of 22:08
-    container.read(offlineProvider.notifier).offline(DateTime(2026, 12, 9, 22, 8));
+    container.read(offlineProvider.notifier).offline(parisInstant(2026, 12, 9, 22, 8));
     await tester.pumpWidget(app(const AsyncValue.data(1)));
     clock.add(now);
     await tester.pump();
@@ -117,7 +118,7 @@ void main() {
   });
 
   testWidgets('offline, a departure has no real-time signal and no vehicle said at the stop', (tester) async {
-    final now = DateTime(2026, 12, 9, 22, 10);
+    final now = parisInstant(2026, 12, 9, 22, 10);
     final departure = Departure(time: now.add(const Duration(minutes: 4)), realtime: true, atStop: true);
     final container = ProviderContainer();
     addTearDown(container.dispose);
@@ -141,7 +142,7 @@ void main() {
   });
 
   test('offline, the departures whose time passed are left out', () {
-    final now = DateTime(2026, 12, 9, 22, 10);
+    final now = parisInstant(2026, 12, 9, 22, 10);
     Departure at(int minutes, {bool? atStop}) =>
         Departure(time: now.add(Duration(minutes: minutes)), realtime: true, atStop: atStop);
     const line = LineSummary(id: 'IDFM:C01371', name: '1', mode: TransportMode.metro);
