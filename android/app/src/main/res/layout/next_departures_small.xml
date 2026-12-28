@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The widget at its smallest (2 x 2 cells, design 1C): the stop, then its next departures with their destination
-     (next_departures_small_row), the soonest first, as many as its height holds, against the bottom. When the data are
-     old, since when, under the stop. Chosen by NextDepartures from the size the launcher gives (every Android version).
+     (next_departures_small_row), the soonest first, as many as its height holds, from under the stop
+     to the bottom: what they leave is shared between them, not a blank under the stop's name. When the data are old,
+     since when, under the stop. Chosen by NextDepartures from the size the launcher gives (every Android version).
      No plain View nor Space here: the system refuses them in a widget, which then says it can't be loaded. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -16,8 +17,7 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="wrap_content"
         android:orientation="vertical">
 
         <TextView
@@ -45,7 +45,8 @@
     <LinearLayout
         android:id="@+id/rows"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:orientation="vertical" />
 
     <TextView

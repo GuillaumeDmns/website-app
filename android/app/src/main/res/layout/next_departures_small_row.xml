@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A line and direction of the small widget: its badge and destination, then its next departure in large and the
-     following one -->
+     following one; what the rows leave of the widget's height is shared between them, under each -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_weight="1"
     android:orientation="vertical"
     android:paddingTop="6dp">
 
