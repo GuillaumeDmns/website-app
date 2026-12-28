@@ -351,19 +351,19 @@ void main() {
     ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.line(metro1.id, direction: 0));
     await settle(tester);
     expect(find.byType(LineVehicleMark), findsOneWidget);
-    expect(find.text(currentL10n.liveUnavailable), findsNothing);
+    expect(find.text(currentL10n.liveUnavailable, skipOffstage: false), findsNothing);
 
     backend.down = true;
     await settle(tester, const Duration(seconds: 40));
     expect(find.byType(LineVehicleMark), findsNothing);
-    expect(find.text(currentL10n.liveUnavailable), findsOneWidget);
+    expect(find.text(currentL10n.liveUnavailable, skipOffstage: false), findsOneWidget);
     // And at the top of the page
     expect(find.textContaining(currentL10n.offlineSince('').split('{').first.trim()), findsOneWidget);
 
     backend.down = false;
     await settle(tester, const Duration(seconds: 40));
     expect(find.byType(LineVehicleMark), findsOneWidget);
-    expect(find.text(currentL10n.liveUnavailable), findsNothing);
+    expect(find.text(currentL10n.liveUnavailable, skipOffstage: false), findsNothing);
 
     await closeApp(tester);
   });
