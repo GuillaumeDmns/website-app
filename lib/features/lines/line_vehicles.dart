@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
+import '../../core/api/api_exception.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/map/map_overlay.dart';
+import '../../core/offline/offline_cache.dart';
 import '../../core/platform/app_attention.dart';
 import '../../core/platform/app_shown.dart';
 import '../../core/utils/colors.dart';
@@ -17,9 +19,12 @@ import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import '../remote_config/remote_config.dart';
 
-/// Vehicles of a line and when they were fetched, refreshed while shown as the backend has new ones (it says when: from
+/// Vehicles of a line and when they were fetched
+typedef LineVehicles = ({List<Vehicle> vehicles, DateTime fetchedAt});
+
+/// Vehicles of a line and when they were fetched, for the pages to read through [shownLineVehiclesProvider]; refreshed while shown as the backend has new ones (it says when: from
 /// 30 s to a few minutes, the estimated-timetable quota is small), never with the app off screen
-final lineVehiclesProvider = FutureProvider.autoDispose.family<({List<Vehicle> vehicles, DateTime fetchedAt}), String>((ref, lineId) async {
+final lineVehiclesProvider = FutureProvider.autoDispose.family<LineVehicles, String>((ref, lineId) async {
   // Switched off by the backend (its quota in danger): nothing asked
   if (ref.watch(featureDisabledProvider('vehicles'))) {
     return (vehicles: const <Vehicle>[], fetchedAt: DateTime.now());
@@ -43,6 +48,27 @@ final vehicleRunProvider = FutureProvider.autoDispose.family<VehicleRun?, RunQue
   return ref.mobilityApi.lineRun(query.lineId,
       vehicle: query.vehicle, stop: query.stop, trainNumber: query.trainNumber, aimed: query.aimed);
 });
+
+/// [lineVehiclesProvider] as the pages show it: an error once the server is out of reach. The vehicles last fetched would
+/// go on along their planned times, as if they were still followed.
+final shownLineVehiclesProvider = Provider.autoDispose.family<AsyncValue<LineVehicles>, String>(
+  (ref, lineId) => _unlessOffline(ref, ref.watch(lineVehiclesProvider(lineId))),
+);
+
+/// [vehicleRunProvider] as the pages show it, an error once the server is out of reach like [shownLineVehiclesProvider]
+final shownVehicleRunProvider = Provider.autoDispose.family<AsyncValue<VehicleRun?>, RunQuery>(
+  (ref, query) => _unlessOffline(ref, ref.watch(vehicleRunProvider(query))),
+);
+
+AsyncValue<T> _unlessOffline<T>(Ref ref, AsyncValue<T> fetched) {
+  final offline = ref.watch(offlineProvider.select((since) => since != null));
+  final error = fetched.error;
+  final unreachable = error is ApiException && error.isUnreachable;
+  if (!fetched.hasValue || !(offline || unreachable)) {
+    return fetched;
+  }
+  return AsyncError(unreachable ? error : ApiException(currentL10n.errorServerUnreachable), fetched.stackTrace ?? StackTrace.empty);
+}
 
 /// Ticks every second while a line's vehicles are shown and the app is on screen, so that they glide along their path;
 /// not for a window left open for nobody (their real time is no longer asked then)

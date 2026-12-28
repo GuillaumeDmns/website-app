@@ -17,6 +17,9 @@ class ApiException implements Exception {
 
   bool get isNotFound => statusCode == 404;
 
+  /// No answer from the server: out of reach, or restarting (its proxy's error, without the `code` of its own refusals)
+  bool get isUnreachable => statusCode == null || (const {502, 503, 504}.contains(statusCode) && code == null);
+
   /// A limit of the use without account: signing in lifts it
   bool get signInHelps => code == 'guest_journey_limit' || code == 'guest_quota_exhausted';
 

@@ -14,9 +14,15 @@ final _maxAge = RegExp(r'max-age=(\d{1,7})');
 /// the web: a page opened again (a stop, its line, back, the stop again) shows at once, without waking the phone's
 /// radio for the same answer. In memory only, never an account's (those come without `max-age`).
 class FreshAnswers extends Interceptor {
-  FreshAnswers({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  FreshAnswers({DateTime Function()? now, this.offline}) : _now = now ?? DateTime.now;
 
   final DateTime Function() _now;
+
+  /// Whether the server is known to be out of reach: where a vehicle is, is then asked again, never given from here
+  /// ("Réessayer" finds out that the server is back)
+  final bool Function()? offline;
+
+  static final _whereVehiclesAre = RegExp(r'^/api/v2/lines/[^/]+/(vehicles|run)$');
 
   /// Answers kept, the oldest given up past it
   static const _maxEntries = 60;
@@ -31,7 +37,8 @@ class FreshAnswers extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    final answer = _kept(options) ? _answers[options.uri.toString()] : null;
+    final asked = _whereVehiclesAre.hasMatch(options.path) && (offline?.call() ?? false);
+    final answer = _kept(options) && !asked ? _answers[options.uri.toString()] : null;
     final now = _now();
     // (the device's time set back meanwhile: asked)
     if (answer == null || !now.isBefore(answer.until) || now.isBefore(answer.at)) {

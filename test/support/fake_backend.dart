@@ -60,6 +60,9 @@ class FakeBackend implements HttpClientAdapter {
 
   void delete(String path, {int status = 204}) => on('DELETE', path, (_) => FakeResponse(null, status: status));
 
+  /// What `GET path` answers now
+  Object? answerOf(String path) => _routes['GET $path']!(RequestOptions(path: path)).data;
+
   /// Requests on [path] (and [method] when given)
   List<RequestOptions> requestsTo(String path, {String? method}) =>
       requests.where((request) => _path(request) == path && (method == null || request.method == method)).toList();

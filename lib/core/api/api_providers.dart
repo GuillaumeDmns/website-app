@@ -63,7 +63,10 @@ final apiDioProvider = Provider<Dio>((ref) {
   final dio = ref.watch(dioFactoryProvider)();
   // On the web, the browser keeps them itself
   if (!kIsWeb) {
-    dio.interceptors.add(FreshAnswers(now: ref.watch(wallClockProvider)));
+    dio.interceptors.add(FreshAnswers(
+      now: ref.watch(wallClockProvider),
+      offline: () => ref.read(offlineProvider) != null,
+    ));
   }
   dio.interceptors.add(const ClientHeaders());
   dio.interceptors.add(AuthInterceptor(

@@ -130,8 +130,8 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final detailAsync = ref.watch(lineDetailProvider(widget.lineId));
     final detail = detailAsync.value;
     final line = detail?.line ?? widget.line;
-    final runAsync = ref.watch(vehicleRunProvider(_query));
-    final vehiclesAsync = ref.watch(lineVehiclesProvider(widget.lineId));
+    final runAsync = ref.watch(shownVehicleRunProvider(_query));
+    final vehiclesAsync = ref.watch(shownLineVehiclesProvider(widget.lineId));
     final fetched = vehiclesAsync.value;
     final now = (fetched?.vehicles.isNotEmpty ?? false)
         ? ref.watch(vehicleClockProvider).value ?? DateTime.now()
@@ -145,12 +145,14 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final byId = widget.vehicle == null ? null : vehicles.where((vehicle) => vehicle.id == widget.vehicle).firstOrNull;
     final searched = runAsync.value;
     final due = widget.vehicle != null || searched != null || runAsync.isLoading ? null : _dueAtStop(vehicles);
-    final known = byId ?? _latest ?? searched?.vehicle ?? due;
+    // (not where it was last seen, once the server is out of reach)
+    final latest = vehiclesAsync.hasValue ? _latest : null;
+    final known = byId ?? latest ?? searched?.vehicle ?? due;
     // Its journey by its id, once found that way
     final run = searched ??
-        (due == null && _latest == null
+        (due == null && latest == null
             ? null
-            : ref.watch(vehicleRunProvider((lineId: widget.lineId, vehicle: (_latest ?? due)!.id, stop: null, trainNumber: null, aimed: null))).value);
+            : ref.watch(shownVehicleRunProvider((lineId: widget.lineId, vehicle: (latest ?? due)!.id, stop: null, trainNumber: null, aimed: null))).value);
     final found = known == null ? null : sameVehicle(known, vehicles);
     if (found != null) {
       _latest = found;
@@ -416,7 +418,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     ].join(' · ');
     final notFound = vehicle == null && run == null && !waiting;
     // Not asked rather than not followed: offline, the server down
-    final failure = notFound ? ref.watch(vehicleRunProvider(_query)).error : null;
+    final failure = notFound ? ref.watch(shownVehicleRunProvider(_query)).error : null;
 
     return ListView(
       controller: PanelScrollScope.of(context),
