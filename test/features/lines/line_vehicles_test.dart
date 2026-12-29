@@ -112,6 +112,12 @@ void main() {
       expect(offBranch.vehicle.fromStopId, 'IDFM:2');
     });
 
+    test('the time it was measured leaving is of the stop left before only', () {
+      final measured = moving.copyWith(leftAt: fetchedAt.subtract(const Duration(minutes: 1)));
+      expect(at(const Duration(seconds: 30), of: measured).vehicle.leftAt, measured.leftAt);
+      expect(at(const Duration(minutes: 2), of: measured).vehicle.leftAt, isNull);
+    });
+
     test('stays as fetched without its calls', () {
       expect(at(const Duration(minutes: 3), of: vehicle()).vehicle, vehicle());
       expect(at(const Duration(minutes: 3), of: vehicle()).progress, 1);

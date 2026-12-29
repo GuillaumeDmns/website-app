@@ -240,11 +240,14 @@ object LiveJourneyNotification {
     /** The app is open again: the journey is taken up, or over */
     fun clearPaused(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(PAUSED_ID)
 
-    fun cancelJourney(context: Context) {
+    /** [keepAlert]: the alert that just rang stays until its time is over ("Descendez", at the end of the journey) */
+    fun cancelJourney(context: Context, keepAlert: Boolean = false) {
         dismissedByUser = false
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(NOTIFICATION_ID)
-        manager.cancel(ALERT_ID)
+        if (!keepAlert) {
+            manager.cancel(ALERT_ID)
+        }
         manager.cancel(PAUSED_ID)
     }
 

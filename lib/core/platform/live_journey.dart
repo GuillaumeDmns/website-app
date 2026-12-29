@@ -140,7 +140,9 @@ abstract class LiveJourney {
   /// notification that rings and vibrates (Android), over the ongoing one, gone after a while
   Future<void> alert(String title, String? body);
 
-  Future<void> stop();
+  /// Takes the notification away; [keepAlert] leaves the one that just rang ([alert]) until it goes on its own: arrived
+  /// as the user gets off, "Descendez" must still be there
+  Future<void> stop({bool keepAlert = false});
 
   /// Keeps the screen on (or not) while GO mode is shown
   Future<void> keepScreenOn(bool on);
@@ -200,9 +202,9 @@ class _NativeLiveJourney implements LiveJourney {
   Future<void> alert(String title, String? body) => _call('alertJourney', {'title': title, 'body': body});
 
   @override
-  Future<void> stop() async {
+  Future<void> stop({bool keepAlert = false}) async {
     await _call('keepScreenOn', {'on': false});
-    await _call('stopNotification');
+    await _call('stopNotification', {'keepAlert': keepAlert});
   }
 
   @override
@@ -240,7 +242,7 @@ class _NoLiveJourney implements LiveJourney {
   Future<void> update(LiveJourneyUpdate update) async {}
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop({bool keepAlert = false}) async {}
 
   @override
   Future<void> keepScreenOn(bool on) async {}
@@ -267,7 +269,7 @@ class _WebLiveJourney implements LiveJourney {
   Future<void> update(LiveJourneyUpdate update) async {}
 
   @override
-  Future<void> stop() => browser.keepScreenOn(false);
+  Future<void> stop({bool keepAlert = false}) => browser.keepScreenOn(false);
 
   @override
   Future<void> keepScreenOn(bool on) => browser.keepScreenOn(on);

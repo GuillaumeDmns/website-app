@@ -1036,9 +1036,12 @@ class GoController extends Notifier<GoState?> {
     // Felt in the app; the ongoing notification says what to do now, and only what must be done at once rings in a
     // notification of its own while the app isn't on screen
     if (alerts.isNotEmpty) {
-      final alert = alerts.last;
-      next = next.copyWith(alert: alert, alertAt: _now());
-      if (goAlertFelt(current, alert)) {
+      next = next.copyWith(alert: alerts.last, alertAt: _now());
+      // Of several at once, the one that must be acted on: a journey ending with its ride says "arrived" right after
+      // "get off"
+      final felt = alerts.where((alert) => goAlertFelt(current, alert)).toList();
+      final alert = felt.where(goAlertRings).lastOrNull ?? felt.lastOrNull;
+      if (alert != null) {
         feelGoAlert(alert);
         if (!_shown && goAlertRings(alert)) {
           ref.read(liveJourneyProvider).alert(alert.title, alert.body);
@@ -1069,7 +1072,7 @@ class GoController extends Notifier<GoState?> {
     if (progress.phase == GoPhase.arrived) {
       _stopFeeds();
       _lastLive = null;
-      ref.read(liveJourneyProvider).stop();
+      ref.read(liveJourneyProvider).stop(keepAlert: true);
       // The summary stays a while, then the session ends on its own
       _closeTimer ??= Timer(_closeAfter, () {
         _closeTimer = null;

@@ -360,7 +360,8 @@ leaving together with the same stops are told apart by nothing but the plan (the
   line** also places the user's dot (`preciseAlong`, for 12 s) and moves `along` (what the map fades).
 - **Get ready** (`prepare-<step>`): once the stop before the alighting one is left and the arrival is within 4 min by
   the belief (`untilArrival`; without the stops: 2 min).
-- **Get off** (`alight-<step>`, urgent, rings off screen): once the user likely is at the alighting stop or pulling in
+- **Get off** (`alight-<step>`, urgent, rings off screen, also when the journey ends with the ride: its notification
+  then outlives GO's): once the user likely is at the alighting stop or pulling in
   (within 40 m of it, `RideBelief.alighted` ≥ 50 %); `byClock` without a precise fix in the minute.
 - **Taken back off** (principle 4): the belief says the user likely never left (`left` ≤ 30 %: still about the stop by
   the fixes since): back to waiting, never silently (alert `notboarded-<step>-<time>`, GO's header "Toujours à Gare

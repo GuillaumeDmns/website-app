@@ -7,6 +7,10 @@ class FakeLiveJourney implements LiveJourney {
   final updates = <LiveJourneyUpdate>[];
   final departures = <LiveDeparture>[];
   int stops = 0;
+
+  /// Every alert that rang, and the one still there ([stop] takes it away unless told to keep it)
+  final alerts = <String>[];
+  String? alertShown;
   VoidCallback? _stop;
 
   void tapStop() => _stop?.call();
@@ -18,13 +22,21 @@ class FakeLiveJourney implements LiveJourney {
   Future<void> update(LiveJourneyUpdate update) async => updates.add(update);
 
   @override
-  Future<void> alert(String title, String? body) async {}
+  Future<void> alert(String title, String? body) async {
+    alerts.add(title);
+    alertShown = title;
+  }
 
   @override
   Future<void> prepare() async {}
 
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop({bool keepAlert = false}) async {
+    stops++;
+    if (!keepAlert) {
+      alertShown = null;
+    }
+  }
 
   @override
   Future<void> keepScreenOn(bool on) async => screenOn = on;

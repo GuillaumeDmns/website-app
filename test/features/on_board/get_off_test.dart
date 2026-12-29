@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/location/location_providers.dart';
 import 'package:website_app/core/location/position_feed.dart';
+import 'package:website_app/core/platform/app_shown.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/features/journey/journey_labels.dart';
 import 'package:website_app/features/go/go_controller.dart';
@@ -119,4 +120,64 @@ void main() {
     expect(state.alightAlertsOff, isEmpty, reason: 'told when to get off, as on any ride');
     container.read(goControllerProvider.notifier).stop();
   });
+
+  test('the phone away: "Descendez" rings at the stop chosen and stays, though the journey ends there', () async {
+    final fixes = StreamController<Position>.broadcast();
+    addTearDown(fixes.close);
+    final notice = FakeLiveJourney();
+    final start = DateTime.now().toUtc();
+    var time = start;
+    final container = testContainer(standardBackend(), store: MemoryStore(), overrides: [
+      positionFeedProvider.overrideWithValue(PositionFeed(open: (_) => fixes.stream)),
+      liveJourneyProvider.overrideWithValue(notice),
+      userLocationProvider.overrideWith((ref) => const Stream<LatLng?>.empty()),
+      goClockProvider.overrideWithValue(() => time),
+      appShownProvider.overrideWith(_OffScreen.new),
+    ]);
+    container.listen(goControllerProvider, (_, _) {});
+    // Left Gare de Lyon a minute ago, at Nation in 2 min, at Vincennes in 5
+    final live = RideData(stops: [
+      for (final (index, stop) in refs.indexed) RideStop(stopId: stop.id, name: stop.name, time: start.add(Duration(minutes: index * 3 - 4)), served: index < 2),
+    ], at: 1.3);
+    final controller = container.read(goControllerProvider.notifier);
+    controller.startAboard(getOffJourney(detail: detail, branch: branch, path: path, ride: live, alighting: 3, now: start)!);
+    await pumpEventQueue();
+
+    final step = container.read(goControllerProvider)!.tracker.steps.single;
+    final alongs = step.stopAlongs;
+    for (var second = 0; second <= 330 && container.read(goControllerProvider)!.progress.phase != GoPhase.arrived; second += 5) {
+      time = start.add(Duration(seconds: second));
+      final along = second < 120
+          ? alongs[0] + (alongs[1] - alongs[0]) * (60 + second) / 180
+          : alongs[1] + (alongs[2] - alongs[1]) * ((second - 120) / 180).clamp(0.0, 1.0);
+      final point = step.line.pointAt(along);
+      fixes.add(Position(
+        latitude: point.latitude,
+        longitude: point.longitude,
+        timestamp: time,
+        accuracy: 8,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: second < 300 ? 15 : 0,
+        speedAccuracy: 0.5,
+      ));
+      await pumpEventQueue();
+    }
+
+    expect(container.read(goControllerProvider)!.progress.phase, GoPhase.arrived);
+    expect(notice.alerts, [currentL10n.alertGetOffNow]);
+    expect(notice.alertShown, currentL10n.alertGetOffNow, reason: 'the end of the journey leaves it');
+
+    // "Terminer" takes it away
+    controller.stop();
+    expect(notice.alertShown, isNull);
+  });
+}
+
+/// The app off screen, the phone in a pocket
+class _OffScreen extends AppShown {
+  @override
+  bool build() => false;
 }
