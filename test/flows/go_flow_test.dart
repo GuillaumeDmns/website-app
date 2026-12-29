@@ -1009,7 +1009,7 @@ class _NoLiveJourney implements LiveJourney {
   Future<void> update(LiveJourneyUpdate update) async {}
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop({bool keepAlert = false}) async {}
 
   @override
   Future<void> keepScreenOn(bool on) async {}

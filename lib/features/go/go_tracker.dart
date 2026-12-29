@@ -747,6 +747,10 @@ class GoTracker {
     // Right by the destination on the last step
     if (current.phase != GoPhase.arrived && fix != null && current.step >= steps.length - 1 &&
         _atDestination(current, fix, input.accuracy, input.now)) {
+      // A journey ending with its ride, this fix ahead of the belief: still told to get off
+      if (current.phase == GoPhase.onBoard) {
+        alerts.add(_getOff(current.step));
+      }
       current = _arrive(current, input.now);
     }
     if (current.phase == GoPhase.arrived && !current.fired.contains('arrived')) {
@@ -764,6 +768,14 @@ class GoTracker {
     }
     return (current, fresh);
   }
+
+  /// "Descendez" for the ride [step], at its alighting stop
+  GoAlert _getOff(int step) => GoAlert(
+        id: 'alight-$step',
+        title: currentL10n.alertGetOffNow,
+        body: stopName(steps[step].section.to?.name ?? ''),
+        urgent: true,
+      );
 
   /// The user is on board once this likely to have left on one of the departures ([RideBelief.left])…
   static const _boardAt = 0.6;
@@ -1274,7 +1286,7 @@ class GoTracker {
       alerts.add(GoAlert(id: 'prepare-${current.step}', title: currentL10n.alertPrepare, body: currentL10n.goNextStop(alightName)));
     }
     if (arrived) {
-      alerts.add(GoAlert(id: 'alight-${current.step}', title: currentL10n.alertGetOffNow, body: alightName, urgent: true));
+      alerts.add(_getOff(current.step));
       return _advance(current.copyWith(stopIndex: last), now, byClock: belief == null || !belief.preciseSince(now.subtract(_noFixDelay)));
     }
     return current;
