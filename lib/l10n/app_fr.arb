@@ -1083,6 +1083,7 @@
     }
   },
   "widgetOpenApp": "Ouvrez l'app pour choisir un arrêt",
+  "widgetStopGone": "Cet arrêt n'existe plus, touchez pour en choisir un autre",
   "bikePinLabel": "{name} · {count, plural, =0{aucun vélo} =1{1 vélo} other{{count} vélos}}",
   "@bikePinLabel": {
     "placeholders": {
@@ -1414,6 +1415,7 @@
   "widgetSetupHint": "Rechercher un arrêt",
   "widgetSetupFavorites": "Arrêts favoris",
   "widgetSetupEmpty": "Cherchez l'arrêt dont le widget affichera les prochains départs.",
+  "widgetSetupPreview": "Aperçu",
   "widgetSetupLines": "Lignes à afficher",
   "widgetSetupAll": "Toutes",
   "widgetSetupBothWays": "Les deux sens",

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/models.dart';
 import 'browser_stub.dart' if (dart.library.js_interop) 'browser_web.dart' as browser;
 import 'platforms.dart';
 
@@ -22,13 +23,24 @@ enum LiveJourneyTone { fine, caution, danger }
 class LiveJourneyLine {
   const LiveJourneyLine({required this.name, required this.color, required this.textColor, required this.mode});
 
+  /// [line]'s badge; null for a line without a name
+  static LiveJourneyLine? of(LineSummary line) => (line.name ?? '').isEmpty
+      ? null
+      : LiveJourneyLine(
+          name: line.name!,
+          color: '#${line.color ?? '666666'}',
+          textColor: '#${line.textColor ?? 'FFFFFF'}',
+          // The buses replacing a train share its name and color, never its badge
+          mode: line.replacement ? 'replacement' : line.mode.name,
+        );
+
   final String name;
 
   /// `#RRGGBB`
   final String color;
   final String textColor;
 
-  /// `metro`, `rer`, `bus`… (`TransportMode.name`): the badge's shape
+  /// `metro`, `rer`, `bus`… (`TransportMode.name`), or `replacement`: the badge's shape
   final String mode;
 }
 

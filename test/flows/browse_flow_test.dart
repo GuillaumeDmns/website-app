@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:website_app/features/bikes/bike_station_screen.dart';
@@ -10,6 +11,8 @@ import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/widgets/line_badge.dart';
 import 'package:website_app/features/follow/follow_widgets.dart';
+import 'package:website_app/features/home_widget/android_widgets.dart';
+import 'package:website_app/features/journey/journey_screen.dart';
 import 'package:website_app/features/map_place/map_place_sheet.dart';
 import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/stops/stop_screen.dart';
@@ -388,6 +391,30 @@ void main() {
     expect(find.text(currentL10n.homeSearchHint), findsOneWidget);
 
     await closeApp(tester);
+  });
+
+  testWidgets('started by a widget tapped or a place of another app, the app opens it over the home page', (tester) async {
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    // The link Android started the app with, and what the app took from the widget's side (`initialWidgetLocation`)
+    for (final (link, overrides, page) in [
+      (
+        'guillaumedamiens://stop?id=${chatelet.id}',
+        [initialLocationProvider.overrideWithValue(launchLocation('/stops/${Uri.encodeComponent(chatelet.id)}'))],
+        find.byType(StopScreen),
+      ),
+      ('guillaumedamiens://traffic', [initialLocationProvider.overrideWithValue(launchLocation(Routes.traffic))], find.byType(TrafficScreen)),
+      ('geo:48.8606,2.3376?q=Louvre', <Override>[], find.byType(JourneyScreen)),
+    ]) {
+      tester.platformDispatcher.defaultRouteNameTestValue = link;
+      await pumpApp(tester, standardBackend(), store: _SlowStore(), overrides: overrides);
+      expect(page, findsOneWidget, reason: link);
+
+      ProviderScope.containerOf(tester.element(page)).read(routerProvider).pop();
+      await settle(tester);
+      expect(page, findsNothing, reason: link);
+      expect(find.text(currentL10n.homeSearchHint), findsOneWidget, reason: link);
+      await closeApp(tester);
+    }
   });
 
   testWidgets('the app speaks English when asked', (tester) async {

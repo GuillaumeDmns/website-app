@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/core/api/mobility_api.dart';
 import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/utils/time_format.dart';
 import 'package:website_app/features/home_widget/android_widgets.dart';
 import 'package:website_app/features/home_widget/traffic_widget.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -36,6 +37,11 @@ void main() {
 
     expect(text, 'C01371|1|FFCD00|000000|metro\nC01742|A|EB2132|FFFFFF|rer\nC02000|38|82C8E6|000000|bus\nC01389|T3a|FF7E2E|000000|tram\n');
     expect(readTrafficWidgetLines(text), [metro1.copyWith(longName: null), rerA.copyWith(longName: null), bus38.copyWith(longName: null), tram3a]);
+    // The buses replacing a train share its name and color, never its badge
+    final replacing = rerA.copyWith(id: 'C09999', longName: null, mode: TransportMode.bus, replacement: true);
+    final replacingText = trafficWidgetLines([Favorite(id: 9, kind: FavoriteKind.line, line: replacing)]);
+    expect(replacingText, 'C09999|A|EB2132|FFFFFF|replacement\n');
+    expect(readTrafficWidgetLines(replacingText), [replacing]);
     expect(readTrafficWidgetLines(null), isEmpty);
     expect(readTrafficWidgetLines('broken\n'), isEmpty);
   });
@@ -53,6 +59,17 @@ void main() {
     ]);
   });
 
+  test('works alone are said works, where their level puts them', () {
+    final rows = trafficWidgetRows([metro1, rerA, bus38], const [
+      LineTraffic(line: metro1, severity: DisruptionSeverity.info, works: true, titles: ['Travaux en gare']),
+      LineTraffic(line: rerA, severity: DisruptionSeverity.disrupted, titles: ['Trafic ralenti']),
+      LineTraffic(line: bus38, severity: DisruptionSeverity.blocking, works: true, titles: ['Travaux']),
+    ]).trimRight().split('\n');
+
+    expect([for (final row in rows) row.split('|')[5]], ['w', 'd', 'n']);
+    expect(rows.first, 'C02000|38|82C8E6|000000|bus|w|Travaux');
+  });
+
   test('a line the traffic doesn\'t list is normal, and the rows stop at eight', () {
     final lines = [for (var i = 0; i < 10; i++) LineSummary(id: 'L$i', name: '$i', mode: TransportMode.bus)];
 
@@ -68,13 +85,16 @@ void main() {
     expect(content['traffic_rows'], isNull);
     expect(content['traffic_message'], currentL10n.trafficWidgetNoLine);
     expect(content['traffic_updated'], '08:30');
+    expect(content['traffic_old'], currentL10n.dataFrom('08:30'));
   });
 
   test('the widget\'s refresh fetches the traffic once for the lines the app wrote', () async {
-    final widgets = FakeHomeWidget(trafficWidgetIds: [5], data: {'traffic_lines': trafficWidgetLines(favorites)});
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5], data: {'traffic_lines': trafficWidgetLines(favorites), 'traffic_tapped_at': '1'});
     final backend = FakeBackend()..on('GET', '/api/v2/traffic', (_) => FakeResponse([for (final line in traffic) line.toJson()]));
 
     await refreshTrafficWidget(MobilityApi(backend.dio()));
+    // Its refresh button is answered: "Actualisation…" goes
+    expect(widgets.data, isNot(contains('traffic_tapped_at')));
 
     expect(backend.requestsTo('/api/v2/traffic'), hasLength(1));
     expect(widgets.data['traffic_rows']!.trimRight().split('\n'), hasLength(4));
@@ -126,6 +146,32 @@ void main() {
     expect(placed.data['traffic_lines'], '');
     expect(placed.data['traffic_rows'], isNull);
     expect(placed.data['traffic_message'], currentL10n.trafficWidgetNoLine);
+  });
+
+  test('the traffic kept for offline is dated from when it was kept', () async {
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5]);
+    final keptAt = DateTime.now().subtract(const Duration(minutes: 25));
+    await syncTrafficWidget(favorites, traffic, keptAt: keptAt);
+
+    expect(widgets.data['traffic_rows'], isNotNull);
+    expect(widgets.data['traffic_updated'], formatClock(keptAt));
+    expect(widgets.data['traffic_fetched_at'], '${keptAt.millisecondsSinceEpoch}');
+  });
+
+  test("offline, the app's older traffic doesn't take the place of the widget's", () async {
+    final fetchedAt = DateTime.now().subtract(const Duration(minutes: 5));
+    final widgets = FakeHomeWidget(trafficWidgetIds: [5], data: {
+      'traffic_lines': trafficWidgetLines(favorites),
+      'traffic_rows': 'newer\n',
+      'traffic_fetched_at': '${fetchedAt.millisecondsSinceEpoch}',
+    });
+    final older = fetchedAt.subtract(const Duration(minutes: 3));
+    await syncTrafficWidget(favorites, traffic, keptAt: older);
+    expect(widgets.data['traffic_rows'], 'newer\n');
+
+    // Another line starred: the rows it has say nothing of it
+    await syncTrafficWidget(favorites.reversed.toList(), traffic, keptAt: older);
+    expect(widgets.data['traffic_rows'], isNot('newer\n'));
   });
 
   test('a tap on the widget opens the line, or the traffic page', () {

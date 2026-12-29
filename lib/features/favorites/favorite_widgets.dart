@@ -232,14 +232,14 @@ class FavoriteLinesSection extends ConsumerWidget {
                           child: switch (byLine[line.id]) {
                             // Not known yet: nothing rather than a wrong "normal"
                             _ when !traffic.hasValue => Text(line.label, style: theme.textTheme.bodyMedium),
-                            LineTraffic(severity: final severity?, :final titles) when severity != DisruptionSeverity.info =>
+                            LineTraffic(severity: final severity?, :final works, :final titles) when severity != DisruptionSeverity.info =>
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   _TrafficState(
-                                    icon: severityIcon(severity),
-                                    text: severityLabel(severity),
-                                    color: severityColor(severity, theme.colorScheme),
+                                    icon: works ? worksIcon : severityIcon(severity),
+                                    text: trafficLabel(severity, works: works),
+                                    color: trafficColor(context, severity, works: works),
                                   ),
                                   if (titles.isNotEmpty)
                                     Text(titles.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),

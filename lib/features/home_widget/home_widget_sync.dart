@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PluginUtilities;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ import '../../core/api/mobility_api.dart';
 import '../../app/routes.dart';
 import '../../core/auth/token_store.dart';
 import '../../core/config.dart';
+import '../../core/offline/offline_cache.dart';
 import '../../core/platform/app_shown.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/wall_clock.dart';
@@ -78,12 +80,13 @@ Future<void> _useAppGroup() async {
   }
 }
 
-Future<void> pushDeparturesToWidget(StopDepartures departures) async {
+/// Shows [departures] on the widget; [keptAt], when they date from if they were kept for offline (`offlineProvider`)
+Future<void> pushDeparturesToWidget(StopDepartures departures, {DateTime? keptAt}) async {
   if (!homeWidgetSupported) {
     return;
   }
   try {
-    await _write(widgetData(departures, DateTime.now()));
+    await _write(widgetData(departures, keptAt ?? DateTime.now()));
   } catch (e) {
     debugPrint('Home widget update failed: $e');
   }
@@ -167,6 +170,27 @@ Future<Dio> widgetBackgroundDio(Dio dio, TokenStore tokens) async {
   return dio;
 }
 
+/// The first function of the background isolate (Android): home_widget's own [callbackDispatcher], tried again until its
+/// native side answers. `HomeWidgetBackgroundWorker` starts Dart before it listens: about once in two, with the app
+/// closed, Dart said it was ready to nobody, and every refresh asked for waited for good, the widget back to its old
+/// time without a word.
+@pragma('vm:entry-point')
+Future<void> homeWidgetDispatcher() => untilAnswered(callbackDispatcher);
+
+@visibleForTesting
+Future<void> untilAnswered(Future<void> Function() start, {Duration every = const Duration(milliseconds: 50), int tries = 200}) async {
+  for (var left = tries; ; left--) {
+    try {
+      return await start();
+    } on MissingPluginException {
+      if (left <= 1) {
+        rethrow;
+      }
+      await Future<void>.delayed(every);
+    }
+  }
+}
+
 /// Refresh button of the widget (Android; iOS 17, through home_widget's `BackgroundIntent`) and its periodic refresh
 /// (Android), run in a background isolate (the app may be closed): fetches the departures with the device's guest
 /// token ([widgetBackgroundDio]); `refreshtraffic`, the traffic of the "Mes lignes" widget (Android,
@@ -180,6 +204,20 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
   // Another isolate: the app's language and App Group are given again
   await loadLocale();
   await _useAppGroup();
+  final tokens = TokenStore();
+  await tokens.load();
+  await refreshHomeWidget(Dio(backendOptions())..interceptors.add(const ClientHeaders()), tokens, traffic: traffic);
+}
+
+/// What [homeWidgetBackgroundCallback] does with its client, closed at the end: given up on after [limit], the widget
+/// then saying so with what it had
+@visibleForTesting
+Future<void> refreshHomeWidget(
+  Dio dio,
+  TokenStore tokens, {
+  required bool traffic,
+  Duration limit = const Duration(seconds: 60),
+}) async {
   final android = widgetHost == WidgetHost.android;
   // The "Mes lignes" widget (Android): its own button and refresh
   if (traffic && !android) {
@@ -190,21 +228,23 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
     await _write({'departures_list': currentL10n.widgetOpenApp});
     return;
   }
-  final tokens = TokenStore();
-  await tokens.load();
-  try {
-    final dio = await widgetBackgroundDio(
-      Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl, connectTimeout: const Duration(seconds: 10)))
-        ..interceptors.add(const ClientHeaders()),
-      tokens,
-    );
+  Future<void> refresh() async {
+    final api = MobilityApi(await widgetBackgroundDio(dio, tokens));
     if (traffic) {
-      await refreshTrafficWidget(MobilityApi(dio));
+      await refreshTrafficWidget(api);
     } else if (android) {
-      await refreshAndroidWidgets(MobilityApi(dio));
+      await refreshAndroidWidgets(api);
     } else {
-      await pushDeparturesToWidget(await MobilityApi(dio).stopDepartures(stopId!, limit: 3));
+      final departures = await api.stopDepartures(stopId!, limit: 3);
+      // Another stop meanwhile, or none: the account signed out while they were fetched
+      if (await HomeWidget.getWidgetData<String>('stop_id') == stopId) {
+        await pushDeparturesToWidget(departures);
+      }
     }
+  }
+
+  try {
+    await refresh().timeout(limit);
   } catch (e) {
     debugPrint('Home widget refresh failed: $e');
     if (traffic) {
@@ -215,6 +255,8 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
     } else {
       await _write({'last_updated': currentL10n.widgetUpdateFailed(formatClock(DateTime.now()))});
     }
+  } finally {
+    dio.close(force: true);
   }
 }
 
@@ -251,7 +293,9 @@ Future<String?> initialWidgetLocation() async {
     if (int.tryParse(await HomeWidget.initiallyLaunchedFromHomeWidgetConfigure() ?? '') case final id?) {
       return Routes.widgetSetup(id, configure: true);
     }
-    return await _takeWidgetLaunch();
+    // Over the home page, which going back finds
+    final location = await _takeWidgetLaunch();
+    return location == null ? null : launchLocation(location);
   } catch (e) {
     debugPrint('Home widget launch failed: $e');
     return null;
@@ -294,6 +338,13 @@ Future<void> initHomeWidget() async {
     try {
       await _useAppGroup();
       await HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
+      if (widgetHost == WidgetHost.android) {
+        // As home_widget registers it, with the app's own dispatcher instead of its own
+        await const MethodChannel('home_widget').invokeMethod<void>('registerBackgroundCallback', [
+          PluginUtilities.getCallbackHandle(homeWidgetDispatcher)!.toRawHandle(),
+          PluginUtilities.getCallbackHandle(homeWidgetBackgroundCallback)!.toRawHandle(),
+        ]);
+      }
     } catch (e) {
       debugPrint('Home widget registration failed: $e');
     }
@@ -308,7 +359,7 @@ final widgetsOnLeavingProvider = Provider<void>((ref) {
   }
   ref.listen(appShownProvider, (_, shown) {
     if (!shown) {
-      _refreshAndroidWidgets(ref.read(mobilityApiProvider), ref.read(wallClockProvider)(), const Duration(minutes: 1));
+      _refreshAndroidWidgets(ref.read(widgetsApiProvider), ref.read(wallClockProvider)(), const Duration(minutes: 1));
     }
   });
 });
@@ -341,7 +392,7 @@ class HomeWidgetSync extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     if (widgetHost == WidgetHost.android) {
-      _refreshAndroidWidgets(ref.read(mobilityApiProvider), DateTime.now(), const Duration(minutes: 10));
+      _refreshAndroidWidgets(ref.read(widgetsApiProvider), DateTime.now(), const Duration(minutes: 10));
       return const SizedBox.shrink();
     }
     final favorite = (ref.watch(favoritesProvider).value ?? const <Favorite>[])
@@ -354,7 +405,8 @@ class HomeWidgetSync extends ConsumerWidget {
       if (departures.stop.id != _lastStop || stale) {
         _lastStop = departures.stop.id;
         _lastPush = now;
-        Future.microtask(() => pushDeparturesToWidget(departures));
+        final keptAt = ref.read(offlineProvider);
+        Future.microtask(() => pushDeparturesToWidget(departures, keptAt: keptAt));
       }
     }
     return const SizedBox.shrink();
@@ -379,7 +431,8 @@ class TrafficWidgetSync extends ConsumerWidget {
     if (favorites != null && (!identical(favorites, _lastFavorites) || !identical(traffic, _lastTraffic))) {
       _lastFavorites = favorites;
       _lastTraffic = traffic;
-      Future.microtask(() => syncTrafficWidget(favorites, traffic));
+      final keptAt = ref.read(offlineProvider);
+      Future.microtask(() => syncTrafficWidget(favorites, traffic, keptAt: keptAt));
     }
     return const SizedBox.shrink();
   }

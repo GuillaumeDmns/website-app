@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../../app/routes.dart';
+import '../../core/api/api_exception.dart';
 import '../../core/api/mobility_api.dart';
 import '../../core/api/models.dart';
 import '../../core/utils/time_format.dart';
@@ -14,7 +15,8 @@ import '../lines/line_screen.dart' show plainName;
 /// by home_widget: `w<id>_stop_id`, `w<id>_stop_name`, `w<id>_filter` (the ids of the lines kept, one per line of text;
 /// none: every line), `w<id>_directions` (a line's direction kept, [WidgetDirection.encode], one per line of text; none:
 /// both ways), `w<id>_rows` ([androidWidgetRows]), `w<id>_message` (shown without rows), `w<id>_stale` (shown
-/// once its rows have all left, the data too old: when they date from, the message refreshing them on a tap) and
+/// once its rows have all left, the data too old: when they date from, the message refreshing them on a tap),
+/// `w<id>_gone` (`once` then `yes`: its stop unknown to the server, [_goneContent]) and
 /// `w<id>_updated` (when, as shown in its header) with `w<id>_updated_at` (the same in ms since the epoch: the widget says
 /// older data as such, "Données de 18:12", without the real-time color). The widget draws itself again as its departures leave, and says
 /// how long until them within the hour when it can be drawn every minute (`NextDepartures.kt`); it is fetched again
@@ -31,7 +33,7 @@ String _key(int widgetId, String name) => 'w${widgetId}_$name';
 /// What the user chose for a widget
 @immutable
 class WidgetChoice {
-  const WidgetChoice({required this.stopId, required this.stopName, this.lines, this.directions = const {}});
+  const WidgetChoice({required this.stopId, required this.stopName, this.lines, this.directions = const {}, this.gone = false});
 
   final String stopId;
   final String stopName;
@@ -42,6 +44,9 @@ class WidgetChoice {
 
   /// Per line id, the one direction shown (audit W1: Bécon's five destinations of the L); a line without one: both ways
   final Map<String, WidgetDirection> directions;
+
+  /// Its stop no longer exists ([_goneContent])
+  final bool gone;
 }
 
 /// A line's direction a widget keeps: its id in the line's detail and the names of the stops it goes to from the
@@ -71,6 +76,17 @@ class WidgetDirection {
   }
 }
 
+/// What a widget shows of a stop's departures: those of [lines] (null: all of them) in the [directions] kept, without
+/// the cancelled ones, the soonest first
+List<({LineDepartures line, List<Departure> upcoming})> widgetDepartures(StopDepartures departures,
+        {Set<String>? lines, Map<String, WidgetDirection> directions = const {}}) =>
+    [
+      for (final line in departures.lines)
+        if ((lines == null || lines.contains(line.line.id)) && (directions[line.line.id]?.goesTo(line.destination) ?? true))
+          if (line.departures.where((departure) => !departure.cancelled).toList() case final upcoming when upcoming.isNotEmpty)
+            (line: line, upcoming: upcoming),
+    ]..sort((a, b) => a.upcoming.first.time.compareTo(b.upcoming.first.time));
+
 /// The widget's rows: one per line and direction (of [lines] when given), the soonest first, at most
 /// [androidWidgetMaxRows], one per line of text, each `line|background|text color|mode|destination|times`, `times`
 /// being the next departures as `seconds since the epoch:state` joined by commas (`state`: `l` real time, `d` late,
@@ -78,18 +94,12 @@ class WidgetDirection {
 @visibleForTesting
 String androidWidgetRows(StopDepartures departures, {Set<String>? lines, Map<String, WidgetDirection> directions = const {}}) {
   String field(String? value) => (value ?? '').replaceAll('|', '/').replaceAll('\n', ' ');
-  final groups = [
-    for (final line in departures.lines)
-      if ((lines == null || lines.contains(line.line.id)) && (directions[line.line.id]?.goesTo(line.destination) ?? true))
-        if (line.departures.where((departure) => !departure.cancelled).toList() case final upcoming when upcoming.isNotEmpty)
-          (line: line, upcoming: upcoming),
-  ]..sort((a, b) => a.upcoming.first.time.compareTo(b.upcoming.first.time));
-  return groups.take(androidWidgetMaxRows).map((group) {
+  return widgetDepartures(departures, lines: lines, directions: directions).take(androidWidgetMaxRows).map((group) {
     return [
       field(group.line.line.name),
       field(group.line.line.color),
       field(group.line.line.textColor),
-      group.line.line.mode.name,
+      widgetBadge(group.line.line),
       field(group.line.destination),
       [
         for (final departure in group.upcoming.take(_timesPerRow))
@@ -113,7 +123,17 @@ Future<void> _save(int widgetId, Map<String, String?> data) => Future.wait([
 Future<void> _fetched(DateTime now) =>
     HomeWidget.saveWidgetData<String>('widgets_fetched_at', '${now.millisecondsSinceEpoch}');
 
-Future<void> _redraw() => HomeWidget.updateWidget(qualifiedAndroidName: _qualifiedName);
+/// The badge the Android widgets draw [line] with (`WidgetLayout.setBadge`): its mode's, else the one of the buses
+/// replacing a train, which share its name and color
+String widgetBadge(LineSummary line) => line.replacement ? replacementBadge : line.mode.name;
+
+const replacementBadge = 'replacement';
+
+/// Draws the widgets again, a refresh their user asked for being answered (`widgets_tapped_at`: "Actualisation…")
+Future<void> _redraw() async {
+  await HomeWidget.saveWidgetData<String>('widgets_tapped_at', null);
+  await HomeWidget.updateWidget(qualifiedAndroidName: _qualifiedName);
+}
 
 Future<WidgetChoice?> readWidgetChoice(int widgetId) async {
   final stopId = await HomeWidget.getWidgetData<String>(_key(widgetId, 'stop_id'));
@@ -127,11 +147,13 @@ Future<WidgetChoice?> readWidgetChoice(int widgetId) async {
     stopName: await HomeWidget.getWidgetData<String>(_key(widgetId, 'stop_name')) ?? '',
     lines: filter == null || filter.isEmpty ? null : filter.split('\n').toSet(),
     directions: Map.fromEntries((directions ?? '').split('\n').map(WidgetDirection.decode).nonNulls),
+    gone: await HomeWidget.getWidgetData<String>(_key(widgetId, 'gone')) == 'yes',
   );
 }
 
-/// Keeps [choice] for the widget and shows [departures] (the stop's, just fetched) on it
-Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures departures) async {
+/// Keeps [choice] for the widget and shows [departures] (the stop's, just fetched; [keptAt], when they date from if
+/// they were kept for offline) on it
+Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures departures, {DateTime? keptAt}) async {
   try {
     await _save(widgetId, {
       'stop_id': choice.stopId,
@@ -140,9 +162,11 @@ Future<void> saveWidgetChoice(int widgetId, WidgetChoice choice, StopDepartures 
       'directions': choice.directions.isEmpty
           ? null
           : choice.directions.entries.map((entry) => entry.value.encode(entry.key)).join('\n'),
-      ...widgetContent(departures, DateTime.now(), lines: choice.lines, directions: choice.directions),
+      ...widgetContent(departures, keptAt ?? DateTime.now(), lines: choice.lines, directions: choice.directions),
     });
-    await _fetched(DateTime.now());
+    if (keptAt == null) {
+      await _fetched(DateTime.now());
+    }
     await _redraw();
   } catch (e) {
     debugPrint('Home widget choice failed: $e');
@@ -164,6 +188,22 @@ Map<String, String?> widgetContent(StopDepartures departures, DateTime now,
     'updated_at': '${now.millisecondsSinceEpoch}',
     // Its departures still to come, but fetched long ago: said as such in its header
     'old': currentL10n.dataFrom(formatClock(now)),
+    // The stop answers (again)
+    'gone': null,
+  };
+}
+
+/// What a widget shows once the server said it doesn't know its stop: the first time, that it failed (an import of the
+/// GTFS may be under way), then that the stop no longer exists, a tap choosing another one (`NextDepartures.kt`). The
+/// stop chosen is kept: its departures come back with it.
+Future<Map<String, String?>> _goneContent(int widgetId, String failed) async {
+  if (await HomeWidget.getWidgetData<String>(_key(widgetId, 'gone')) == null) {
+    return {'gone': 'once', 'updated': failed};
+  }
+  return {
+    'gone': 'yes',
+    'message': currentL10n.widgetStopGone,
+    for (final key in ['rows', 'stale', 'updated', 'updated_at', 'old']) key: null,
   };
 }
 
@@ -179,22 +219,35 @@ Future<void> refreshAndroidWidgets(MobilityApi api) async {
       return;
     }
     final fetched = <String, StopDepartures?>{};
+    final gone = <String>{};
     for (final stopId in {for (final choice in choices.values) choice.stopId}) {
       try {
         fetched[stopId] = await api.stopDepartures(stopId, limit: _timesPerRow);
       } catch (e) {
         debugPrint('Home widget refresh of $stopId failed: $e');
         fetched[stopId] = null;
+        if (e is ApiException && e.isNotFound) {
+          gone.add(stopId);
+        }
       }
     }
     final now = DateTime.now();
-    for (final MapEntry(key: id, value: choice) in choices.entries) {
+    final failed = currentL10n.widgetFailedAt(formatClock(now));
+    for (final id in choices.keys) {
+      // As chosen now: the fetch lasts, and the widget may have been given another stop meanwhile (whose departures came
+      // with it), other lines, or been taken away
+      final choice = await readWidgetChoice(id);
+      if (choice == null || !fetched.containsKey(choice.stopId)) {
+        continue;
+      }
       await _save(id, switch (fetched[choice.stopId]) {
         final departures? => widgetContent(departures, now, lines: choice.lines, directions: choice.directions),
-        null => {'updated': currentL10n.widgetFailedAt(formatClock(now))},
+        null when gone.contains(choice.stopId) => await _goneContent(id, failed),
+        null => {'updated': failed},
       });
     }
-    if (fetched.values.any((departures) => departures != null)) {
+    // A stop no longer known is an answer too: not asked again each time the screen comes on
+    if (gone.isNotEmpty || fetched.values.any((departures) => departures != null)) {
       await _fetched(now);
     }
     await _redraw();
@@ -248,10 +301,14 @@ const launchParameter = 'launch';
 /// `guillaumedamiens://app/traffic?launch=1`. Android gives Flutter's router the path and the query of the link an
 /// activity is started with, not its scheme nor its host: the location itself then, marked so that the router opens it
 /// over the home page ([withoutLaunch]).
-String launchLink(String location) {
+String launchLink(String location) =>
+    Uri.parse(launchLocation(location)).replace(scheme: 'guillaumedamiens', host: 'app').toString();
+
+/// [location] marked as asked for from outside the app: the router opens it over the home page, once the session is
+/// known
+String launchLocation(String location) {
   final uri = Uri.parse(location);
-  return Uri(scheme: 'guillaumedamiens', host: 'app', path: uri.path, queryParameters: {...uri.queryParameters, launchParameter: '1'})
-      .toString();
+  return Uri(path: uri.path, queryParameters: {...uri.queryParameters, launchParameter: '1'}).toString();
 }
 
 /// The location of the app a [launchLink] stands for, as the router gets it

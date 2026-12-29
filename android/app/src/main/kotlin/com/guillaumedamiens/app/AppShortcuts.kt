@@ -12,7 +12,8 @@ import androidx.core.net.toUri
  * the Dart side gives (home, work: the journeys to them from here), then the traffic. Each opens [MainActivity] with
  * a `guillaumedamiens://app/<page>?launch=1` link: Flutter gives its path and query to the app's router, which opens
  * that page over the home page (`launchLink`, `router.dart`). Dynamic ones: the
- * app's id differs per flavor, which a shortcuts XML can't follow.
+ * app's id differs per flavor, which a shortcuts XML can't follow. Their icons are adaptive ones of their own: a
+ * launcher lays a plain drawable on a white disc, where the notifications' white silhouettes don't show.
  */
 object AppShortcuts {
     private const val PREFERENCES = "app_shortcuts"
@@ -32,8 +33,8 @@ object AppShortcuts {
             val id = place["id"] ?: return@mapNotNull null
             val label = place["label"]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val uri = place["uri"] ?: return@mapNotNull null
-            shortcut(context, "place_$id", label, uri, R.drawable.ic_near_me)
-        } + shortcut(context, "traffic", context.getString(R.string.shortcut_traffic), "guillaumedamiens://app/traffic?launch=1", R.drawable.ic_train)
+            shortcut(context, "place_$id", label, uri, if (id == "work") R.drawable.ic_shortcut_work else R.drawable.ic_shortcut_home)
+        } + shortcut(context, "traffic", context.getString(R.string.shortcut_traffic), "guillaumedamiens://app/traffic?launch=1", R.drawable.ic_shortcut_traffic)
         try {
             ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts.take(ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)))
         } catch (e: Exception) {

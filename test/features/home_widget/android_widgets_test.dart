@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:website_app/core/api/api_providers.dart';
 import 'package:website_app/core/api/mobility_api.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/core/utils/time_format.dart';
@@ -11,6 +12,7 @@ import '../../support/fake_home_widget.dart';
 import '../../support/samples.dart';
 import '../../support/standard_backend.dart';
 import '../../support/test_app.dart';
+import '../../support/test_container.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -180,6 +182,29 @@ void main() {
     expect(widgets.redraws, 1);
   });
 
+  test('a widget changed while its departures are fetched: another stop, other lines, taken away', () async {
+    late final FakeHomeWidget widgets;
+    widgets = FakeHomeWidget(widgetIds: [3, 4, 5], data: {
+      for (final id in [3, 4, 5]) ...{'w${id}_stop_id': chatelet.id, 'w${id}_stop_name': chatelet.name},
+    });
+    final backend = FakeBackend()
+      ..on('GET', '/api/v2/stops/IDFM:70001/departures', (_) {
+        widgets.data
+          ..addAll({'w3_stop_id': gareDeLyon.id, 'w3_stop_name': gareDeLyon.name, 'w3_rows': 'its own\n'})
+          ..['w4_filter'] = rerA.id
+          ..removeWhere((key, _) => key.startsWith('w5_'));
+        return FakeResponse(chateletBoard().toJson());
+      });
+
+    await refreshAndroidWidgets(MobilityApi(backend.dio()));
+
+    // Never Châtelet's departures under the other stop's name
+    expect(widgets.data['w3_rows'], 'its own\n');
+    expect(widgets.data['w4_rows']!.trimRight().split('\n'), [startsWith('A|')]);
+    // Nothing left behind for a widget no longer there
+    expect(widgets.data.keys.where((key) => key.startsWith('w5_')), isEmpty);
+  });
+
   testWidgets('the widgets are refreshed as the app leaves the screen, not over and over under the home page', (tester) async {
     FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': gareDeLyon.id, 'w3_stop_name': gareDeLyon.name});
     final backend = standardBackend()
@@ -200,8 +225,93 @@ void main() {
     await closeApp(tester);
   });
 
+  test('the server cut after a refresh: the answer kept for offline is not taken for new departures', () async {
+    final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id});
+    final backend = FakeBackend()
+      ..on('GET', '/api/v2/stops/${chatelet.id}/departures', (_) => FakeResponse(chateletBoard().toJson()));
+    final container = testContainer(backend);
+    await refreshAndroidWidgets(container.read(widgetsApiProvider));
+    final written = Map.of(widgets.data);
+    expect(written, containsPair('w3_updated_at', isNotNull));
+    final asked = backend.requestsTo('/api/v2/stops/${chatelet.id}/departures').length;
+
+    backend.down = true;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await refreshAndroidWidgets(container.read(widgetsApiProvider));
+
+    expect(widgets.data['w3_rows'], written['w3_rows']);
+    expect(widgets.data['w3_updated_at'], written['w3_updated_at']);
+    expect(widgets.data['widgets_fetched_at'], written['widgets_fetched_at']);
+    expect(widgets.data['w3_updated'], startsWith(currentL10n.widgetFailedAt('')));
+    // One request each time, and the app itself still has the answer kept
+    expect(backend.requestsTo('/api/v2/stops/${chatelet.id}/departures'), hasLength(asked + 1));
+    expect((await container.read(mobilityApiProvider).stopDepartures(chatelet.id, limit: 5)).stop.id, chatelet.id);
+  });
+
+  test("a widget's stop chosen offline: its departures are dated from when they were kept", () async {
+    final widgets = FakeHomeWidget(widgetIds: [3]);
+    await saveWidgetChoice(3, WidgetChoice(stopId: chatelet.id, stopName: chatelet.name), chateletBoard(), keptAt: now);
+
+    expect(widgets.data['w3_updated_at'], '${now.millisecondsSinceEpoch}');
+    expect(widgets.data['w3_updated'], formatClock(now));
+    expect(widgets.data['widgets_fetched_at'], isNull);
+  });
+
+  test('a stop no longer known by the server: said after two answers in a row, its departures back with it', () async {
+    final widgets = FakeHomeWidget(widgetIds: [3], data: {
+      'w3_stop_id': chatelet.id,
+      'w3_stop_name': chatelet.name,
+      'w3_rows': 'old\n',
+      'w3_stale': 'stale',
+      'w3_updated_at': '1',
+    });
+    final backend = FakeBackend();
+    const path = '/api/v2/stops/IDFM:70001/departures';
+    void known(bool known) => backend.on('GET', path,
+        (_) => known ? FakeResponse(chateletBoard().toJson()) : FakeResponse.problem(404, detail: 'Unknown stop'));
+    Future<void> refresh() => refreshAndroidWidgets(MobilityApi(backend.dio()));
+
+    // Once: an import may be under way
+    known(false);
+    await refresh();
+    expect(widgets.data['w3_rows'], 'old\n');
+    expect(widgets.data['w3_updated'], startsWith(currentL10n.widgetFailedAt('')));
+    expect(widgets.data['w3_gone'], isNot('yes'));
+
+    // Known again: the next one is a first one
+    known(true);
+    await refresh();
+    expect(widgets.data['w3_gone'], isNull);
+    known(false);
+    await refresh();
+    expect(widgets.data['w3_gone'], isNot('yes'));
+
+    // No network says nothing of the stop
+    backend.down = true;
+    await refresh();
+    expect(widgets.data['w3_gone'], isNot('yes'));
+    backend.down = false;
+
+    await refresh();
+    expect(widgets.data['w3_gone'], 'yes');
+    expect(widgets.data['w3_message'], currentL10n.widgetStopGone);
+    for (final key in ['rows', 'stale', 'updated', 'updated_at', 'old']) {
+      expect(widgets.data['w3_$key'], isNull, reason: key);
+    }
+    expect(widgets.data['widgets_fetched_at'], isNotNull);
+    // The choice is kept
+    expect(widgets.data['w3_stop_id'], chatelet.id);
+    expect(widgets.data['w3_stop_name'], chatelet.name);
+
+    known(true);
+    await refresh();
+    expect(widgets.data['w3_gone'], isNull);
+    expect(widgets.data['w3_message'], isNull);
+    expect(widgets.data['w3_rows']!.trimRight().split('\n'), hasLength(3));
+  });
+
   test('the stop unreachable: the widgets keep their departures and say it failed', () async {
-    final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id, 'w3_rows': 'old\n', 'w3_updated': '08:00'});
+    final widgets = FakeHomeWidget(widgetIds: [3], data: {'w3_stop_id': chatelet.id, 'w3_rows': 'old\n', 'w3_updated': '08:00', 'widgets_tapped_at': '1'});
     final backend = FakeBackend()..down = true;
 
     await refreshAndroidWidgets(MobilityApi(backend.dio()));
@@ -209,5 +319,7 @@ void main() {
     expect(widgets.data['w3_rows'], 'old\n');
     expect(widgets.data['w3_updated'], startsWith(currentL10n.widgetFailedAt('')));
     expect(widgets.data['widgets_fetched_at'], isNull);
+    // Its refresh button is answered: "Actualisation…" goes
+    expect(widgets.data, isNot(contains('widgets_tapped_at')));
   });
 }

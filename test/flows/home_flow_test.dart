@@ -343,6 +343,26 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a line of mine in works says "Travaux", as the traffic page and the widget do', (tester) async {
+    await pumpApp(
+      tester,
+      standardBackend()
+        ..get('/api/v2/traffic', [
+          const LineTraffic(line: rerA, severity: DisruptionSeverity.disrupted, works: true, titles: ['RER A : travaux']).toJson(),
+        ]),
+      store: MemoryStore({
+        'favorites': [Favorite(id: -6, kind: FavoriteKind.line, line: rerA).toJson()],
+      }),
+    );
+    final block = find.byType(TrafficBlockView);
+    await tester.dragUntilVisible(block, find.byType(CustomScrollView), const Offset(0, -200));
+    await settle(tester);
+    expect(find.descendant(of: block, matching: find.text(currentL10n.severityWorks)), findsOneWidget);
+    expect(find.descendant(of: block, matching: find.text(currentL10n.severityDisrupted)), findsNothing);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the kinds are over the map of the home page only, the ones hidden before shown hidden again', (tester) async {
     final store = MemoryStore({'map_hidden_kinds': ['bus']});
     await pumpApp(tester, standardBackend(), store: store);
