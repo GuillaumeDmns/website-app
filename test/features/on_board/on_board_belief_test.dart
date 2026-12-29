@@ -46,7 +46,7 @@ void main() {
       ];
 
   /// The vehicles of the line of [on] as the real time gives them at [second], by when each left its first stop
-  LineVehicles running(LineWay on, int second, Map<String, num> departures) => LineVehicles(
+  GivenVehicles running(LineWay on, int second, Map<String, num> departures) => GivenVehicles(
         lineId: on.line.id,
         fetchedAt: at(second),
         vehicles: [for (final MapEntry(:key, :value) in departures.entries) ?vehicleOn(on, run(on, value), at(second), id: key)],
@@ -66,7 +66,7 @@ void main() {
     ];
   }
 
-  OnBoardBelief seen(List<PositionFix> fixes, List<LineWay> ways, {List<LineVehicles> vehicles = const [], double prior = 0.9}) {
+  OnBoardBelief seen(List<PositionFix> fixes, List<LineWay> ways, {List<GivenVehicles> vehicles = const [], double prior = 0.9}) {
     var belief = OnBoardBelief.start(prior: prior);
     for (final fix in fixes) {
       belief = belief.next(fix.at, fix: fix, ways: ways, vehicles: vehicles);

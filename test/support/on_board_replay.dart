@@ -160,7 +160,7 @@ class TraceRealTime {
   var _next = 0;
 
   /// The vehicles of [lines] at [at], never before the last call's
-  List<LineVehicles> vehicles(Iterable<String> lines, DateTime at) {
+  List<GivenVehicles> vehicles(Iterable<String> lines, DateTime at) {
     for (; _next < events.length && !DateTime.parse(events[_next]['t'] as String).isAfter(at); _next++) {
       final event = events[_next];
       final step = event['step'];
@@ -177,7 +177,7 @@ class TraceRealTime {
     }
     return [
       for (final line in lines)
-        LineVehicles(lineId: line, fetchedAt: at, vehicles: [
+        GivenVehicles(lineId: line, fetchedAt: at, vehicles: [
           for (final MapEntry(key: step, value: ride) in rides.entries)
             if (ride.line!.id == line)
               for (final departure in _seen[step] ?? const <Ride>[])
@@ -221,7 +221,7 @@ List<OnBoardSought> seekOnBoard(
   final states = <OnBoardSought>[];
   final detailsAt = <String, DateTime>{};
   final askedAt = <String, DateTime>{};
-  final given = <String, LineVehicles>{};
+  final given = <String, GivenVehicles>{};
   for (var at = from; next >= 0 && !at.isAfter(to); at = at.add(const Duration(seconds: 1))) {
     for (; next < fixes.length && !DateTime.parse(fixes[next]['t'] as String).isAfter(at); next++) {
       seeker.fix(positionOf(fixes[next]), at);

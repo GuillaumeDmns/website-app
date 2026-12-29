@@ -58,8 +58,8 @@ const _sure = 0.9;
 
 /// The vehicles of a line and when they were fetched, as `/lines/{id}/vehicles` gives them
 @immutable
-class LineVehicles {
-  const LineVehicles({required this.lineId, required this.vehicles, required this.fetchedAt});
+class GivenVehicles {
+  const GivenVehicles({required this.lineId, required this.vehicles, required this.fetchedAt});
 
   final String lineId;
   final List<Vehicle> vehicles;
@@ -129,7 +129,7 @@ class OnBoardBelief {
   final DateTime? time;
 
   final List<LineWay> _ways;
-  final List<LineVehicles> _given;
+  final List<GivenVehicles> _given;
 
   /// The fixes taken in, the first one when the search started
   final List<PositionFix> _fixes;
@@ -152,7 +152,7 @@ class OnBoardBelief {
   List<PositionFix> get fixes => _fixes;
 
   /// It was brought up to date with these [ways] and [vehicles] (the same lists)
-  bool knows(List<LineWay> ways, List<LineVehicles> vehicles) => identical(ways, _ways) && identical(vehicles, _given);
+  bool knows(List<LineWay> ways, List<GivenVehicles> vehicles) => identical(ways, _ways) && identical(vehicles, _given);
 
   /// How likely the user is in none of the vehicles
   double get elsewhere {
@@ -233,7 +233,7 @@ class OnBoardBelief {
 
   /// Brought up to [now] with [fix] when it is a new one, the [ways] of the lines around and their [vehicles] as the real
   /// time last gave them; the same lists given again are the same ways and vehicles
-  OnBoardBelief next(DateTime now, {PositionFix? fix, List<LineWay>? ways, List<LineVehicles>? vehicles}) {
+  OnBoardBelief next(DateTime now, {PositionFix? fix, List<LineWay>? ways, List<GivenVehicles>? vehicles}) {
     final last = _fixes.lastOrNull;
     final fresh = fix != null && now.difference(fix.at) <= freshFixFor && fix.accuracy <= uselessAccuracy && (last == null || fix.at.isAfter(last.at));
     final fixes = !fresh ? _fixes : [..._fixes.skip(_fixes.length >= _maxFixes ? 1 : 0), fix];
@@ -277,7 +277,7 @@ class OnBoardBelief {
 
   /// The vehicles of [ways], those [given] by the real time and the ones it doesn't, those known kept as they are, and
   /// their runs
-  (List<_Vehicle>, Map<Object, _Run>) _wanted(List<LineWay> ways, List<LineVehicles> given, List<PositionFix> fixes, DateTime now) {
+  (List<_Vehicle>, Map<Object, _Run>) _wanted(List<LineWay> ways, List<GivenVehicles> given, List<PositionFix> fixes, DateTime now) {
     final since = fixes.first.at;
     final here = {for (final way in ways) way: way.path.line.project(fixes.last.position)?.along ?? 0};
     final vehicles = <_Vehicle>[];

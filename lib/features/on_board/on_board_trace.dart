@@ -43,7 +43,7 @@ class OnBoardTrace {
         'timestamp': position.timestamp.toIso8601String(),
       });
 
-  void vehicles(LineVehicles line, DateTime at) => _add(at, 'vehicles', {
+  void vehicles(GivenVehicles line, DateTime at) => _add(at, 'vehicles', {
         'line': line.lineId,
         'fetchedAt': line.fetchedAt.toIso8601String(),
         'vehicles': jsonDecode(jsonEncode(line.vehicles)),

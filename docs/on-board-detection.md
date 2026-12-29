@@ -30,7 +30,7 @@ off. What is the detection's: the line and the direction unknown, no boarding st
    which lines are worth asking the stops and the departures of.
 2. **Their ways** (`LineWay`): each branch of each direction of these lines (`/api/v2/lines/{id}`).
 3. **The vehicle** (`OnBoardBelief`): a Bayes filter over
-   - each vehicle the real time gives on these lines (`LineVehicles`, `/lines/{id}/vehicles`), on its branch
+   - each vehicle the real time gives on these lines (`GivenVehicles`, `/lines/{id}/vehicles`), on its branch
      (`LineWay.runOf`): from the stop it left, when it was measured leaving it, to its next ones on their times; before that
      stop at the usual pace, since the user was in it before it was asked;
    - on each way, **a vehicle the real time doesn't give**, anywhere along it, one every 10 min, loosely at the usual pace

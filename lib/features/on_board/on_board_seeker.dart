@@ -141,7 +141,7 @@ class OnBoardSeeker {
   DateTime? _fastAt;
   List<LineSummary> _near = const [];
   List<LineWay> _ways = const [];
-  List<LineVehicles> _given = const [];
+  List<GivenVehicles> _given = const [];
 
   OnBoardSearch get search => _search;
   var _search = const OnBoardSearch();
@@ -164,7 +164,7 @@ class OnBoardSeeker {
       ].take(_linesWeighed).toList();
 
   /// What the server said of them: the same lists again when nothing is new
-  void know(DateTime now, {required List<LineWay> ways, required List<LineVehicles> vehicles}) {
+  void know(DateTime now, {required List<LineWay> ways, required List<GivenVehicles> vehicles}) {
     if (listEquals(ways, _ways) && listEquals(vehicles, _given)) {
       return;
     }

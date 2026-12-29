@@ -62,7 +62,7 @@ class OnBoardSearchController extends Notifier<OnBoardSearch> {
   final _vehicles = <String, ProviderSubscription<AsyncValue<({List<Vehicle> vehicles, DateTime fetchedAt})>>>{};
   final _waysOf = <String, List<LineWay>>{};
   /// What each line's vehicles were when last asked, for as long as their times say where they are
-  final _given = <String, LineVehicles>{};
+  final _given = <String, GivenVehicles>{};
 
   @override
   OnBoardSearch build() {
@@ -187,7 +187,7 @@ class OnBoardSearchController extends Notifier<OnBoardSearch> {
     for (final MapEntry(key: id, value: answer) in _vehicles.entries) {
       final said = answer.read().value;
       if (said != null && _given[id]?.fetchedAt != said.fetchedAt) {
-        _given[id] = LineVehicles(lineId: id, vehicles: said.vehicles, fetchedAt: said.fetchedAt);
+        _given[id] = GivenVehicles(lineId: id, vehicles: said.vehicles, fetchedAt: said.fetchedAt);
         _trace?.vehicles(_given[id]!, _now());
       }
     }
