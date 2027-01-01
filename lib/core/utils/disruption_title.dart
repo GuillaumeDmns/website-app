@@ -16,3 +16,10 @@ String titleBeside(LineSummary line, String title) {
   final rest = title.substring(match.end);
   return rest[0].toUpperCase() + rest.substring(1);
 }
+
+/// [titleBeside] under the line's [state] ("Travaux", "Trafic perturbé"); null when it says nothing more
+/// (`RER A : travaux` under "Travaux")
+String? titleUnder(LineSummary line, String title, String state) {
+  final beside = titleBeside(line, title);
+  return beside.trim().toLowerCase() == state.toLowerCase() ? null : beside;
+}

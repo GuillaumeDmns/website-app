@@ -292,7 +292,8 @@ class _LineTrafficTile extends StatelessWidget {
                     ],
                   ),
                   for (final title in traffic.titles.take(3))
-                    Text(titleBeside(traffic.line, title), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                    if (titleUnder(traffic.line, title, trafficLabel(traffic.severity, works: traffic.works)) case final title?)
+                      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                 ],
               ),
             ),

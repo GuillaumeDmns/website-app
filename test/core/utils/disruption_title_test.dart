@@ -29,4 +29,10 @@ void main() {
       expect(titleBeside(rerA, title), title);
     }
   });
+
+  test('under the state of the line, a title saying nothing more is left out', () {
+    expect(titleUnder(rerA, 'RER A : travaux', 'Travaux'), isNull);
+    expect(titleUnder(rerA, 'RER A : travaux à Boissy', 'Travaux'), 'Travaux à Boissy');
+    expect(titleUnder(rerA, 'Bus 340 : travaux', 'Travaux'), 'Bus 340 : travaux');
+  });
 }

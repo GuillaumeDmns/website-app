@@ -256,7 +256,8 @@ class FavoriteLinesSection extends ConsumerWidget {
                                     color: trafficColor(context, severity, works: works),
                                   ),
                                   if (titles.isNotEmpty)
-                                    Text(titleBeside(line, titles.first), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                                    if (titleUnder(line, titles.first, trafficLabel(severity, works: works)) case final title?)
+                                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                                 ],
                               ),
                             _ => _TrafficState(icon: Icons.check_circle, text: severityLabel(null), color: colors.live),
