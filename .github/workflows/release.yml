@@ -82,6 +82,12 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+          # As in build.yml, whose cache on master a tag reads (never a pull request's)
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
+            pubspec.lock
       - name: 🛠 Set up Flutter
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
@@ -92,6 +98,8 @@ jobs:
         run: |
           flutter pub get
           dart run build_runner build -d
+      - name: Gradle build cache
+        run: mkdir -p ~/.gradle && echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
       # Secrets: ANDROID_KEYSTORE_BASE64 (base64 -w0 of the keystore), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
       # ANDROID_KEY_PASSWORD (README). Without them the APK gets this runner's debug key, another one at every run:
       # it could never be updated by the next release, so it is not published.
