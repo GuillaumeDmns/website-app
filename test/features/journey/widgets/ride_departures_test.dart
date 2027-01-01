@@ -59,12 +59,12 @@ void main() {
     expect(find.textContaining('voie 2'), findsNothing);
   });
 
-  testWidgets('a metro leaves from a "quai", a bus from an "arrêt", as everywhere else; an unknown one is not said', (tester) async {
+  testWidgets('a metro or a bus leaves from a "quai", as everywhere else; an unknown one is not said', (tester) async {
     Ride from(String platform) => ride(inMinutes(12)).copyWith(departure: departure(inMinutes(12), platform: platform));
     await pump(tester, RideDepartureList(rides: [from('1')], now: now, mode: TransportMode.metro));
     expect(find.text('Quai 1'), findsOneWidget);
     await pump(tester, RideDepartureList(rides: [from('B')], now: now, mode: TransportMode.bus));
-    expect(find.text('Arrêt B'), findsOneWidget);
+    expect(find.text('Quai B'), findsOneWidget);
     await pump(tester, RideDepartureList(rides: [from('unknown')], now: now, mode: TransportMode.transilien));
     expect(find.textContaining('nknown'), findsNothing);
   });

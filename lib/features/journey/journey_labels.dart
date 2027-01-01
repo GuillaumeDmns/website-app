@@ -51,7 +51,7 @@ String boardingPositionNames(List<String> positions) => positions
 String boardingLabel(List<String> positions) =>
     positions.length >= 3 ? currentL10n.boardAnywhere : currentL10n.boardAt(boardingPositionNames(positions));
 
-/// `voie 2` for a train, `arrêt B` for a bus, mostly in the street, `quai B` otherwise (in English `stand`, `platform`); null when the real time doesn't say ("unknown" is no platform either)
+/// `voie 2` for a train, `quai B` otherwise (in English `platform`, `stand` for a bus); null when the real time doesn't say ("unknown" is no platform either)
 String? platformLabel(LineSummary? line, String? platform) => platformLabelOf(line?.mode, platform);
 
 /// [platformLabel] by the line's mode
@@ -67,7 +67,7 @@ String? platformLabelOf(TransportMode? mode, String? platform) {
   };
 }
 
-/// [platformLabelOf] standing alone, at the end of a row: `Voie 2`, `Quai B`, `Arrêt B`
+/// [platformLabelOf] standing alone, at the end of a row: `Voie 2`, `Quai B`
 String? platformTitle(TransportMode? mode, String? platform) {
   final label = platformLabelOf(mode, platform);
   return label == null ? null : '${label[0].toUpperCase()}${label.substring(1)}';
