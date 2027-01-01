@@ -23,6 +23,15 @@ import '../support/test_app.dart';
 
 /// Signing in and out, the account page, the welcome pages
 void main() {
+  // Signing out waits for the app's native side: no one there, as in every test, but said at once. The engine said it in
+  // its own time, later than what the test waits on a busy machine.
+  setUp(() {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const bridge = MethodChannel('com.guillaumedamiens.live_notification/bridge');
+    messenger.setMockMethodCallHandler(bridge, (_) => throw MissingPluginException());
+    addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+  });
+
   testWidgets('signs in with Google from the account menu, then out', (tester) async {
     final backend = standardBackend();
     backend.post('/api/logout', null, status: 204);
