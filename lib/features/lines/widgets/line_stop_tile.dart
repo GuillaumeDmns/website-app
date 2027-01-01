@@ -355,6 +355,11 @@ class _KeyboardFocusState extends State<_KeyboardFocus> {
             widget.onActivate();
             return null;
           }),
+          // Enter in a browser, where Flutter keeps the other one for Space
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) {
+            widget.onActivate();
+            return null;
+          }),
         },
         child: DecoratedBox(
           position: DecorationPosition.foreground,
