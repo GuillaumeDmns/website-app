@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:website_app/core/api/models.dart';
+import 'package:website_app/core/tracking/position_fix.dart';
 import 'package:website_app/features/go/go_ride_belief.dart';
 import 'package:website_app/features/go/go_tracker.dart';
 
@@ -36,13 +37,13 @@ void main() {
         realtime: true,
       );
 
-  BeliefFix fix(DateTime time, double along, {double speed = 0, double accuracy = 8, double north = 0}) {
+  PositionFix fix(DateTime time, double along, {double speed = 0, double accuracy = 8, double north = 0}) {
     final point = step.line.pointAt(along);
-    return BeliefFix(position: LatLng(point.latitude + north / 111320, point.longitude), accuracy: accuracy, at: time, speed: speed);
+    return PositionFix(position: LatLng(point.latitude + north / 111320, point.longitude), accuracy: accuracy, at: time, speed: speed);
   }
 
   /// [belief] brought from [from] to [to] by a fix every 5 s, [where] the user is at each second since [from] (null: no fix)
-  RideBelief through(RideBelief belief, RideContext context, int from, int to, BeliefFix? Function(DateTime time, int second) where) {
+  RideBelief through(RideBelief belief, RideContext context, int from, int to, PositionFix? Function(DateTime time, int second) where) {
     var current = belief;
     for (var second = from; second <= to; second += 5) {
       current = current.next(context, at(second), fix: where(at(second), second - from));

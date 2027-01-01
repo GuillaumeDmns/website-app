@@ -175,6 +175,8 @@ class VehicleTrack implements PinMotion {
         final next = ahead[1];
         final following = current.copyWith(
           fromStopId: ahead.first.stopId,
+          // Measured for the stop left before only
+          leftAt: null,
           toStopId: next.stopId,
           toStopName: next.stopName,
           expectedAt: next.expectedAt,

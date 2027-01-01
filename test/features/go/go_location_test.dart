@@ -9,6 +9,7 @@ import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/core/map/map_overlay.dart';
 import 'package:website_app/core/platform/live_journey.dart';
 import 'package:website_app/core/utils/refresh.dart';
+import 'package:website_app/core/tracking/position_fix.dart';
 import 'package:website_app/features/go/go_controller.dart';
 import 'package:website_app/features/go/go_state.dart';
 import 'package:website_app/features/go/go_tracker.dart';
@@ -207,7 +208,7 @@ class _NoLiveJourney implements LiveJourney {
   Future<void> update(LiveJourneyUpdate update) async {}
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop({bool keepAlert = false}) async {}
 
   @override
   Future<void> keepScreenOn(bool on) async {}

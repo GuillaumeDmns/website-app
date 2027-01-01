@@ -17,6 +17,8 @@ import '../../core/platform/app_shown.dart';
 import '../../core/platform/go_system.dart';
 import '../../core/platform/live_journey.dart';
 import '../../core/storage/local_store.dart';
+import '../../core/tracking/departure_identity.dart';
+import '../../core/tracking/position_fix.dart';
 import '../../core/utils/geo.dart';
 import '../../core/utils/refresh.dart';
 import '../../l10n/l10n.dart';
@@ -33,7 +35,6 @@ import 'go_smoother.dart';
 import 'go_state.dart';
 import 'go_trace.dart';
 import 'go_tracker.dart';
-import 'go_departure_identity.dart';
 
 const _storageKey = 'go_session';
 
@@ -47,34 +48,6 @@ LocationNeed? goLocationNeed(GoState? state, {required bool shown}) => switch (s
       GoPhase.waiting => const LocationNeed(Duration(seconds: 5)),
       GoPhase.onBoard => const LocationNeed(Duration(seconds: 3)),
     };
-
-/// The speed [fix] is sure of (m/s): its speed less its accuracy, null when unknown. A phone lying indoors reports
-/// 2.5 ± 2.1 m/s: still for GO (no smoothed walk, no boarding seen, no pace)
-double? sureSpeed(Position fix) => fix.speed < 0 ? null : math.max(0, fix.speed - math.max(0, fix.speedAccuracy));
-
-/// When the position of [fix] was first given, [previous] being the fix before it, whose position was first given at
-/// [since]: the same position given again with a new time (the system's last one, underground) is no fresher, and no
-/// sign that the user is still there; nor is a rough one within the accuracies of the one before, less and less sure of
-/// it (the system holding its last position while the GPS is lost: 30 November, 230 m out of Saint-Lazare at 160 to
-/// 280 m for a minute and a half, the train in the Batignolles tunnel). With [rough] (waiting, on board), neither is any
-/// rough position within the accuracies of the one before (a cell tower, the GPS stuck at a station while the metro
-/// takes the user five stations away): only a rough one that moved says something.
-DateTime positionSince(Position fix, Position? previous, DateTime? since, {bool rough = false}) {
-  if (previous == null || since == null) {
-    return fix.timestamp;
-  }
-  if (previous.latitude == fix.latitude && previous.longitude == fix.longitude) {
-    return since;
-  }
-  final within = fix.accuracy > _preciseAccuracy && previous.accuracy > _preciseAccuracy &&
-      metersBetween(LatLng(fix.latitude, fix.longitude), LatLng(previous.latitude, previous.longitude)) <=
-          math.max(fix.accuracy, previous.accuracy);
-  final held = within && fix.accuracy > previous.accuracy;
-  return within && (rough || held) ? since : fix.timestamp;
-}
-
-/// A fix this precise is the GPS's (see [GoTracker])
-const _preciseAccuracy = 30.0;
 
 /// Whether [alert] is felt (sound, vibration): not when muted, nor a getting-off alert of a ride whose alerts the user
 /// turned off ("Alerter quand descendre")
@@ -273,6 +246,19 @@ class GoController extends Notifier<GoState?> {
     ref.read(goEndedProvider.notifier).set(null);
     _begin(journey, _requestFor(journey, request), muted: state?.muted ?? false, keepAwake: state?.keepAwake ?? false);
     _checkStart = true;
+  }
+
+  /// Starts following [journey], a single ride the user is already on ("Je suis à bord", getting off where they chose,
+  /// `features/on_board/get_off.dart`): on board at once, as after "Je suis ici" on its card, nothing waited for
+  void startAboard(JourneyOption journey) {
+    ref.read(goEndedProvider.notifier).set(null);
+    _begin(journey, _requestFor(journey, null), muted: state?.muted ?? false, keepAwake: state?.keepAwake ?? false);
+    final step = state?.tracker.steps.indexWhere((step) => step.isRide) ?? -1;
+    if (step < 0) {
+      return;
+    }
+    _trace?.here(GoCardKind.ride.name, step, 0, _now());
+    _setProgress((tracker, progress) => tracker.next(tracker.jumpTo(progress, step)));
   }
 
   void stop() {
@@ -798,7 +784,7 @@ class GoController extends Notifier<GoState?> {
     if (position.timestamp.isBefore(from.subtract(const Duration(seconds: 2))) || givenAgain) {
       return false;
     }
-    if (position.accuracy > _preciseAccuracy) {
+    if (position.accuracy > preciseAccuracy) {
       final first = _reacquireRough;
       final agree = first != null && (first.latitude != position.latitude || first.longitude != position.longitude) &&
           metersBetween(LatLng(first.latitude, first.longitude), LatLng(position.latitude, position.longitude)) <=
@@ -825,7 +811,7 @@ class GoController extends Notifier<GoState?> {
     if (!_reacquired(position)) {
       return;
     }
-    if (position.accuracy <= _preciseAccuracy) {
+    if (position.accuracy <= preciseAccuracy) {
       final last = _lastPreciseAt;
       if (last != null && position.timestamp.difference(last) > _longWithoutPrecise) {
         _relocateNext = true;
@@ -1050,9 +1036,12 @@ class GoController extends Notifier<GoState?> {
     // Felt in the app; the ongoing notification says what to do now, and only what must be done at once rings in a
     // notification of its own while the app isn't on screen
     if (alerts.isNotEmpty) {
-      final alert = alerts.last;
-      next = next.copyWith(alert: alert, alertAt: _now());
-      if (goAlertFelt(current, alert)) {
+      next = next.copyWith(alert: alerts.last, alertAt: _now());
+      // Of several at once, the one that must be acted on: a journey ending with its ride says "arrived" right after
+      // "get off"
+      final felt = alerts.where((alert) => goAlertFelt(current, alert)).toList();
+      final alert = felt.where(goAlertRings).lastOrNull ?? felt.lastOrNull;
+      if (alert != null) {
         feelGoAlert(alert);
         if (!_shown && goAlertRings(alert)) {
           ref.read(liveJourneyProvider).alert(alert.title, alert.body);
@@ -1083,7 +1072,7 @@ class GoController extends Notifier<GoState?> {
     if (progress.phase == GoPhase.arrived) {
       _stopFeeds();
       _lastLive = null;
-      ref.read(liveJourneyProvider).stop();
+      ref.read(liveJourneyProvider).stop(keepAlert: true);
       // The summary stays a while, then the session ends on its own
       _closeTimer ??= Timer(_closeAfter, () {
         _closeTimer = null;
@@ -1159,7 +1148,7 @@ class GoController extends Notifier<GoState?> {
     }
     final since = _fixSince;
     // A precise fix, new (not the same position given again)
-    if (fix == null || fix.accuracy > _preciseAccuracy || since == null || since != fix.timestamp ||
+    if (fix == null || fix.accuracy > preciseAccuracy || since == null || since != fix.timestamp ||
         (_awayFixes.isNotEmpty && !fix.timestamp.isAfter(_awayFixes.last.at))) {
       return;
     }

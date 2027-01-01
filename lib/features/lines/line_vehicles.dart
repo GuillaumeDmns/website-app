@@ -155,6 +155,8 @@ DateTime leavesAt(Vehicle vehicle, int index, TransportMode mode) {
     ahead = ahead.sublist(1);
     current = current.copyWith(
       fromStopId: left.stopId,
+      // Measured for the stop left before only
+      leftAt: null,
       toStopId: next.stopId,
       toStopName: next.stopName,
       expectedAt: next.expectedAt,

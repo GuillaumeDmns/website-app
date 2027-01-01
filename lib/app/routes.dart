@@ -91,7 +91,8 @@ abstract final class Routes {
   /// A vehicle's page ([VehicleScreen]): a vehicle of the line ([vehicle], its id), else the departure from [at] by its
   /// [trainNumber], else by its scheduled time there ([aimed]); [at] the stop the user comes from, [towards] the
   /// departure's destination until its journey is found; [follow]ed on the map. The page keeps [follow] in its address
-  /// while it is, so that going back to it follows again.
+  /// while it is, so that going back to it follows again. [aboard]: the user said they are in it ("Je suis à bord"), and
+  /// may be told when to get off.
   static String vehicle(
     String lineId, {
     String? vehicle,
@@ -100,6 +101,7 @@ abstract final class Routes {
     DateTime? aimed,
     String? towards,
     bool follow = false,
+    bool aboard = false,
   }) {
     final query = {
       'vehicle': ?vehicle,
@@ -108,11 +110,15 @@ abstract final class Routes {
       if (aimed != null) 'aimed': aimed.toUtc().toIso8601String(),
       'to': ?towards,
       if (follow) 'follow': '1',
+      if (aboard) 'aboard': '1',
     };
     return Uri(path: '$vehiclesPath/${Uri.encodeComponent(lineId)}', queryParameters: query.isEmpty ? null : query).toString();
   }
 
   static const vehiclesPath = '/vehicles';
+
+  /// "Je suis à bord" ([OnBoardScreen]): which vehicle the user is in, without a journey
+  static const onBoard = '/on-board';
 
   /// A Vélib station's page; its place and name in the address, so that it opens from a link (its live counts asked
   /// around that place)

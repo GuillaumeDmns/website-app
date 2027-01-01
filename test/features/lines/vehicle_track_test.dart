@@ -117,6 +117,12 @@ void main() {
       expect(track.movesAfter(at(const Duration(minutes: 9))), isNull);
     });
 
+    test('the time it was measured leaving is of the stop left before only', () {
+      final measured = VehicleTrack.of(vehicle.copyWith(leftAt: fetchedAt), fetchedAt, TransportMode.metro, path)!;
+      expect(measured.stateAt(at(const Duration(seconds: 30))).vehicle.leftAt, fetchedAt);
+      expect(measured.stateAt(at(const Duration(minutes: 2, seconds: 10))).vehicle.leftAt, isNull);
+    });
+
     test('says what vehicleAt says of where it goes, and never goes back', () {
       var before = 0.0;
       for (var second = 0; second <= 400; second += 2) {

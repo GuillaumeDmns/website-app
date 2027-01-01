@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api/models.dart';
+import '../../core/tracking/position_fix.dart';
+import '../../core/tracking/vehicle_profile.dart';
 import '../../core/utils/geo.dart';
 import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
@@ -72,12 +74,7 @@ class GoStep {
     return (from: at - 150, to: at + platformLength);
   }
 
-  double get platformLength => switch (section.line?.mode) {
-        TransportMode.rer || TransportMode.transilien || TransportMode.ter => 450,
-        TransportMode.metro => 150,
-        TransportMode.tram => 80,
-        _ => 40,
-      };
+  double get platformLength => vehicleLengthOf(section.line?.mode);
 
   /// Ride: the fastest its vehicle goes (m/s), to bound how far the clock may take the user from where the GPS last saw
   /// them
@@ -750,6 +747,10 @@ class GoTracker {
     // Right by the destination on the last step
     if (current.phase != GoPhase.arrived && fix != null && current.step >= steps.length - 1 &&
         _atDestination(current, fix, input.accuracy, input.now)) {
+      // A journey ending with its ride, this fix ahead of the belief: still told to get off
+      if (current.phase == GoPhase.onBoard) {
+        alerts.add(_getOff(current.step));
+      }
       current = _arrive(current, input.now);
     }
     if (current.phase == GoPhase.arrived && !current.fired.contains('arrived')) {
@@ -767,6 +768,14 @@ class GoTracker {
     }
     return (current, fresh);
   }
+
+  /// "Descendez" for the ride [step], at its alighting stop
+  GoAlert _getOff(int step) => GoAlert(
+        id: 'alight-$step',
+        title: currentL10n.alertGetOffNow,
+        body: stopName(steps[step].section.to?.name ?? ''),
+        urgent: true,
+      );
 
   /// The user is on board once this likely to have left on one of the departures ([RideBelief.left])…
   static const _boardAt = 0.6;
@@ -844,12 +853,12 @@ class GoTracker {
   }
 
   /// [input]'s fix as [RideBelief] takes it in
-  static BeliefFix? _beliefFix(GoInput input) {
+  static PositionFix? _beliefFix(GoInput input) {
     final position = input.position;
     final accuracy = input.accuracy;
     return position == null || accuracy == null
         ? null
-        : BeliefFix(position: position, accuracy: accuracy, at: input.fixAt ?? input.now, speed: input.speed);
+        : PositionFix(position: position, accuracy: accuracy, at: input.fixAt ?? input.now, speed: input.speed);
   }
 
   /// [belief] says the user surely left on one of its departures, by the last fix (not by the clock alone)
@@ -1277,7 +1286,7 @@ class GoTracker {
       alerts.add(GoAlert(id: 'prepare-${current.step}', title: currentL10n.alertPrepare, body: currentL10n.goNextStop(alightName)));
     }
     if (arrived) {
-      alerts.add(GoAlert(id: 'alight-${current.step}', title: currentL10n.alertGetOffNow, body: alightName, urgent: true));
+      alerts.add(_getOff(current.step));
       return _advance(current.copyWith(stopIndex: last), now, byClock: belief == null || !belief.preciseSince(now.subtract(_noFixDelay)));
     }
     return current;

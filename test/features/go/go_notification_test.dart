@@ -136,7 +136,7 @@ class _LiveJourney implements LiveJourney {
   int stopped = 0;
 
   @override
-  Future<void> stop() async => stopped++;
+  Future<void> stop({bool keepAlert = false}) async => stopped++;
 
   @override
   Future<void> keepScreenOn(bool on) async {}

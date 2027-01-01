@@ -139,7 +139,7 @@ class MainActivity: FlutterFragmentActivity() {
                 "stopNotification" -> {
                     GoService.stop(this)
                     followed = null
-                    LiveJourneyNotification.cancelJourney(this)
+                    LiveJourneyNotification.cancelJourney(this, keepAlert = call.argument<Boolean>("keepAlert") == true)
                     result.success(null)
                 }
                 "takeStopRequest" -> {

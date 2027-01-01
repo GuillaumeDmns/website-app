@@ -1,4 +1,4 @@
-import '../../core/api/models.dart';
+import '../api/models.dart';
 
 /// The same departure in two lists received at different times, like [sameRide], but two trains leaving 30 s apart
 /// (a direct one and a stopping one) stay two: same train number, else same scheduled time
@@ -18,4 +18,18 @@ bool sameVehicleDeparture(Departure x, Departure y) {
     return x.aimedTime == y.aimedTime;
   }
   return (x.aimedTime ?? x.time).difference(y.aimedTime ?? y.time).abs() < const Duration(seconds: 60);
+}
+
+/// When [departure] was measured leaving, if it was (`/lines/{id}/departed`): found by its train number, else its
+/// scheduled time
+DateTime? measuredLeaving(Departure departure, List<DepartedRide> measured) {
+  for (final ride in measured) {
+    final same = departure.trainNumber != null && ride.trainNumber != null
+        ? ride.trainNumber == departure.trainNumber
+        : ride.aimedTime != null && ride.aimedTime == departure.aimedTime;
+    if (same) {
+      return ride.leftAt;
+    }
+  }
+  return null;
 }
