@@ -34,10 +34,10 @@ void main() {
     expect(rideDirection(null, null), 'Direction ');
   });
 
-  test('where a vehicle leaves from: a train\'s "voie", the others\' "quai"; in English a bus only has a stand', () {
+  test('where a vehicle leaves from: a train\'s "voie", a metro\'s "quai", a bus\'s "arrêt" (in English "stand")', () {
     String? label(TransportMode? mode) => platformLabelOf(mode, 'B');
     useLocale(const Locale('fr'));
-    expect([label(TransportMode.rer), label(TransportMode.metro), label(TransportMode.bus), label(null)], ['voie B', 'quai B', 'quai B', 'quai B']);
+    expect([label(TransportMode.rer), label(TransportMode.metro), label(TransportMode.bus), label(null)], ['voie B', 'quai B', 'arrêt B', 'quai B']);
     expect(platformTitle(TransportMode.transilien, ' 2 '), 'Voie 2');
     expect(platformTitle(TransportMode.transilien, 'unknown'), isNull);
     useLocale(const Locale('en'));

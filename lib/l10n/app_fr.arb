@@ -1302,7 +1302,7 @@
   "@updatedMinutesAgo": {"placeholders": {"minutes": {"type": "int"}}},
   "dataFrom": "Données de {time}",
   "@dataFrom": {"placeholders": {"time": {"type": "String"}}},
-  "goBusStand": "quai {platform}",
+  "goBusStand": "arrêt {platform}",
   "@goBusStand": {
     "placeholders": {
       "platform": {

@@ -43,9 +43,9 @@ void main() {
     expect(goPlatformText(state(tracker.initial(), platform: '2')), 'RER A voie 2');
     // Not announced yet
     expect(goPlatformText(state(waiting)), isNull);
-    // A bus has a "quai"
+    // A bus leaves from an "arrêt"
     final onBoard = tracker.jumpTo(tracker.initial(), 1).copyWith(phase: GoPhase.onBoard);
-    expect(goPlatformText(state(onBoard, platform: 'B', vehicleStep: 2)), 'Bus 38 quai B');
+    expect(goPlatformText(state(onBoard, platform: 'B', vehicleStep: 2)), 'Bus 38 arrêt B');
   });
 
   test('the GO card says the platform while walking to the train', () {
