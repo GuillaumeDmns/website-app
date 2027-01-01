@@ -36,6 +36,7 @@ String? watchPageName(WidgetRef ref, String location, AppLocalizations l10n) {
       },
     ['search'] => l10n.searchTitle,
     ['traffic'] => l10n.trafficTitle,
+    ['on-board'] => l10n.onBoardTitle,
     ['favorites'] => l10n.favoritesTitle,
     ['home-blocks'] => l10n.homeEdit,
     ['settings'] => l10n.settingsTitle,

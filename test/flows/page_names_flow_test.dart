@@ -71,6 +71,7 @@ void main() {
       ('/stops/${chatelet.id}/timetable?line=${metro1.id}', '${currentL10n.scheduledTimetable} · Châtelet'),
       (Routes.journey(JourneyRequest(from: const JourneyPlace.currentLocation(), to: place)), currentL10n.towards(gareDeLyon.name)),
       (Routes.go, currentL10n.go),
+      (Routes.onBoard, currentL10n.onBoardTitle),
       (Routes.homeEdit, currentL10n.homeEdit),
       (Routes.settings, currentL10n.settingsTitle),
       (Routes.login, currentL10n.signInAction),

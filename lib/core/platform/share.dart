@@ -10,8 +10,8 @@ import 'platforms.dart';
 const _channel = MethodChannel('com.guillaumedamiens.live_notification/bridge');
 
 /// Shares a link to [location] (a path of the app, e.g. `/stops/IDFM:71264`) on the web app: the system share sheet
-/// on Android, iOS, macOS and in browsers that have one, else the link is copied. With a [text], what is behind the link is said too, copied with
-/// it: the title, the text, then the link alone on its line.
+/// on Android, iOS, macOS and in browsers that have one, else the link is copied. With a [text], what is behind the
+/// link is said too, copied with it: the title, the text, then the link alone on its line.
 Future<void> shareLink(BuildContext context, {required String title, required String location, String? text}) async {
   final url = Routes.webLink(location);
   final message = text == null ? url : '$title\n$text\n$url';
