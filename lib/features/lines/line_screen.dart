@@ -113,7 +113,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       if (!mounted || row == null || position == null || viewport == null) {
         return;
       }
-      final rowHeight = MediaQuery.textScalerOf(context).scale(LineStopTile.height);
+      final rowHeight = scaledHeight(context, LineStopTile.height);
       // Already in view with the stop after it: the page's top stays
       if (viewport.getOffsetToReveal(row, 1).offset + rowHeight <= position.pixels) {
         return;
@@ -572,6 +572,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                 final fetched = ref.watch(shownLineVehiclesProvider(widget.lineId));
                 final fetchedAt = fetched.value?.fetchedAt;
                 final textScaler = MediaQuery.textScalerOf(context);
+                // As [scaledHeight]: the rows of [LineStopTile]
+                double scale(double height) => height * textScaler.scale(12) / 12;
                 // The rows stay the same widgets while the vehicles move over them
                 final rows = _rows.of(
                   [graph, closed, textScaler, widget.at, currentL10n],
@@ -580,7 +582,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     color: color,
                     closed: closed,
                     graph: graph,
-                    scale: textScaler.scale,
+                    scale: scale,
                     origin: widget.at,
                     originKey: _originKey,
                   ),
@@ -597,7 +599,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     runsUp: (vehicle) => vehicle.direction != (_direction ?? 0),
                   ),
                   onOpen: (vehicles) => _openMark(line, vehicles, DateTime.now()),
-                  scale: textScaler.scale,
+                  scale: scale,
                   selected: widget.vehicle,
                 ).build(_marks);
                 _marks = marks.kept;

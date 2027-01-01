@@ -13,6 +13,7 @@ import 'package:website_app/features/bikes/bike_widgets.dart';
 import 'package:website_app/features/go/widgets/go_card_parts.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/features/journey/widgets/journey_timeline.dart';
+import 'package:website_app/features/lines/widgets/line_stop_tile.dart';
 import 'package:website_app/features/stops/widgets/stop_departures_card.dart';
 import 'package:website_app/features/vehicle/vehicle_ride.dart';
 import 'package:website_app/l10n/l10n.dart';
@@ -72,6 +73,45 @@ void main() {
       }
     });
   }
+
+  testWidgets('a journey\'s walking instructions push the next stop down, whatever their lines', (tester) async {
+    const long = 'Prenez la sortie 7, place Sainte-Opportune, puis tournez à droite dans la rue des Halles et continuez';
+    for (final large in [false, true]) {
+      await tester.pumpWidget(page(
+        const Column(children: [
+          TimelineRow(color: Colors.red, dotted: true, child: ListTile(leading: Icon(Icons.turn_right), title: Text(long))),
+          TimelineRow(color: Colors.red, time: '00:43', dot: true, child: Text('Châtelet')),
+        ]),
+        large: large,
+      ));
+      expect(tester.getTopLeft(find.text('Châtelet')).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text(long)).dy));
+    }
+  });
+
+  testWidgets("a line's stop says its name beside what is said of it, with a large text and on a small screen", (tester) async {
+    const rail = RailSpec(color: Colors.red, lane: 0);
+    for (final large in [false, true]) {
+      await tester.pumpWidget(page(
+        const SingleChildScrollView(
+          child: Column(children: [
+            LineStopTile(stop: StopRef(id: '1', name: 'Montparnasse - Bienvenue', lat: 48.85, lon: 2.35), rail: rail, closed: true),
+            LineStopTile(stop: StopRef(id: '2', name: 'Vernouillet - Verneuil', lat: 48.85, lon: 2.35), rail: rail),
+            LineStopTile(stop: StopRef(id: '3', name: 'Nation', lat: 48.85, lon: 2.35), rail: rail, origin: 'Votre gare'),
+          ]),
+        ),
+        large: large,
+        width: large ? 400 : 320,
+        screen: Size(large ? 412 : 320, 915),
+      ));
+      expect(tester.takeException(), isNull);
+      for (final name in ['Montparnasse - Bienvenue', 'Vernouillet - Verneuil', 'Nation']) {
+        final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: find.text(name), matching: find.byType(RichText)));
+        expect(paragraph.didExceedMaxLines, isFalse, reason: name);
+      }
+      expect(find.byTooltip('Non desservi'), findsOneWidget);
+      expect(find.text('Votre gare'), findsOneWidget);
+    }
+  });
 
   testWidgets('a round action says its whole name with a large text', (tester) async {
     await tester.pumpWidget(page(RoundAction(icon: Icons.schedule, label: 'Fiche horaire', onPressed: () {}), width: 110));

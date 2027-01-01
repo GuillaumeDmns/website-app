@@ -38,7 +38,8 @@ class _TimeSheet extends StatefulWidget {
 }
 
 class _TimeSheetState extends State<_TimeSheet> {
-  static const _itemExtent = 40.0;
+  /// A row of the wheels, higher with a large text: its figures stay within the band
+  double get _itemExtent => math.max(40, MediaQuery.textScalerOf(context).scale(24) * 1.4);
   static const _diameterRatio = 1.6;
 
   late _When _when = widget.request.datetime == null
@@ -200,7 +201,7 @@ class _TimeSheetState extends State<_TimeSheet> {
           duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
       final style = theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w500, fontFeatures: const [FontFeature.tabularFigures()]);
       return SizedBox(
-        width: 64,
+        width: math.max(64, MediaQuery.textScalerOf(context).scale(24) * 1.6),
         // One control for a screen reader, its value said and changed by a swipe, not a list of numbers; with a
         // keyboard, the arrows turn it the way they point
         child: Semantics(

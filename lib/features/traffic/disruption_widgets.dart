@@ -255,8 +255,8 @@ class DisruptionCard extends StatelessWidget {
   }
 }
 
-/// One line per disruption (icon and title), the message in a dialog: compact, and sized correctly inside
-/// `IntrinsicHeight` (the journey timeline), unlike the expandable cards.
+/// One line per disruption (icon and title), the message in a dialog: compact, unlike the
+/// expandable cards.
 class DisruptionLine extends StatelessWidget {
   const DisruptionLine({super.key, required this.disruption});
 

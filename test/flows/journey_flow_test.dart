@@ -245,7 +245,7 @@ void main() {
     expect(find.text(currentL10n.getOffAt('Gare de Lyon')), findsOneWidget);
     expect(find.textContaining('(Paris)'), findsNothing);
     // On foot, then the transfer and its wait on one line: no row of its own for the wait
-    expect(find.textContaining(RegExp(r'^5.min à pied · 360\u00a0m')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^5.min à pied\u00a0· 360\u00a0m')), findsOneWidget);
     expect(find.textContaining(RegExp(r"^Correspondance · 4.min à pied, 6.min.d'attente$")), findsOneWidget);
     expect(find.textContaining('Attendre'), findsNothing);
     // The departures stay a list, one under the other

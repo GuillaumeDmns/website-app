@@ -104,7 +104,8 @@ class JourneySectionTile extends StatelessWidget {
           SectionKind.car => [context.l10n.sectionCar, formatDuration(section.duration), ?distance],
           SectionKind.transfer => [context.l10n.goTransferWalk(formatDuration(section.duration))],
           _ => [context.l10n.walkFor(formatDuration(section.duration)), ?distance],
-        }.join(' · ');
+          // No line starts with the mark
+        }.join('\u00a0· ');
         final label = switch (waitAfter) {
           final wait? when wait >= 60 => '$move, ${context.l10n.waitAfterMove(formatDuration(wait))}',
           _ => move,

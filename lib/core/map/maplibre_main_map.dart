@@ -91,6 +91,9 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   /// The device asks for less motion ([reducedMotion]): the camera goes where it has to at once
   bool _reducedMotion = false;
 
+  /// The camera's last jump until the map has it: the panel's moves wait for it, as for an animation
+  Object? _jump;
+
   /// What moves on its own ([PinMotion]: a line's vehicles, the camera following one) is moved at each step of this
   /// timer, as often as it moves half a pixel on the screen ([MapMotion]), the camera and the vehicles in the same
   /// frame of the map; only while the app is on screen and someone looks at it ([_motionAllowed])
@@ -146,11 +149,25 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       _animation?.cancel();
       _animation = null;
       _cameraPadding = padding;
-      unawaited(controller?.moveCamera(update));
+      if (controller != null) {
+        unawaited(_jumpTo(controller, update));
+      }
       return;
     }
     _animating(duration, padding);
     unawaited(controller?.animateCamera(update, animation: CameraAnimation.ease(duration: duration)));
+  }
+
+  Future<void> _jumpTo(MapController controller, CameraUpdate update) async {
+    final jump = _jump = Object();
+    try {
+      await controller.moveCamera(update);
+    } finally {
+      if (identical(_jump, jump)) {
+        _jump = null;
+        _followPanel();
+      }
+    }
   }
 
   static Geographic _geo(LatLng point) => Geographic(lon: point.longitude, lat: point.latitude);
@@ -473,7 +490,7 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
   /// at where the panel rests.
   void _followPanel() {
     final controller = _controller;
-    if (!mounted || !_ready || controller == null || _animation != null) {
+    if (!mounted || !_ready || controller == null || _animation != null || _jump != null) {
       return;
     }
     final following = _following != null;
@@ -488,10 +505,9 @@ class _MapLibreMainMapState extends ConsumerState<MapLibreMainMap> {
       return;
     }
     final camera = following && !_followPaused ? _camera ?? _shown : null;
-    final center = camera != null ? _geo(camera.position) : controller.camera?.center;
-    if (center == null) {
-      return;
-    }
+    // The map's latest camera, not `controller.camera`, the last frame drawn: right after a jump, that one put the map
+    // back where it was before it
+    final center = camera != null ? _geo(camera.position) : controller.getCamera().center;
     _cameraPadding = padding;
     unawaited(controller.moveCamera(
       CameraUpdate.position(center: center, zoom: camera?.zoom, bearing: camera?.bearing, padding: padding),

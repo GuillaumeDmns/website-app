@@ -164,11 +164,29 @@ class LineStopTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final origin = this.origin;
     final big = terminus || origin != null;
+    final colors = context.colors;
+    final scheme = Theme.of(context).colorScheme;
+    final small = Theme.of(context).textTheme.bodySmall;
+    // Little room: the name on two lines beside a mark alone, or over what is said of the stop, never cut to a few
+    // letters by it (`Mon…` `Non desservi`)
+    final cramped = crampedText(context);
+    final said = origin ?? (otherWayOnly ? context.l10n.lineOtherWayOnly : null);
+    final under = cramped && !closed ? said : null;
+    final name = Text(
+      stop.name,
+      maxLines: cramped && under == null ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontWeight: big ? FontWeight.w600 : FontWeight.w400,
+        color: closed ? colors.muted : null,
+        decoration: closed ? TextDecoration.lineThrough : null,
+      ),
+    );
     return InkWell(
       onTap: () => context.push(Routes.stop(stop.id)),
       child: SizedBox(
         // Taller with a larger text size
-        height: MediaQuery.textScalerOf(context).scale(height),
+        height: scaledHeight(context, height),
         child: Row(
           children: [
             _RailColumn(
@@ -184,28 +202,37 @@ class LineStopTile extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Text(
-                stop.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: big ? FontWeight.w600 : FontWeight.w400,
-                  color: closed ? context.colors.muted : null,
-                  decoration: closed ? TextDecoration.lineThrough : null,
-                ),
-              ),
+              child: under == null
+                  ? name
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        name,
+                        Text(
+                          under,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small?.copyWith(color: origin != null ? scheme.primary : colors.muted),
+                        ),
+                      ],
+                    ),
             ),
-            if (closed)
-              PillTag(icon: Icons.block, color: Theme.of(context).colorScheme.error, text: context.l10n.notServed)
+            if (closed && cramped)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Tooltip(message: context.l10n.notServed, child: Icon(Icons.block, size: 20, color: scheme.error)),
+              )
+            else if (closed)
+              PillTag(icon: Icons.block, color: scheme.error, text: context.l10n.notServed)
+            else if (cramped)
+              const SizedBox.shrink()
             else if (origin != null)
-              PillTag(text: origin, color: Theme.of(context).colorScheme.primary)
+              PillTag(text: origin, color: scheme.primary)
             else if (otherWayOnly)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  context.l10n.lineOtherWayOnly,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted),
-                ),
+                child: Text(context.l10n.lineOtherWayOnly, style: small?.copyWith(color: colors.muted)),
               ),
           ],
         ),
