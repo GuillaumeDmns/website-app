@@ -346,7 +346,7 @@ class FrequencyTable extends StatelessWidget {
                 spacing: 12,
                 children: [
                   SizedBox(
-                    width: MediaQuery.textScalerOf(context).scale(120),
+                    width: scaledWidth(context, 120),
                     child: Text(periodLabel(frequency.period)),
                   ),
                   Text(

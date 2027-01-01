@@ -1,12 +1,17 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:website_app/app/router.dart';
 import 'package:website_app/app/routes.dart';
 import 'package:website_app/app/theme.dart';
 import 'package:website_app/core/api/models.dart';
 import 'package:website_app/features/traffic/disruption_widgets.dart';
+import 'package:website_app/core/utils/disruption_title.dart';
 import 'package:website_app/core/utils/mode_kind.dart';
 import 'package:website_app/core/utils/paris_time.dart';
 import 'package:website_app/core/utils/time_format.dart';
@@ -63,7 +68,7 @@ void main() {
     expect(find.byType(RideDepartureList), findsWidgets);
     expect(find.textContaining(currentL10n.goIfMissed('', 0).split(':').first), findsNothing);
     // The essentials once, in the header: the arrival, when to leave
-    expect(find.textContaining(RegExp(r'· arrivée \d\d:\d\d$'), findRichText: true), findsWidgets);
+    expect(find.textContaining(RegExp(r'·.arrivée.\d\d:\d\d$'), findRichText: true), findsWidgets);
     // GO at hand at the bottom
     expect(find.widgetWithText(FilledButton, currentL10n.go), findsOneWidget);
 
@@ -170,7 +175,7 @@ void main() {
     }
     // A third line only where something goes wrong, said in words
     // IDFM's level, in the one word the whole app gives it
-    expect(find.descendant(of: cards.at(0), matching: find.text('1 : perturbation majeure')), findsOneWidget);
+    expect(find.descendant(of: cards.at(0), matching: find.text('1\u00a0: perturbation majeure')), findsOneWidget);
     expect(find.descendant(of: cards.at(1), matching: find.textContaining('perturbation')), findsNothing);
     // The same fare on every card is not worth a place
     expect(find.textContaining('2,50'), findsNothing);
@@ -240,7 +245,7 @@ void main() {
     expect(find.text(currentL10n.getOffAt('Gare de Lyon')), findsOneWidget);
     expect(find.textContaining('(Paris)'), findsNothing);
     // On foot, then the transfer and its wait on one line: no row of its own for the wait
-    expect(find.textContaining(RegExp(r'^5.min à pied · 360 m')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^5.min à pied\u00a0· 360\u00a0m')), findsOneWidget);
     expect(find.textContaining(RegExp(r"^Correspondance · 4.min à pied, 6.min.d'attente$")), findsOneWidget);
     expect(find.textContaining('Attendre'), findsNothing);
     // The departures stay a list, one under the other
@@ -474,10 +479,10 @@ void main() {
     expect(find.text(currentL10n.realtime), findsNothing);
     expect(find.text(boardingLabel(['front'])), findsNothing);
     expect(find.text(platformLabel(metro1, '2')!), findsNothing);
-    expect(find.text(currentL10n.platform('2')), findsWidgets);
+    expect(find.text('Quai 2'), findsWidgets);
     // The line interrupted and Châtelet's elevator, written in clear under the line's row, in red: not a lone icon
     final alerts = find.byType(RideAlertsLine);
-    expect(find.descendant(of: alerts, matching: find.text('${metroStopped.title!} · ${currentL10n.brokenElevators(1)}')), findsOneWidget);
+    expect(find.descendant(of: alerts, matching: find.text('${titleBeside(metro1, metroStopped.title!)} · ${currentL10n.brokenElevators(1)}')), findsOneWidget);
     expect(find.descendant(of: alerts, matching: find.byIcon(severityIcon(DisruptionSeverity.blocking))), findsOneWidget);
 
     // A tap: their messages at once, the elevators under their stop
@@ -841,6 +846,63 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('when to leave: the hour turned by a screen reader, and by the keyboard', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final backend = standardBackend();
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text('Châtelet'));
+    await tapOn(tester, find.text(currentL10n.goThere));
+    await tapOn(tester, find.text(currentL10n.nowShort));
+    // "Partir à" with the keyboard alone: the first choice, then the next one
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+
+    SemanticsNode hours() => tester.getSemantics(find.bySemanticsLabel(currentL10n.timeHours));
+    final before = int.parse(hours().value);
+    // One control with its value, not a list of 24 numbers
+    expect(hours().childrenCount, 0);
+    tester.semantics.increase(find.semantics.byLabel(currentL10n.timeHours));
+    await settle(tester);
+    expect(int.parse(hours().value), (before + 1) % 24);
+
+    // The day's chips, then the hours: the arrows turn the wheel focused
+    final wheel = find.ancestor(of: find.byType(ListWheelScrollView).first, matching: find.byType(FocusableActionDetector)).first;
+    for (var i = 0; i < 12 && !Focus.of(tester.element(find.descendant(of: wheel, matching: find.byType(DecoratedBox)).first)).hasPrimaryFocus; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(tester);
+    expect(int.parse(hours().value), (before - 1) % 24);
+
+    // Typed: 1847, going on from the hours to the minutes by itself
+    SemanticsNode minutes() => tester.getSemantics(find.bySemanticsLabel(currentL10n.timeMinutes));
+    Future<void> type(String digits) async {
+      for (final digit in digits.split('')) {
+        await tester.sendKeyEvent(LogicalKeyboardKey(digit.codeUnitAt(0)), character: digit);
+        await tester.pump();
+      }
+    }
+
+    await type('1847');
+    expect((hours().value, minutes().value), ('18', '47'));
+    // On the minutes still: 7 alone is 07 at once, a digit then waits a second for the next one
+    await type('705');
+    expect(minutes().value, '05');
+    await type('3');
+    await tester.pump(const Duration(milliseconds: 1100));
+    await type('2');
+    expect(minutes().value, '02');
+
+    await closeApp(tester);
+    semantics.dispose();
+  });
+
   testWidgets('when to leave: "Arriver à" from now proposes half an hour later', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);
@@ -919,10 +981,52 @@ void main() {
     await tapOn(tester, find.text(currentL10n.goThere));
 
     expect(find.text(currentL10n.noJourneyFound), findsOneWidget);
+    // An hour before now is passed: not offered, it would search the same again
+    expect(find.text(currentL10n.journeyEarlier), findsNothing);
     await tapOn(tester, find.text(currentL10n.journeyLater));
     final datetime = DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String);
     expect(datetime.difference(DateTime.now()).inMinutes, inInclusiveRange(55, 61));
+    // Nothing avoided: not offered
+    expect(find.text(currentL10n.searchEveryMode), findsNothing);
+    // An hour later still: back to it with "Plus tôt"
+    await tapOn(tester, find.text(currentL10n.journeyLater));
+    await tapOn(tester, find.text(currentL10n.journeyEarlier));
+    expect(DateTime.parse(backend.requestsTo('/api/v2/journeys').last.queryParameters['datetime'] as String), datetime);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('no journey, a large text on a small phone: an hour earlier or later both within reach', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(const JourneyPlan(journeys: []).toJson()));
+    await pumpApp(tester, backend, size: const Size(320, 640), textScaler: const TextScaler.linear(1.8));
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.journey(JourneyRequest(
+          from: JourneyPlace.stopArea(name: chatelet.name, id: chatelet.id, lat: chatelet.lat, lon: chatelet.lon),
+          to: JourneyPlace.stopArea(name: nation.name, id: nation.id, lat: nation.lat, lon: nation.lon),
+          datetime: DateTime.now().add(const Duration(hours: 5)),
+        )));
+    await settle(tester);
+    // An overflow would fail the test
+    expect(tester.getRect(find.text(currentL10n.journeyEarlier)).left, greaterThan(0));
+    expect(tester.getRect(find.text(currentL10n.journeyLater)).right, lessThan(320));
+    await closeApp(tester);
+  });
+
+  testWidgets('no journey with modes avoided: searched again with every mode in one tap', (tester) async {
+    final backend = standardBackend();
+    backend.on('GET', '/api/v2/journeys', (_) => FakeResponse(const JourneyPlan(journeys: []).toJson()));
+    await pumpApp(tester, backend);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).push(Routes.journey(JourneyRequest(
+          from: JourneyPlace.stopArea(name: chatelet.name, id: chatelet.id, lat: chatelet.lat, lon: chatelet.lon),
+          to: JourneyPlace.stopArea(name: nation.name, id: nation.id, lat: nation.lat, lon: nation.lon),
+        ).withKind(ModeKind.metro, false)));
+    await settle(tester);
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['modes'], isNotNull);
+
+    await tapOn(tester, find.text(currentL10n.searchEveryMode));
+
+    expect(backend.requestsTo('/api/v2/journeys').last.queryParameters['modes'], isNull);
+    expect(find.text(currentL10n.searchEveryMode), findsNothing);
     await closeApp(tester);
   });
 }

@@ -90,26 +90,32 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       width: i == _page ? 22 : 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: i == _page ? scheme.primary : scheme.outlineVariant,
+                        color: i == _page ? scheme.primary : context.colors.controlOutline,
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                  const Spacer(),
-                  // On the account's page, going on without one: a secondary button, the page's own sign-in being the
-                  // filled one (audit OB1)
-                  if (_accountPage && _page == _pageCount - 1)
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
-                      onPressed: _next,
-                      child: Text(context.l10n.continueAsGuest),
-                    )
-                  else
-                    FilledButton(
-                      // The theme makes filled buttons full width
-                      style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
-                      onPressed: _next,
-                      child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
+                  const SizedBox(width: 6),
+                  // What the dots leave, on two lines if need be: "Continue without an account" ran off a small phone
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      heightFactor: 1,
+                      // On the account's page, going on without one: a secondary button, the page's own sign-in being
+                      // the filled one (audit OB1)
+                      child: _accountPage && _page == _pageCount - 1
+                          ? OutlinedButton(
+                              style: OutlinedButton.styleFrom(minimumSize: const Size(140, 48)),
+                              onPressed: _next,
+                              child: Text(context.l10n.continueAsGuest, textAlign: TextAlign.center),
+                            )
+                          : FilledButton(
+                              // The theme makes filled buttons full width
+                              style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
+                              onPressed: _next,
+                              child: Text(_page == _pageCount - 1 ? context.l10n.letsGo : context.l10n.next),
+                            ),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -166,7 +172,10 @@ class _Page extends StatelessWidget {
         children: [
           Icon(icon, size: 64, color: theme.colorScheme.primary),
           const SizedBox(height: 24),
-          Text(title, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+          Semantics(
+            header: true,
+            child: Text(title, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+          ),
           const SizedBox(height: 12),
           Text(text, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 24),

@@ -9,6 +9,7 @@ import '../../core/api/models.dart';
 import '../../app/shell.dart';
 import '../../core/map/map_overlay.dart';
 import '../../app/theme.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorite_star.dart';
@@ -68,15 +69,7 @@ class MapPlaceScreen extends ConsumerWidget {
         controller: PanelScrollScope.of(context),
         padding: const EdgeInsets.fromLTRB(4, 8, 16, 24),
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
-              Expanded(
-                child: MapPlaceSheet(position: position, name: shown, address: address, category: category),
-              ),
-            ],
-          ),
+          MapPlaceSheet(position: position, name: shown, address: address, category: category),
         ],
       ),
     );
@@ -107,6 +100,7 @@ class MapPlaceSheet extends StatelessWidget {
         children: [
           Row(
             children: [
+              const PageBackButton(),
               IconBubble(placeCategoryIcon(category) ?? Icons.location_on, color: theme.colorScheme.error, size: 40),
               const SizedBox(width: 12),
               Expanded(
@@ -115,7 +109,7 @@ class MapPlaceSheet extends StatelessWidget {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(parts.name, style: theme.textTheme.titleMedium),
+                          Semantics(header: true, child: Text(parts.name, style: theme.textTheme.titleMedium)),
                           if (under.isNotEmpty) Text(under, style: theme.textTheme.bodySmall),
                         ],
                       ),
@@ -123,10 +117,14 @@ class MapPlaceSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          PlaceActions(
-            place: name == null
-                ? null
-                : JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
+          // From the page's edge, as on a Vélib station's: under the back button, the main action lost 48 dp
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: PlaceActions(
+              place: name == null
+                  ? null
+                  : JourneyPlace.point(name: name, lat: position.latitude, lon: position.longitude),
+            ),
           ),
         ],
       ),
@@ -162,7 +160,8 @@ class PlaceActions extends ConsumerWidget {
 
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      // The pills' touch bands (48 dp) already keep their lines apart
+      runSpacing: 4,
       children: [
         FilledButton.icon(
           icon: const Icon(Icons.directions, size: 18),

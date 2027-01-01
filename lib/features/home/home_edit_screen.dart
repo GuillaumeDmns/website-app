@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorites_controller.dart';
@@ -39,9 +40,9 @@ class HomeEditScreen extends ConsumerWidget {
           sliver: SliverToBoxAdapter(
             child: Row(
               children: [
-                IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+                const PageBackButton(),
                 Expanded(
-                  child: Text(context.l10n.homeEdit, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                  child: PageTitle(context.l10n.homeEdit),
                 ),
               ],
             ),
@@ -240,7 +241,7 @@ class _BlockRow extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
                     if (block is StopBlock)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -259,7 +260,7 @@ class _BlockRow extends ConsumerWidget {
                         ),
                       )
                     else
-                      Text(blockHint(context, block), maxLines: 2, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
+                      Text(blockHint(context, block), style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
                   ],
                 ),
               ),

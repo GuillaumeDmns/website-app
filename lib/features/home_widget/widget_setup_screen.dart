@@ -214,12 +214,12 @@ class _WidgetSetupScreenState extends ConsumerState<WidgetSetupScreen> {
                       onPressed: () => stop == null ? _leave() : setState(() => _stop = null),
                     ),
                     Expanded(
-                      child: Text(
+                      child: Semantics(header: true, child: Text(
                         stop?.name ?? context.l10n.widgetSetupTitle,
                         style: Theme.of(context).textTheme.titleLarge,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                      ),
+                      )),
                     ),
                   ],
                 ),
@@ -583,7 +583,7 @@ class _StopTile extends StatelessWidget {
             ? null
             : Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Wrap(spacing: 4, runSpacing: 4, children: [for (final line in lines.take(12)) LineBadge(line, size: 18)]),
+                child: Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: stopLineBadges(context, lines)),
               ),
         onTap: onTap,
       );

@@ -19,6 +19,7 @@ import '../../core/utils/colors.dart';
 import '../../core/utils/kept.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/location/location_providers.dart';
 import '../../l10n/l10n.dart';
@@ -112,7 +113,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
       if (!mounted || row == null || position == null || viewport == null) {
         return;
       }
-      final rowHeight = MediaQuery.textScalerOf(context).scale(LineStopTile.height);
+      final rowHeight = scaledHeight(context, LineStopTile.height);
       // Already in view with the stop after it: the page's top stays
       if (viewport.getOffsetToReveal(row, 1).offset + rowHeight <= position.pixels) {
         return;
@@ -432,11 +433,12 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         // As a stop's page: the title with its star, then a row of labelled actions
         Row(
           children: [
-            IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
-            LineBadge(line, size: 32),
+            const PageBackButton(),
+            // Its title says the same: once for a screen reader
+            ExcludeSemantics(child: LineBadge(line, size: 32)),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(line.label, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+              child: PageTitle(line.label, large: true),
             ),
             FavoriteStar(target: LineTarget(line)),
           ],
@@ -449,6 +451,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 16, 0, 4),
           child: Row(
+            // A label may take two lines: the discs stay in line
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               // The timetable at the stop the user comes from, else where the direction shown starts
@@ -568,6 +572,8 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                 final fetched = ref.watch(shownLineVehiclesProvider(widget.lineId));
                 final fetchedAt = fetched.value?.fetchedAt;
                 final textScaler = MediaQuery.textScalerOf(context);
+                // As [scaledHeight]: the rows of [LineStopTile]
+                double scale(double height) => height * textScaler.scale(12) / 12;
                 // The rows stay the same widgets while the vehicles move over them
                 final rows = _rows.of(
                   [graph, closed, textScaler, widget.at, currentL10n],
@@ -576,7 +582,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     color: color,
                     closed: closed,
                     graph: graph,
-                    scale: textScaler.scale,
+                    scale: scale,
                     origin: widget.at,
                     originKey: _originKey,
                   ),
@@ -593,7 +599,7 @@ class _LineScreenState extends ConsumerState<LineScreen> {
                     runsUp: (vehicle) => vehicle.direction != (_direction ?? 0),
                   ),
                   onOpen: (vehicles) => _openMark(line, vehicles, DateTime.now()),
-                  scale: textScaler.scale,
+                  scale: scale,
                   selected: widget.vehicle,
                 ).build(_marks);
                 _marks = marks.kept;

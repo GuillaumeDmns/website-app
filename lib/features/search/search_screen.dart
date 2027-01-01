@@ -15,6 +15,7 @@ import '../../core/utils/mode_kind.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../favorites/favorites_controller.dart';
@@ -109,7 +110,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
           child: Row(
             children: [
-              IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+              const PageBackButton(),
               Expanded(
                 child: TextField(
                   controller: _controller,
@@ -142,7 +143,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   value: ref.watch(_searchResultsProvider(_query)),
                   onRetry: () => ref.invalidate(_searchResultsProvider(_query)),
                   data: (result) => result.lines.isEmpty && result.places.isEmpty
-                      ? Padding(padding: const EdgeInsets.all(24), child: Text(context.l10n.noResults))
+                      ? _NoResults(isPicking: widget.isPicking)
                       : _Results(result: result, isPicking: widget.isPicking, onPlace: _openPlace, onLine: _openLine),
                 )
               : _Suggestions(
@@ -169,6 +170,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 }
 
 /// Before typing: "Ma position" (picking), saved places, recent searches
+/// Nothing found: what can be searched, and the way to a point no name leads to (the map's long press, not when
+/// choosing a journey's end: the map gives none there)
+class _NoResults extends StatelessWidget {
+  const _NoResults({required this.isPicking});
+
+  final bool isPicking;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: context.colors.muted);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.l10n.noResults, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 6),
+          Text(context.l10n.noResultsHint, textAlign: TextAlign.center, style: muted),
+          if (!isPicking) ...[
+            const SizedBox(height: 6),
+            Text(context.l10n.noResultsMapHint, textAlign: TextAlign.center, style: muted),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _Suggestions extends ConsumerWidget {
   const _Suggestions({
     required this.isPicking,
@@ -258,7 +288,8 @@ class _Suggestions extends ConsumerWidget {
                     child: Wrap(
                       spacing: 4,
                       runSpacing: 4,
-                      children: [for (final line in favorite.stop!.lines.take(12)) LineBadge(line, size: 18)],
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: stopLineBadges(context, favorite.stop!.lines),
                     ),
                   )
                 : null,
@@ -441,7 +472,7 @@ class _PlaceTile extends ConsumerWidget {
           final user? => (metersBetween(user, LatLng(place.lat, place.lon)) / 10).round() * 10,
           null => null,
         }));
-    final details = [?place.address, if (meters != null) walkingDistance(meters)].join(' · ');
+    final details = [?place.address, if (meters != null) walkingDistance(meters)].join('\u00a0· ');
 
     return ListTile(
       leading: IconBubble(icon ?? typeIcon, color: icon == null && place.type == PlaceType.stopArea ? scheme.primary : null),
@@ -454,7 +485,7 @@ class _PlaceTile extends ConsumerWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  for (final line in place.lines.take(12)) LineBadge(line, size: 18),
+                  ...stopLineBadges(context, place.lines),
                   if (meters != null)
                     Padding(padding: const EdgeInsets.only(left: 4), child: Text(walkingDistance(meters))),
                 ],
@@ -462,7 +493,8 @@ class _PlaceTile extends ConsumerWidget {
             )
           : details.isEmpty
               ? null
-              : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
+              // On a second line rather than how far it is cut ("Boulevard de Sébastopol · 2 mi…")
+              : Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
       onTap: onTap,
     );
   }

@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/api/models.dart';
+import '../../../core/utils/disruption_title.dart';
 import '../../../core/widgets/line_badge.dart';
+import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../traffic/disruption_widgets.dart';
 
@@ -50,7 +52,7 @@ class _StopAlertsState extends State<StopAlerts> {
       for (final disruption in others)
         _AlertRow(
           leading: _leading(context, disruption),
-          title: disruption.title ?? severityLabel(disruption.severity),
+          title: _title(disruption),
           onTap: () => _show(context, disruption.title ?? severityLabel(disruption.severity), [
             ...DisruptionCard.sections(disruption),
             ?DisruptionCard.period(disruption, DateTime.now()),
@@ -75,27 +77,32 @@ class _StopAlertsState extends State<StopAlerts> {
         side: tint == null ? BorderSide.none : BorderSide(color: tint.withValues(alpha: 0.4)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final row in _all || rows.length <= StopAlerts.shown ? rows : rows.take(StopAlerts.shown - 1)) row,
-            if (!_all && rows.length > StopAlerts.shown)
-              _AlertRow(
-                leading: Icon(Icons.expand_more, size: 20, color: theme.colorScheme.onSurfaceVariant),
-                title: context.l10n.moreAlertsHere(rows.length - StopAlerts.shown + 1),
-                onTap: () => setState(() => _all = true),
-                chevron: false,
-              ),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final row in _all || rows.length <= StopAlerts.shown ? rows : rows.take(StopAlerts.shown - 1)) row,
+          if (!_all && rows.length > StopAlerts.shown)
+            _AlertRow(
+              leading: Icon(Icons.expand_more, size: 20, color: theme.colorScheme.onSurfaceVariant),
+              title: context.l10n.moreAlertsHere(rows.length - StopAlerts.shown + 1),
+              onTap: () => setState(() => _all = true),
+              chevron: false,
+            ),
+        ],
       ),
     );
   }
 
+  List<LineSummary> _badges(Disruption disruption) => disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
+
+  String _title(Disruption disruption) => switch ((disruption.title, _badges(disruption))) {
+        (null, _) => severityLabel(disruption.severity),
+        (final title?, [final line]) => titleBeside(line, title),
+        (final title?, _) => title,
+      };
+
   Widget _leading(BuildContext context, Disruption disruption) {
-    final badges = disruption.lineIds.map((id) => lines[id]).nonNulls.take(2).toList();
+    final badges = _badges(disruption);
     if (badges.isEmpty) {
       return Icon(
         disruption.category == DisruptionCategory.works ? worksIcon : severityIcon(disruption.severity),
@@ -142,7 +149,8 @@ class _AlertRow extends StatelessWidget {
     final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        constraints: const BoxConstraints(minHeight: minTapTarget),
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         child: Row(
           children: [
@@ -151,8 +159,9 @@ class _AlertRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                // One line each: the departures stay in sight; the whole title in its message
-                maxLines: 1,
+                // One line each: the departures stay in sight; the whole title in its message. Two with little
+                // room, which leaves "1 ascenseur en…" of it.
+                maxLines: crampedText(context) ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),

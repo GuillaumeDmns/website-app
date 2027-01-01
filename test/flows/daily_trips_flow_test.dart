@@ -18,6 +18,7 @@ import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/features/journey/widgets/journey_card.dart';
 import 'package:website_app/l10n/l10n.dart';
 
+import '../support/android_text_scaler.dart';
 import '../support/fake_backend.dart';
 import '../support/memory_store.dart';
 import '../support/samples.dart';
@@ -27,6 +28,36 @@ import '../support/test_app.dart';
 /// Daily trips: saved from a journey, then on the home page with their next departures and the last metro
 void main() {
   final work = Favorite(id: -1, kind: FavoriteKind.work, label: 'Bureau', lat: nation.lat, lon: nation.lon);
+
+  testWidgets('a large text on a small phone: the times at the station under its name, in the card', (tester) async {
+    final saved = DateTime.utc(2026, 10, 7, 7);
+    final trip = DailyTrip.of(
+      journey([walk(saved, 300), transit(saved.add(const Duration(minutes: 5)), 480)]),
+      const JourneyRequest(
+        from: JourneyPlace.point(name: '10 Rue de Rivoli', lat: 48.86, lon: 2.34),
+        to: JourneyPlace.point(name: 'Bureau', lat: 48.8484, lon: 2.3959),
+      ),
+      now: saved,
+    );
+    await pumpApp(
+      tester,
+      standardBackend(),
+      store: MemoryStore({
+        DailyTrips.key: [trip.toJson()],
+      }),
+      size: const Size(320, 640),
+      textScaler: const AndroidTextScaler(),
+    );
+    await scrollTo(tester, find.byType(DailyTripCard));
+    // Beside the name, they ran out of the card
+    final times = find.descendant(
+      of: find.byType(DailyTripCard),
+      matching: find.textContaining(RegExp(r'^\d\d:\d\d\u00a0· \d\d:\d\d'), findRichText: true),
+    );
+    expect(times, findsWidgets);
+    expect(tester.getRect(times.first).right, lessThanOrEqualTo(tester.getRect(find.byType(DailyTripCard)).right));
+    await closeApp(tester);
+  });
 
   testWidgets('a daily trip shows when to leave, its next departures and the last metro', (tester) async {
     final backend = standardBackend();
@@ -56,7 +87,7 @@ void main() {
     await tapOn(tester, find.byTooltip(currentL10n.dailyTripReverse));
     expect(find.text(currentL10n.dailyTripsTitle), findsOneWidget);
     expect(find.text(currentL10n.dailyTripName('10 Rue de Rivoli', currentL10n.work)), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^Dans \d+ min$')), findsNothing);
+    expect(find.textContaining(RegExp(r'^Dans \d+\u00a0min$')), findsNothing);
     // The times at the station: the métro's next departures from Châtelet, to know when to leave without a sum
     expect(find.bySemanticsLabel(RegExp('${RegExp.escape(currentL10n.dailyTripAtStop('Châtelet', ''))}\\d\\d:\\d\\d')), findsOneWidget);
     // Another trip can be added from the title
@@ -100,7 +131,7 @@ void main() {
       now: saved,
     );
     final store = MemoryStore({'favorites': [home.toJson(), work.toJson()], DailyTrips.key: [trip.toJson()]});
-    final leaveIn = find.textContaining(RegExp('^(Dans \\d+ min|${currentL10n.leaveNowShort})\$'));
+    final leaveIn = find.textContaining(RegExp('^(Dans \\d+\u00a0min|${currentL10n.leaveNowShort})\$'));
     // At 1 p.m. whatever the time the test runs at: no trip suggested then (the way to work in the morning, home in the
     // evening, would be that card, under its heading rather than its name), the métro leaving 7, 12 and 17 min later
     // and running all night (no last one to leave before)

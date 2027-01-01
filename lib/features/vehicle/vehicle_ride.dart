@@ -9,6 +9,7 @@ import '../../core/utils/time_format.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
+import '../journey/journey_labels.dart';
 import '../lines/line_vehicles.dart';
 
 /// A stop of a vehicle's ride, as [VehicleRide] shows it
@@ -204,9 +205,13 @@ String rideMarkerLabel(Vehicle vehicle, DateTime now, TransportMode mode) {
 }
 
 /// `PEBU · Paris Saint-Lazare`: its mission (a train's) and where it goes; `Vers Nation` without one. A train's number
-/// (the real time gives it in place of the mission at times: `135334`) is no mission
-String vehicleTitle(String? name, String destination) {
+/// (the real time gives it in place of the mission at times: `135334`) is no mission. Where it goes not known (a link
+/// opened, a feed not saying it), its mission alone, else its [line]'s name
+String vehicleTitle(String? name, String? destination, {LineSummary? line}) {
   final mission = missionOf([name]);
+  if (destination == null || destination.isEmpty) {
+    return mission ?? line?.label ?? '';
+  }
   return mission == null ? currentL10n.towards(destination) : '$mission · $destination';
 }
 
@@ -510,6 +515,8 @@ class _StopRow extends StatelessWidget {
       if (origin) mode.isRail ? context.l10n.rideYourStation : context.l10n.rideYourStop,
       if (marker != null) atStopLabel(mode),
     ].join(' · ');
+    // Large text: the tag under the name, which it cut beside it (`Gare d…`); a stop saying something there keeps it beside
+    final tagBelow = tag != null && subtitle.isEmpty && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
 
     final row = SizedBox(
       // Taller with a larger text size, as much as its text
@@ -579,7 +586,8 @@ class _StopRow extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(stop.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle),
+                // Its row holds two lines of name when nothing is under it
+                Text(stop.name, maxLines: subtitle.isEmpty && !tagBelow ? 2 : 1, overflow: TextOverflow.ellipsis, style: nameStyle),
                 if (subtitle.isNotEmpty)
                   Text(
                     subtitle,
@@ -587,15 +595,16 @@ class _StopRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(color: marker != null ? colors.live : muted),
                   ),
+                if (tagBelow) tag!,
               ],
             ),
           ),
-          if (tag case final tag?) Padding(padding: const EdgeInsets.only(left: 8), child: tag),
+          if (tag case final tag? when !tagBelow) Padding(padding: const EdgeInsets.only(left: 8), child: tag),
           if (stop.platform != null)
             Padding(
               padding: const EdgeInsets.only(right: 16, left: 8),
               child: Text(
-                context.l10n.platform(stop.platform!),
+                platformTitle(mode, stop.platform) ?? '',
                 style: theme.textTheme.bodySmall?.copyWith(color: faded ? muted : null),
               ),
             )

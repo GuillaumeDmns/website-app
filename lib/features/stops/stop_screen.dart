@@ -16,6 +16,7 @@ import '../../core/utils/mode_kind.dart';
 import '../../core/utils/refresh.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ui.dart';
 import '../../core/telemetry/telemetry.dart';
@@ -162,13 +163,9 @@ class _StopContentState extends ConsumerState<_StopContent> {
                 children: [
                   Row(
                     children: [
-                      IconButton(
-                        tooltip: context.l10n.back,
-                        icon: const Icon(Icons.arrow_back),
-                        onPressed: () => context.pop(),
-                      ),
+                      const PageBackButton(),
                       Expanded(
-                        child: Text(detail.name, style: theme.textTheme.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        child: PageTitle(detail.name, large: true),
                       ),
                       if (detail.wheelchairBoarding == 1)
                         Tooltip(
@@ -185,6 +182,8 @@ class _StopContentState extends ConsumerState<_StopContent> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
                     child: Row(
+                      // A label may take two lines: the discs stay in line
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         Expanded(child: RoundAction(icon: Icons.directions, label: context.l10n.goThere, primary: true, onPressed: goThere)),

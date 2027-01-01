@@ -144,10 +144,17 @@ void main() {
       ports.add((backend.requestsTo('/api/auth/google/desktop').last.data as Map)['port'] as int);
     });
 
+    // The browser opened, however busy the machine is
+    Future<void> opened(int count) async {
+      while (ports.length < count) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
     final first = signIn.signIn();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await opened(1);
     final second = signIn.signIn();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await opened(2);
 
     expect(await first, isNull);
     final client = HttpClient();

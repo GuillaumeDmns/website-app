@@ -12,6 +12,7 @@ import '../go/widgets/go_top_bar.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/models.dart';
 import '../../core/location/location_providers.dart';
+import '../../core/utils/disruption_title.dart';
 import '../../core/utils/geo.dart';
 import '../../core/utils/paris_time.dart';
 import '../../core/utils/refresh.dart';
@@ -264,7 +265,7 @@ class _AddTripLine extends StatelessWidget {
     final theme = Theme.of(context);
     final radius = BorderRadius.circular(AppTheme.radius);
     return CustomPaint(
-      foregroundPainter: _DashedBorder(color: theme.colorScheme.outline, radius: AppTheme.radius),
+      foregroundPainter: _DashedBorder(color: context.colors.controlOutline, radius: AppTheme.radius),
       child: Material(
         color: Colors.transparent,
         borderRadius: radius,
@@ -536,14 +537,14 @@ class _DailyTripCardState extends ConsumerState<DailyTripCard> {
             Padding(
               padding: const EdgeInsets.only(top: 10, right: 12),
               child: NoticeLine(
-                icon: severityIcon(disrupted.severity),
-                color: severityColor(disrupted.severity, Theme.of(context).colorScheme),
+                icon: disrupted.works ? worksIcon : severityIcon(disrupted.severity),
+                color: trafficColor(context, disrupted.severity, works: disrupted.works),
                 text: switch (disrupted.titles.firstOrNull) {
-                  // Titles often name the line already
-                  final title? when title.contains(disrupted.line.label) => title,
+                  // Titles often name the line already, in their own words (`Ligne L : …` for the Transilien L)
+                  final title? when title.contains(disrupted.line.label) || titleBeside(disrupted.line, title) != title => title,
                   final title => context.l10n.lineTrafficNotice(
                       disrupted.line.label,
-                      title ?? severityLabel(disrupted.severity),
+                      title ?? trafficLabel(disrupted.severity, works: disrupted.works),
                     ),
                 },
               ),
@@ -597,28 +598,30 @@ class _StationDepartures extends StatelessWidget {
     final theme = Theme.of(context);
     final stop = stopName(from.name);
     final times = [for (final ride in rides) formatClock(ride.departure)];
+    final station = [
+      if (first.line case final line?) ...[LineBadge(line, size: 20), const SizedBox(width: 8)],
+      Flexible(child: Text(stop, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+    ];
+    Widget departures({required int maxLines}) => Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: times.first, style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+              if (times.length > 1) TextSpan(text: '\u00a0· ${times.skip(1).join('\u00a0· ')}'),
+            ],
+          ),
+          maxLines: maxLines,
+          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, letterSpacing: 0, color: context.colors.muted),
+        );
     return Semantics(
       label: context.l10n.dailyTripAtStop(stop, times.join(', ')),
       excludeSemantics: true,
-      child: Row(
-        children: [
-          if (first.line case final line?) ...[LineBadge(line, size: 20), const SizedBox(width: 8)],
-          Flexible(
-            child: Text(stop, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-          ),
-          const SizedBox(width: 10),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: times.first, style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-                if (times.length > 1) TextSpan(text: ' · ${times.skip(1).join(' · ')}'),
-              ],
-            ),
-            maxLines: 1,
-            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14, letterSpacing: 0, color: context.colors.muted),
-          ),
-        ],
-      ),
+      // The times under the stop with a large text: they ran out of the card on a small phone
+      child: MediaQuery.textScalerOf(context).scale(1) >= 1.3
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Row(children: station), const SizedBox(height: 2), departures(maxLines: 2)],
+            )
+          : Row(children: [...station, const SizedBox(width: 10), departures(maxLines: 1)]),
     );
   }
 }
@@ -686,7 +689,7 @@ class _BikeStart extends ConsumerWidget {
     final station = ref.watch(nearbyBikesProvider((lat: from.lat, lon: from.lon, radius: 60, limit: 1))).value?.firstOrNull;
     return Row(
       children: [
-        const Icon(Icons.pedal_bike, size: 18, color: velibColor),
+        Icon(Icons.pedal_bike, size: 18, color: context.colors.bike),
         const SizedBox(width: 8),
         Flexible(
           child: Text(

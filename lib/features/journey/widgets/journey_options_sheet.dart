@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/widgets/ui.dart';
 import '../../../l10n/l10n.dart';
 import '../journey_preferences.dart';
 import '../journey_request.dart';
@@ -43,13 +44,13 @@ class _JourneyOptionsSheetState extends ConsumerState<_JourneyOptionsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(context.l10n.walkingSpeed, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+            PageTitle(context.l10n.walkingSpeed),
             const SizedBox(height: 4),
             Text(context.l10n.walkingSpeedKept, style: theme.textTheme.bodySmall?.copyWith(color: context.colors.muted)),
             const SizedBox(height: 16),
             SegmentedButton<WalkingSpeed>(
               showSelectedIcon: false,
-              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: Text(speed.label))],
+              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label, among: WalkingSpeed.values.map((speed) => speed.label)))],
               selected: {_walkingSpeed},
               onSelectionChanged: (selection) => setState(() => _walkingSpeed = selection.first),
             ),

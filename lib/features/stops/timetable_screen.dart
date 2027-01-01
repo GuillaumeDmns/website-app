@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,7 @@ import '../../core/utils/paris_time.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../../core/widgets/day_chips.dart';
 import '../home/map_stops.dart';
@@ -123,10 +125,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                context.l10n.scheduledTimetable,
-                                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-                              ),
+                              PageTitle(context.l10n.scheduledTimetable),
                               Text(
                                 detail?.name ?? '',
                                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -169,7 +168,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
                         // The journeys' own day chooser
                         child: DayChips(
                           day: date,
@@ -179,22 +178,23 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                         ),
                       ),
                       if (directions.length > 1)
-                        SizedBox(
-                          height: 48,
-                          child: ListView(
+                        // As high as its chips, whatever the text size; dragged with a mouse too
+                        ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                          child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                            children: [
-                              for (final (index, option) in directions.indexed)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              spacing: 8,
+                              children: [
+                                for (final (index, option) in directions.indexed)
+                                  ChoiceChip(
                                     label: Text(context.l10n.towards(option.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                                     selected: index == shown,
                                     onSelected: (_) => setState(() => _direction = option.name),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                     ],
@@ -328,7 +328,7 @@ class _TimetableBody extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      width: 40,
+                      width: scaledWidth(context, 40),
                       child: Text(
                         context.l10n.timetableHour((hour % 24).toString().padLeft(2, '0')),
                         style: TextStyle(
@@ -388,7 +388,7 @@ class _Minute extends StatelessWidget {
     final color = next
         ? theme.colorScheme.onPrimary
         : past
-        ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6)
+        ? theme.colorScheme.onSurfaceVariant
         : null;
     final text = Text.rich(
       TextSpan(
@@ -403,7 +403,8 @@ class _Minute extends StatelessWidget {
       ),
       style: TextStyle(
         color: color,
-        fontWeight: next ? FontWeight.w600 : FontWeight.w500,
+        // Those gone lighter by their weight too: fainter than the muted text, they couldn't be read
+        fontWeight: next ? FontWeight.w600 : past ? FontWeight.w400 : FontWeight.w500,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );

@@ -54,7 +54,7 @@ void main() {
     expect(find.text(currentL10n.homeSearchHint), findsOneWidget);
     await scrollTo(tester, find.byType(TrafficSummaryCard));
     await tapOn(tester, find.byType(TrafficSummaryCard));
-    expect(find.textContaining('Métro 1 : trafic interrompu'), findsWidgets);
+    expect(find.textContaining('Trafic interrompu'), findsWidgets);
 
     await closeApp(tester);
   });

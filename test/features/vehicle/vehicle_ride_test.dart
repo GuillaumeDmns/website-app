@@ -207,7 +207,7 @@ void main() {
       expect(find.text(currentL10n.rideYourStation), findsOneWidget);
       expect(tester.widget<Text>(find.text('Puteaux')).style?.color, AppColors.light.muted);
       expect(tester.widget<Text>(find.text('Gare Saint-Lazare')).style?.color, isNull);
-      expect(find.text(currentL10n.platform('C')), findsOneWidget);
+      expect(find.text('Voie C'), findsOneWidget);
 
       await tester.tap(find.text('Gare Saint-Lazare'));
       expect(tapped, 'd');
@@ -267,11 +267,16 @@ void main() {
 
   group('header', () {
     test('its mission and where it goes, else where it goes', () {
-      expect(vehicleTitle('PEBU', 'Paris Saint-Lazare'), 'PEBU · Paris Saint-Lazare');
-      expect(vehicleTitle(null, 'Nation'), currentL10n.towards('Nation'));
+      const line = LineSummary(id: 'C01740', name: 'L', mode: TransportMode.transilien, color: '7584BC');
+      expect(vehicleTitle('PEBU', 'Paris Saint-Lazare', line: line), 'PEBU · Paris Saint-Lazare');
+      expect(vehicleTitle(null, 'Nation', line: line), currentL10n.towards('Nation'));
       // A train's number is no mission
-      expect(vehicleTitle('135334', 'Gare Saint-Lazare'), currentL10n.towards('Gare Saint-Lazare'));
+      expect(vehicleTitle('135334', 'Gare Saint-Lazare', line: line), currentL10n.towards('Gare Saint-Lazare'));
       expect(missionOf(['135334', 'POPI']), 'POPI');
+      // Where it goes not known: never `Vers ?`
+      expect(vehicleTitle('PEBU', null, line: line), 'PEBU');
+      expect(vehicleTitle('135334', null, line: line), line.label);
+      expect(vehicleTitle(null, '', line: line), line.label);
     });
 
     test('where and when it left its last stop, as measured only', () {

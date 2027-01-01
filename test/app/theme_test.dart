@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:website_app/app/theme.dart';
+import 'package:website_app/features/bikes/bike_widgets.dart';
 
 void main() {
   List<TextStyle?> styles(TextTheme theme) => [
@@ -24,9 +25,53 @@ void main() {
   test('every text style of both themes is in Inter', () {
     for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
       for (final style in [...styles(theme.textTheme), ...styles(theme.primaryTextTheme)]) {
-        expect(style?.fontFamily, startsWith('Inter'));
+        expect(style?.fontFamily, 'Inter');
       }
     }
+  });
+
+  testWidgets("no text on screen is spaced wider than Inter is drawn: Material's own spacing is Roboto's", (tester) async {
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      late TextTheme shown;
+      // The styles as a page gets them: Material completes there what the theme leaves out
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Builder(builder: (context) {
+          shown = Theme.of(context).textTheme;
+          return const SizedBox();
+        }),
+      ));
+      for (final style in [
+        shown.headlineSmall,
+        shown.titleLarge,
+        shown.titleMedium,
+        shown.titleSmall,
+        shown.bodyLarge,
+        shown.bodyMedium,
+        shown.bodySmall,
+        shown.labelLarge,
+        shown.labelMedium,
+        shown.labelSmall,
+      ]) {
+        expect(style?.letterSpacing, lessThanOrEqualTo(0), reason: style?.debugLabel);
+      }
+    }
+  });
+
+  test("a style given another weight is drawn with that weight's own file", () {
+    double width(TextStyle style) {
+      final painter = TextPainter(text: TextSpan(text: 'Marne-la-Vallée Chessy', style: style), textDirection: TextDirection.ltr)..layout();
+      addTearDown(painter.dispose);
+      return painter.width;
+    }
+
+    final theme = AppTheme.lightTheme.textTheme;
+    double body(FontWeight weight) => width(theme.bodyMedium!.copyWith(fontWeight: weight));
+    // Each file has its own widths: a bold made from the regular one, or a medium not seen, would have the regular's
+    expect(body(FontWeight.w500), greaterThan(body(FontWeight.w400)));
+    expect(body(FontWeight.w600), greaterThan(body(FontWeight.w500)));
+    // Lighter within a title: the town beside an address (PlaceName)
+    expect(width(theme.titleSmall!.copyWith(fontWeight: FontWeight.w400)), body(FontWeight.w400));
   });
 
   test('the green reads as small text on the page and on a card, and under white text, in both themes', () {
@@ -56,6 +101,22 @@ void main() {
       final colors = theme.extension<AppColors>()!;
       expect(contrast(colors.controlOutline, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(3), reason: '${theme.brightness} page');
       expect(contrast(colors.controlOutline, colors.card), greaterThanOrEqualTo(3), reason: '${theme.brightness} card');
+    }
+  });
+
+  test("a Vélib station's colors read on the page and on a card, in both themes, and under white text on the map", () {
+    double contrast(Color a, Color b) {
+      final (light, dark) = a.computeLuminance() > b.computeLuminance() ? (a, b) : (b, a);
+      return (light.computeLuminance() + 0.05) / (dark.computeLuminance() + 0.05);
+    }
+
+    expect(contrast(Colors.white, velibColor), greaterThanOrEqualTo(4.5));
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      final colors = theme.extension<AppColors>()!;
+      for (final color in [colors.bike, colors.electricBike, colors.docks]) {
+        expect(contrast(color, theme.scaffoldBackgroundColor), greaterThanOrEqualTo(4.5), reason: '$color ${theme.brightness} page');
+        expect(contrast(color, colors.subtle), greaterThanOrEqualTo(4.5), reason: '$color ${theme.brightness} figure');
+      }
     }
   });
 

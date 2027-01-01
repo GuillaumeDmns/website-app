@@ -18,6 +18,7 @@ import '../../core/utils/punctuality.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/departure_time.dart';
 import '../../core/widgets/line_badge.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/size_reporter.dart';
 import '../../l10n/l10n.dart';
 import '../../core/platform/go_system.dart';
@@ -432,7 +433,11 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
     final theme = Theme.of(context);
     final mode = line.mode;
     // (still named, the server out of reach: opened from the line, its address has no destination)
-    final name = missionOf([vehicle?.name, run?.name, _latest?.name]);
+    final title = vehicleTitle(
+      missionOf([vehicle?.name, run?.name, _latest?.name]),
+      vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination,
+      line: line,
+    );
     // Its delay as its next stop's clocks differ (the app's one rule)
     final next = ride.firstAhead < ride.stops.length ? ride.stops[ride.firstAhead] : null;
     final delay = switch ((vehicle?.delaySeconds, vehicle?.expectedAt, next?.time, next?.planned)) {
@@ -459,7 +464,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+            const PageBackButton(),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -471,15 +476,20 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            vehicleTitle(name, vehicle?.destination ?? run?.destination ?? widget.towards ?? _latest?.destination ?? '?'),
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
                           ),
                           Row(
                             children: [
-                              Flexible(child: Text(line.label, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+                              if (title != line.label) ...[
+                                Flexible(child: Text(line.label, style: theme.textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+                                if (delay != 0) const SizedBox(width: 8),
+                              ],
                               if (delay != 0) ...[
-                                const SizedBox(width: 8),
                                 Flexible(child: _DelayLabel(delay)),
                               ],
                             ],

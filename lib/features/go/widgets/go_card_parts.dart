@@ -93,11 +93,14 @@ class GoCardHeader extends StatelessWidget {
   /// shown over a number only ("maintenant" says itself)
   final String? figureLabel;
 
-  /// Under the unit: the platform
+  /// Under the figure: the platform
   final String? note;
   final bool live;
   final bool done;
   final GoTone tone;
+
+  /// The width (dp) of the many phones where the title and its figure don't fit side by side
+  static const _smallPhone = 360.0;
 
   @override
   Widget build(BuildContext context) {
@@ -128,9 +131,21 @@ class GoCardHeader extends StatelessWidget {
           );
     final unitStyle = theme.textTheme.labelMedium?.copyWith(color: soft);
     final label = figure != null && RegExp(r'^[+\d.,]+$').hasMatch(figure!) ? figureLabel : null;
-    // Large text (from ×1.3): the figure under the title, on its own line, rather than a column beside it that leaves
-    // the title a word per line
-    final stacked = figure != null && MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    // Large text (from ×1.3) or a small phone: the figure under the title, on its own line, rather than a column beside
+    // it that leaves the title a word per line
+    final stacked = figure != null &&
+        (MediaQuery.textScalerOf(context).scale(1) >= 1.3 || MediaQuery.sizeOf(context).width <= _smallPhone);
+    // `5 min` on one line, as every time of the app
+    Widget figureAndUnit() => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            // A word ("maintenant") may be as wide as the card
+            Flexible(child: Text(figure!, style: figureStyle)),
+            if (unit case final unit?) ...[const SizedBox(width: 3), Text(unit, style: unitStyle)],
+          ],
+        );
     final content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -139,10 +154,14 @@ class GoCardHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (titleSpan case final span?)
-                Text.rich(span, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis)
-              else
-                Text(title, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+              // What GO says now is its page's title
+              Semantics(
+                header: true,
+                child: switch (titleSpan) {
+                  final span? => Text.rich(span, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+                  null => Text(title, style: titleStyle, maxLines: 3, overflow: TextOverflow.ellipsis),
+                },
+              ),
               if (stacked) ...[
                 const SizedBox(height: 4),
                 Wrap(
@@ -150,8 +169,7 @@ class GoCardHeader extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
                     if (label case final label?) Text(label, style: unitStyle),
-                    Text(figure!, style: figureStyle),
-                    if (unit case final unit?) Text(unit, style: unitStyle),
+                    figureAndUnit(),
                     if (note case final note?) Text(note, style: unitStyle),
                   ],
                 ),
@@ -171,8 +189,7 @@ class GoCardHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (label case final label?) Text(label, style: unitStyle),
-                Text(figure!, style: figureStyle),
-                if (unit case final unit?) Text(unit, style: unitStyle),
+                figureAndUnit(),
                 if (note case final note?) Text(note, style: unitStyle),
               ],
             ),

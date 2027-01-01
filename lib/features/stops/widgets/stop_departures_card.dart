@@ -47,7 +47,7 @@ class StopDeparturesCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(stop.name, style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              Expanded(child: Text(stop.name, style: theme.textTheme.titleSmall, maxLines: _nameLines(context), overflow: TextOverflow.ellipsis)),
               if (stop.distance case final meters?) WalkingDistance(meters: meters),
             ],
           ),
@@ -120,8 +120,11 @@ String? followingDepartures(List<Departure> departures, DateTime now, {Transport
   final joined = items.length == 1
       ? items.single
       : '${items.sublist(0, items.length - 1).join(', ')} ${currentL10n.and} ${items.last}';
-  return currentL10n.thenDepartures(allMinutes ? '$joined min' : joined);
+  return currentL10n.thenDepartures(allMinutes ? '$joined\u00a0min' : joined);
 }
+
+/// A destination's or a stop's name on two lines where there is little room rather than cut: `Marne-la-Vallée C…`
+int _nameLines(BuildContext context) => crampedText(context) ? 2 : 1;
 
 /// Whether a short train among [rows] (a line's at a stop) is worth saying: only when another one is said long, not when
 /// they all are short (Bécon) or their length is unknown
@@ -261,7 +264,7 @@ class LineDeparturesRow extends StatelessWidget {
                     Flexible(
                       child: Text(
                         row.destination,
-                        maxLines: 1,
+                        maxLines: _nameLines(context),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15),
                       ),
@@ -271,19 +274,35 @@ class LineDeparturesRow extends StatelessWidget {
                 if (details != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text.rich(
-                      details,
-                      // Large text: on two lines rather than cut to "puis 1 min · Mé…"
-                      maxLines: textScale >= 1.3 ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mutedStyle,
+                    // Read after the next departure, below
+                    child: ExcludeSemantics(
+                      excluding: first != null,
+                      child: Text.rich(
+                        details,
+                        // Large text: on two lines rather than cut to "puis 1 min · Mé…"
+                        maxLines: textScale >= 1.3 ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mutedStyle,
+                      ),
                     ),
                   ),
               ],
             ),
           ),
           const SizedBox(width: 12),
-          if (first != null) DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
+          if (first != null && first.cancelled)
+            // Which one is cancelled: its planned time, struck through
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
+                Text(formatClock(first.aimedTime ?? first.time), style: mutedStyle?.copyWith(decoration: TextDecoration.lineThrough)),
+              ],
+            )
+          else if (first != null)
+            DepartureTime(first, now: now, mode: row.line.mode, emphasized: true),
+          // A screen reader says the next departure, then the following ones: "puis 4 et 7 min, 1 min" as it is laid out
+          if (first != null && details != null) Semantics(label: details.toPlainText(), child: const SizedBox.shrink()),
         ],
       ),
     );
@@ -381,6 +400,27 @@ class TrainDepartureRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
     const figures = [FontFeature.tabularFigures()];
+    final cramped = crampedText(context);
+    final clock = departure.cancelled
+        ? Text(
+          formatClock(departure.aimedTime ?? departure.time),
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            fontFeatures: figures,
+            decoration: TextDecoration.lineThrough,
+          ),
+        )
+        // Delayed or early: the planned time struck through, the new one beside it
+        : RetimedClock(
+          time: departure.time,
+          planned: departure.aimedTime,
+          delayed: departure.delayed,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        );
+    final mission = departure.mission == null
+        ? null
+        : Text(departure.mission!, style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.5));
     final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -390,25 +430,13 @@ class TrainDepartureRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (departure.cancelled)
-                  Text(
-                    formatClock(departure.aimedTime ?? departure.time),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      fontFeatures: figures,
-                      decoration: TextDecoration.lineThrough,
-                    ),
-                  )
+                // Large text: the mission by the time, the destination on the whole width under them
+                if (mission != null && cramped)
+                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [clock, mission])
                 else
-                  // Delayed or early: the planned time struck through, the new one beside it
-                  RetimedClock(
-                    time: departure.time,
-                    planned: departure.aimedTime,
-                    delayed: departure.delayed,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                  ),
+                  clock,
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (followed) const FollowedBell(),
                     if (last)
@@ -419,12 +447,8 @@ class TrainDepartureRow extends StatelessWidget {
                           style: theme.textTheme.bodySmall?.copyWith(color: colors.warning, fontWeight: FontWeight.w600),
                         ),
                       ),
-                    if (departure.mission case final mission?)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Text(mission, style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.5)),
-                      ),
-                    Expanded(child: Text(destination, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+                    if (mission != null && !cramped) Padding(padding: const EdgeInsets.only(right: 6), child: mission),
+                    Expanded(child: Text(destination, maxLines: _nameLines(context), overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
                   ],
                 ),
                 // Where to wait on the platform, what the real time says of this stop

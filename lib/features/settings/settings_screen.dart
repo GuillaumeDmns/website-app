@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/config.dart';
 import '../../core/platform/notification_access.dart';
 import '../../core/telemetry/statistics.dart';
+import '../../core/widgets/page_back_button.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
 import '../go/go_trace_export.dart';
@@ -46,13 +47,9 @@ class SettingsScreen extends ConsumerWidget {
       children: [
         Row(
           children: [
-            IconButton(
-              tooltip: l10n.back,
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
-            ),
+            const PageBackButton(),
             Expanded(
-              child: Text(l10n.settingsTitle, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              child: PageTitle(l10n.settingsTitle),
             ),
           ],
         ),
@@ -86,7 +83,7 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 8),
             child: SegmentedButton<WalkingSpeed>(
-              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: Text(speed.label))],
+              segments: [for (final speed in WalkingSpeed.values) ButtonSegment(value: speed, label: SegmentLabel(speed.label, among: WalkingSpeed.values.map((speed) => speed.label)))],
               selected: {preferences.walkingSpeed},
               showSelectedIcon: false,
               onSelectionChanged: (speeds) => ref.read(journeyPreferencesProvider.notifier).saveWalkingSpeed(speeds.single),

@@ -197,6 +197,8 @@ class JourneyScreen extends ConsumerWidget {
                         context,
                         request.copyWith(datetime: () => cursor.datetime, arriveBy: cursor.arriveBy),
                       ),
+                      onEveryMode: request.modes.isEmpty ? null : () => _update(context, request.copyWith(modes: const {})),
+                      searchedAt: request.datetime ?? now,
                       onShift: (by) => _update(
                         context,
                         request.copyWith(datetime: () => (request.datetime ?? DateTime.now()).add(by)),
@@ -234,7 +236,8 @@ class _Header extends StatelessWidget {
       children: [
         IconButton(tooltip: context.l10n.back, icon: const Icon(Icons.arrow_back), onPressed: onBack),
         Expanded(
-          child: Card(
+          // The page's title for a screen reader, which shows none
+          child: Semantics(container: true, explicitChildNodes: true, header: true, label: context.l10n.settingsJourneys, child: Card(
             clipBehavior: Clip.antiAlias,
             child: Row(
               children: [
@@ -264,7 +267,7 @@ class _Header extends StatelessWidget {
                 _SwapButton(onSwap: onSwap),
               ],
             ),
-          ),
+          )),
         ),
       ],
     );
@@ -300,7 +303,8 @@ class _PlaceField extends StatelessWidget {
     final dotsBelow = Expanded(
       child: Center(child: Container(width: 2, color: connector == _Connector.below ? muted.withValues(alpha: 0.4) : Colors.transparent)),
     );
-    return InkWell(
+    // Which end it is, which only its icon shows
+    return Semantics(button: true, label: [label, ?place?.name].join(', '), onTap: onTap, excludeSemantics: true, child: InkWell(
       onTap: onTap,
       child: SizedBox(
         height: MediaQuery.textScalerOf(context).scale(48),
@@ -327,7 +331,7 @@ class _PlaceField extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -385,7 +389,6 @@ class _Filters extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     // Kept for the next searches as soon as chosen, until turned off: who travels in a wheelchair always does
     void wheelchair(bool on) {
       ref.read(journeyPreferencesProvider.notifier).saveWheelchair(on);
@@ -393,7 +396,7 @@ class _Filters extends ConsumerWidget {
     }
     final round = IconButton.styleFrom(
       backgroundColor: context.colors.card,
-      side: BorderSide(color: scheme.outline),
+      side: BorderSide(color: context.colors.controlOutline),
       visualDensity: VisualDensity.compact,
     );
     // Few chips: all built (scrolled to when focused or tapped)
@@ -523,7 +526,9 @@ class _Results extends StatelessWidget {
     required this.onSelect,
     required this.onOpen,
     required this.onPage,
+    required this.searchedAt,
     required this.onShift,
+    this.onEveryMode,
     this.onChoose,
   });
 
@@ -546,9 +551,18 @@ class _Results extends StatelessWidget {
   final ValueChanged<JourneyOption> onOpen;
   final ValueChanged<PageCursor> onPage;
 
+  /// The time searched for
+  final DateTime searchedAt;
+
+  /// Whether searching at [time] is another search: a time passed goes back to now ([JourneyRequest.withoutPastTime]),
+  /// "Plus tôt" to one would do nothing
+  bool _ahead(DateTime time) => !time.isBefore(now.subtract(const Duration(minutes: 1)));
+
   /// Moves the search in time (no result: an hour earlier or later)
   final ValueChanged<Duration> onShift;
 
+  /// Searches again without avoiding any mode; null when none is avoided
+  final VoidCallback? onEveryMode;
 
   @override
   Widget build(BuildContext context) {
@@ -557,6 +571,7 @@ class _Results extends StatelessWidget {
     if (plan.journeys.isEmpty) {
       // Nothing at this time (the night, mostly): another time in one tap
       final hour = DateTime.now().hour;
+      const before = Duration(hours: -1);
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 28, 12, 24),
         child: Column(
@@ -565,15 +580,17 @@ class _Results extends StatelessWidget {
             const SizedBox(height: 10),
             Text(context.l10n.noJourneyFound, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            // One under the other on a small phone with a large text
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
               children: [
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.chevron_left, size: 18),
-                  label: Text(context.l10n.journeyEarlier),
-                  onPressed: () => plan.earlier != null ? onPage(plan.earlier!) : onShift(const Duration(hours: -1)),
-                ),
-                const SizedBox(width: 8),
+                if (_ahead(plan.earlier?.datetime ?? searchedAt.add(before)))
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.chevron_left, size: 18),
+                    label: Text(context.l10n.journeyEarlier),
+                    onPressed: () => plan.earlier != null ? onPage(plan.earlier!) : onShift(before),
+                  ),
                 OutlinedButton.icon(
                   iconAlignment: IconAlignment.end,
                   icon: const Icon(Icons.chevron_right, size: 18),
@@ -582,6 +599,11 @@ class _Results extends StatelessWidget {
                 ),
               ],
             ),
+            // The modes avoided may be why
+            if (onEveryMode case final onEveryMode?) ...[
+              const SizedBox(height: 4),
+              TextButton(onPressed: onEveryMode, child: Text(context.l10n.searchEveryMode)),
+            ],
           ],
         ),
       );
@@ -639,11 +661,11 @@ class _Results extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            if (plan.earlier != null)
+            if (plan.earlier case final earlier? when _ahead(earlier.datetime))
               TextButton.icon(
                 icon: const Icon(Icons.keyboard_arrow_up),
                 label: Text(context.l10n.earlier),
-                onPressed: () => onPage(plan.earlier!),
+                onPressed: () => onPage(earlier),
               ),
             const Spacer(),
             if (plan.later != null)

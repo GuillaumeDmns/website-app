@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
 import '../../core/api/models.dart';
+import '../../core/utils/disruption_title.dart';
 import '../../core/widgets/line_badge.dart';
 import '../../core/widgets/ui.dart';
 import '../../l10n/l10n.dart';
@@ -235,7 +236,8 @@ class FavoriteLinesSection extends ConsumerWidget {
                 if (index > 0) const Divider(indent: 40),
                 InkWell(
                   onTap: () => context.push(Routes.line(line.id)),
-                  child: Padding(
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: minTapTarget),
                     padding: const EdgeInsets.symmetric(vertical: 9),
                     child: Row(
                       children: [
@@ -254,7 +256,8 @@ class FavoriteLinesSection extends ConsumerWidget {
                                     color: trafficColor(context, severity, works: works),
                                   ),
                                   if (titles.isNotEmpty)
-                                    Text(titles.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                                    if (titleUnder(line, titles.first, trafficLabel(severity, works: works)) case final title?)
+                                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                                 ],
                               ),
                             _ => _TrafficState(icon: Icons.check_circle, text: severityLabel(null), color: colors.live),

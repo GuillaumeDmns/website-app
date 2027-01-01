@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,15 +45,17 @@ class _FollowedJourney extends GoController {
 
   @override
   GoState? build() => initial;
+
+  void show(GoState next) => state = next;
 }
 
 void main() {
-  final now = DateTime.now().toUtc();
+  late DateTime now;
   DateTime inMinutes(int minutes) => now.add(Duration(minutes: minutes));
 
   // Walk 4 min to Châtelet (two turns), metro 1 in 6 min to Nation through Gare de Lyon, walk 3 min: its cards are the
   // walk, the metro's departures, the metro, getting out at Nation, the walk, the arrival
-  final plan = journey([
+  JourneyOption newPlan() => journey([
     walk(inMinutes(0), 240).copyWith(length: 500, steps: const [
       WalkStep(instruction: "Marchez vers l'est sur Rue de Rivoli", length: 300, offset: 0),
       WalkStep(instruction: 'Tournez à gauche sur Rue des Halles', length: 200, offset: 300, direction: -90, name: 'Rue des Halles'),
@@ -60,7 +63,14 @@ void main() {
     transit(inMinutes(6), 480, via: [gareDeLyon]).copyWith(boardingPositions: ['front']),
     walk(inMinutes(14), 180, from: point(nation), to: const JourneyPoint(name: 'Cours de Vincennes', lat: 48.8475, lon: 2.4000)),
   ]);
-  final tracker = GoTracker(plan);
+  late JourneyOption plan;
+  late GoTracker tracker;
+  // From now for each test: the file takes minutes on a busy machine, and the ride would have left meanwhile
+  setUp(() {
+    now = DateTime.now().toUtc();
+    plan = newPlan();
+    tracker = GoTracker(plan);
+  });
 
   GoState followed(GoProgress progress, {LatLng? position, JourneyRequest request = const JourneyRequest()}) => GoState(
         tracker: tracker,
@@ -313,6 +323,44 @@ void main() {
     expect(figure.left, lessThan(title.right));
 
     await closeApp(tester);
+  });
+
+  testWidgets("the header's figure with its unit on one line, as every time of the app", (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)));
+
+    final label = tester.getRect(find.text(currentL10n.goFigureArrives));
+    final unit = find.text(currentL10n.minutesUnit).evaluate().map((e) => tester.getRect(find.byElementPredicate((other) => other == e)));
+    // The one of the header, against the same edge as its label, right under it
+    final own = unit.where((rect) => (rect.right - label.right).abs() < 1 && rect.top > label.top).first;
+    expect(own.top - label.bottom, lessThan(20));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('a small phone (360 dp): the figure under the title too, which keeps its line', (tester) async {
+    await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)), size: const Size(360, 740));
+
+    final title = tester.getRect(find.text(currentL10n.goStopsTo(2, 'Nation')));
+    final label = tester.getRect(find.text(currentL10n.goFigureArrives));
+    expect(label.top, greaterThanOrEqualTo(title.bottom));
+    expect(label.left, closeTo(title.left, 1));
+
+    await closeApp(tester);
+  });
+
+  testWidgets('large text: on board, the next stop said whole, its tag under it', (tester) async {
+    for (final scale in [1.3, 1.8]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openGo(tester, followed(const GoProgress(step: 1, phase: GoPhase.onBoard, stopIndex: 0)));
+
+      final name = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.descendant(of: find.byType(GoRideCard), matching: find.text('Gare de Lyon')).last, matching: find.byType(RichText)));
+      expect(name.didExceedMaxLines, isFalse);
+      expect(tester.getRect(find.text(currentL10n.goNextStopLabel)).top,
+          greaterThan(tester.getRect(find.descendant(of: find.byType(GoRideCard), matching: find.text('Gare de Lyon')).last).top));
+      await closeApp(tester);
+    }
   });
 
   testWidgets("wide screen (web, desktop): the controls in the side panel's header, nothing over the map", (tester) async {
@@ -637,7 +685,7 @@ void main() {
     final walk = tracker.steps[2];
     final shown = tester
         .widgetList<Text>(find.descendant(of: find.byType(GoWalkCard), matching: find.byType(Text)))
-        .map((text) => RegExp(r'^(\d+) m').firstMatch(text.data ?? '')?.group(1))
+        .map((text) => RegExp(r'^(\d+)\u00a0m').firstMatch(text.data ?? '')?.group(1))
         .nonNulls
         .map(int.parse)
         .first;
@@ -672,6 +720,35 @@ void main() {
     expect(find.byType(GoScreen), findsNothing);
     expect(find.text('Métro 1 dans 2 min'), findsOneWidget);
 
+    await closeApp(tester);
+  });
+
+  testWidgets('a screen reader says an alert as it comes, on every page; not one the user turned off', (tester) async {
+    const alert = GoAlert(id: 'alight-1', title: 'Descendez à Nation', body: 'Puis 3 min à pied', urgent: true);
+    final state = followed(const GoProgress(step: 1, phase: GoPhase.onBoard), position: LatLng(chatelet.lat, chatelet.lon))
+        .copyWith(alert: alert, alertAt: DateTime.now());
+    final spoken = find.bySemanticsLabel('Descendez à Nation. Puis 3 min à pied');
+
+    final semantics = tester.ensureSemantics();
+    await openGo(tester, state);
+    expect(spoken, findsOneWidget);
+    expect(tester.getSemantics(spoken), isSemantics(isLiveRegion: true));
+    await tapOn(tester, find.byTooltip(currentL10n.back));
+    expect(spoken, findsOneWidget);
+
+    final controller = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(goControllerProvider.notifier) as _FollowedJourney;
+    controller.show(state.copyWith(muted: true));
+    await tester.pump();
+    expect(spoken, findsNothing);
+    controller.show(state.copyWith(alightAlertsOff: {1}));
+    await tester.pump();
+    expect(spoken, findsNothing);
+    // Said a while ago
+    controller.show(state.copyWith(alertAt: DateTime.now().subtract(const Duration(seconds: 30))));
+    await tester.pump();
+    expect(spoken, findsNothing);
+
+    semantics.dispose();
     await closeApp(tester);
   });
 

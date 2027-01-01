@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Colors of states, beside the color scheme: real time, delays, warnings (the last metro), cancellations
 @immutable
@@ -13,6 +12,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.muted,
     required this.subtle,
     required this.controlOutline,
+    required this.bike,
+    required this.electricBike,
+    required this.docks,
   });
 
   /// Real-time departures, the time to leave
@@ -40,6 +42,11 @@ class AppColors extends ThemeExtension<AppColors> {
   /// where the scheme's outline is a hairline (1.2:1) for dividers and cards
   final Color controlOutline;
 
+  /// A Vélib station's bikes, its electric ones and its free docks, in the pages (the map stays light: `velibColor`)
+  final Color bike;
+  final Color electricBike;
+  final Color docks;
+
   static const light = AppColors(
     // The brand's green, dark enough for small text (see [AppTheme.brand])
     live: Color(0xFF077A42),
@@ -50,6 +57,9 @@ class AppColors extends ThemeExtension<AppColors> {
     muted: Color(0xFF5F6673),
     subtle: Color(0xFFEDEFF2),
     controlOutline: Color(0xFF878D96),
+    bike: Color(0xFF2B7830),
+    electricBike: Color(0xFF1565C0),
+    docks: Color(0xFF3949AB),
   );
 
   static const dark = AppColors(
@@ -61,10 +71,13 @@ class AppColors extends ThemeExtension<AppColors> {
     muted: Color(0xFF9AA1AC),
     subtle: Color(0xFF262A30),
     controlOutline: Color(0xFF666C75),
+    bike: Color(0xFF66BB6A),
+    electricBike: Color(0xFF64B5F6),
+    docks: Color(0xFF9FA8DA),
   );
 
   @override
-  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle, Color? controlOutline}) =>
+  AppColors copyWith({Color? live, Color? delayed, Color? warning, Color? cancelled, Color? card, Color? muted, Color? subtle, Color? controlOutline, Color? bike, Color? electricBike, Color? docks}) =>
       AppColors(
         live: live ?? this.live,
         delayed: delayed ?? this.delayed,
@@ -74,6 +87,9 @@ class AppColors extends ThemeExtension<AppColors> {
         muted: muted ?? this.muted,
         subtle: subtle ?? this.subtle,
         controlOutline: controlOutline ?? this.controlOutline,
+        bike: bike ?? this.bike,
+        electricBike: electricBike ?? this.electricBike,
+        docks: docks ?? this.docks,
       );
 
   @override
@@ -88,6 +104,9 @@ class AppColors extends ThemeExtension<AppColors> {
           muted: Color.lerp(muted, other.muted, t)!,
           subtle: Color.lerp(subtle, other.subtle, t)!,
           controlOutline: Color.lerp(controlOutline, other.controlOutline, t)!,
+          bike: Color.lerp(bike, other.bike, t)!,
+          electricBike: Color.lerp(electricBike, other.electricBike, t)!,
+          docks: Color.lerp(docks, other.docks, t)!,
         );
 }
 
@@ -119,26 +138,13 @@ abstract final class AppTheme {
 
   static ThemeData get darkTheme => _build(Brightness.dark);
 
-  /// [theme] in Inter. Not `GoogleFonts.interTextTheme`: since google_fonts 9 it takes and gives the `TextTheme` of
-  /// the package material_ui, another class than the one of `package:flutter/material.dart` this app is built with.
-  /// Text styles are the same class for both.
-  static TextTheme _inter(TextTheme theme) => theme.copyWith(
-        displayLarge: GoogleFonts.inter(textStyle: theme.displayLarge),
-        displayMedium: GoogleFonts.inter(textStyle: theme.displayMedium),
-        displaySmall: GoogleFonts.inter(textStyle: theme.displaySmall),
-        headlineLarge: GoogleFonts.inter(textStyle: theme.headlineLarge),
-        headlineMedium: GoogleFonts.inter(textStyle: theme.headlineMedium),
-        headlineSmall: GoogleFonts.inter(textStyle: theme.headlineSmall),
-        titleLarge: GoogleFonts.inter(textStyle: theme.titleLarge),
-        titleMedium: GoogleFonts.inter(textStyle: theme.titleMedium),
-        titleSmall: GoogleFonts.inter(textStyle: theme.titleSmall),
-        bodyLarge: GoogleFonts.inter(textStyle: theme.bodyLarge),
-        bodyMedium: GoogleFonts.inter(textStyle: theme.bodyMedium),
-        bodySmall: GoogleFonts.inter(textStyle: theme.bodySmall),
-        labelLarge: GoogleFonts.inter(textStyle: theme.labelLarge),
-        labelMedium: GoogleFonts.inter(textStyle: theme.labelMedium),
-        labelSmall: GoogleFonts.inter(textStyle: theme.labelSmall),
-      );
+  /// The app's font, one family of three weights (`pubspec.yaml`): a style given another weight with `copyWith`, or
+  /// inheriting the family, takes that weight's own file
+  static const _font = 'Inter';
+
+  /// Inter's own spacing. A style that says nothing takes Material's, made for Roboto (up to half a pixel between two
+  /// letters): the texts looked loose and names were cut that fit.
+  static const _spacing = 0.0;
 
   static ThemeData _build(Brightness brightness) {
     final light = brightness == Brightness.light;
@@ -163,24 +169,24 @@ abstract final class AppTheme {
       error: colors.cancelled,
     );
 
-    final base = ThemeData(useMaterial3: true, brightness: brightness, colorScheme: scheme);
-    final textTheme = _inter(base.textTheme).apply(bodyColor: text, displayColor: text).copyWith(
-          headlineSmall: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.4),
-          titleLarge: GoogleFonts.inter(fontSize: 21, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.3),
-          titleMedium: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.2),
-          titleSmall: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: text),
-          bodyLarge: GoogleFonts.inter(fontSize: 16, color: text),
-          bodyMedium: GoogleFonts.inter(fontSize: 15, color: text),
-          bodySmall: GoogleFonts.inter(fontSize: 13, color: colors.muted),
-          labelLarge: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: text),
-          labelMedium: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: colors.muted),
+    final base = ThemeData(useMaterial3: true, brightness: brightness, colorScheme: scheme, fontFamily: _font);
+    final textTheme = base.textTheme.apply(bodyColor: text, displayColor: text).copyWith(
+          headlineSmall: TextStyle(fontFamily: _font, fontSize: 24, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.4),
+          titleLarge: TextStyle(fontFamily: _font, fontSize: 21, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.3),
+          titleMedium: TextStyle(fontFamily: _font, fontSize: 17, fontWeight: FontWeight.w600, color: text, letterSpacing: -0.2),
+          titleSmall: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text, letterSpacing: _spacing),
+          bodyLarge: TextStyle(fontFamily: _font, fontSize: 16, color: text, letterSpacing: _spacing),
+          bodyMedium: TextStyle(fontFamily: _font, fontSize: 15, color: text, letterSpacing: _spacing),
+          bodySmall: TextStyle(fontFamily: _font, fontSize: 13, color: colors.muted, letterSpacing: _spacing),
+          labelLarge: TextStyle(fontFamily: _font, fontSize: 15, fontWeight: FontWeight.w600, color: text, letterSpacing: _spacing),
+          labelMedium: TextStyle(fontFamily: _font, fontSize: 13, fontWeight: FontWeight.w500, color: colors.muted, letterSpacing: _spacing),
+          labelSmall: base.textTheme.labelSmall?.copyWith(color: text, letterSpacing: _spacing),
         );
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(999));
 
     return base.copyWith(
       extensions: [colors],
       textTheme: textTheme,
-      primaryTextTheme: _inter(base.primaryTextTheme),
       scaffoldBackgroundColor: page,
       canvasColor: page,
       splashFactory: InkSparkle.splashFactory,
@@ -217,8 +223,8 @@ abstract final class AppTheme {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radius), borderSide: BorderSide(color: primary, width: 1.5)),
-        hintStyle: GoogleFonts.inter(color: colors.muted, fontSize: 16),
-        labelStyle: GoogleFonts.inter(color: colors.muted),
+        hintStyle: TextStyle(fontFamily: _font, color: colors.muted, fontSize: 16),
+        labelStyle: TextStyle(fontFamily: _font, color: colors.muted),
         prefixIconColor: colors.muted,
       ),
       dividerTheme: DividerThemeData(color: outline, thickness: 0.5, space: 1),
@@ -228,7 +234,7 @@ abstract final class AppTheme {
         // Controls drawn by their outline: 3:1, where the scheme's outline is a hairline
         side: BorderSide(color: colors.controlOutline),
         shape: pill,
-        labelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: text),
+        labelStyle: TextStyle(fontFamily: _font, fontSize: 14, fontWeight: FontWeight.w500, color: text),
         iconTheme: IconThemeData(color: text, size: 18),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         showCheckmark: false,
@@ -243,12 +249,19 @@ abstract final class AppTheme {
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? page : text,
           ),
-          textStyle: WidgetStatePropertyAll(GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600)),
+          textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: _font, fontSize: 14, fontWeight: FontWeight.w600)),
+        ),
+      ),
+      // Off, a switch is drawn by its outline and its thumb: Material's are the scheme's outline, a hairline here
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) => states.isEmpty ? colors.controlOutline : null),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) || states.contains(WidgetState.disabled) ? null : colors.controlOutline,
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: light ? const Color(0xFF1F242B) : const Color(0xFF2C323A),
-        contentTextStyle: GoogleFonts.inter(color: Colors.white, fontSize: 15),
+        contentTextStyle: TextStyle(fontFamily: _font, color: Colors.white, fontSize: 15),
         actionTextColor: brandDark,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -257,7 +270,7 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: primary,
           foregroundColor: scheme.onPrimary,
-          textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 16),
+          textStyle: TextStyle(fontFamily: _font, fontWeight: FontWeight.w600, fontSize: 16),
           shape: pill,
           minimumSize: const Size(double.infinity, 52),
         ),
@@ -268,14 +281,14 @@ abstract final class AppTheme {
           backgroundColor: colors.card,
           side: BorderSide(color: colors.controlOutline),
           shape: pill,
-          textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: TextStyle(fontFamily: _font, fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primary,
           shape: pill,
-          textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: TextStyle(fontFamily: _font, fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(

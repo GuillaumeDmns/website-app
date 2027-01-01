@@ -26,13 +26,13 @@ void main() {
       expect(departureLabel(at(const Duration(seconds: 20)), now), "À l'arrêt");
       // One scale: À quai, then En approche within the minute, then the minutes
       expect(departureLabel(at(const Duration(seconds: 45)), now), 'En approche');
-      expect(departureLabel(at(const Duration(seconds: 65)), now), '1 min');
+      expect(departureLabel(at(const Duration(seconds: 65)), now), '1\u00a0min');
       expect(inSentence('À quai'), 'à quai');
       expect(inSentence("À l'arrêt"), "à l'arrêt");
       expect(inSentence('En approche'), 'en approche');
-      expect(inSentence('3 min'), '3 min');
+      expect(inSentence('3\u00a0min'), '3\u00a0min');
       expect(inSentence('09:15'), '09:15');
-      expect(departureLabel(at(const Duration(minutes: 3, seconds: 50)), now), '3 min');
+      expect(departureLabel(at(const Duration(minutes: 3, seconds: 50)), now), '3\u00a0min');
       expect(departureLabel(at(const Duration(minutes: 75)), now), '09:15');
       expect(departureLabel(at(const Duration(minutes: 3), status: DepartureStatus.cancelled), now), 'Supprimé');
     });
@@ -45,8 +45,8 @@ void main() {
     });
 
     test('formats distances, durations and fares', () {
-      expect(formatDistance(250), '250 m');
-      expect(formatDistance(1234), '1,2 km');
+      expect(formatDistance(250), '250\u00a0m');
+      expect(formatDistance(1234), '1,2\u00a0km');
       expect(formatDuration(12 * 60 + 20), '12 min');
       expect(formatDuration(65 * 60), '1 h 05');
       expect(formatFare(255), '2,55 €');
@@ -63,9 +63,9 @@ void main() {
     setUp(() => useLocale(const Locale('en')));
 
     test('formats numbers the English way', () {
-      expect(formatDistance(1234), '1.2 km');
+      expect(formatDistance(1234), '1.2\u00a0km');
       expect(formatFare(255), '€2.55');
-      expect(departureLabel(at(const Duration(minutes: 3)), now), '3 min');
+      expect(departureLabel(at(const Duration(minutes: 3)), now), '3\u00a0min');
       expect(formatDay(DateTime(2026, 10, 13, 9), now), 'Tue, Oct 13');
     });
   });

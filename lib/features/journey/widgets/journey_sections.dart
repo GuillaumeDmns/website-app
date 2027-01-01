@@ -13,6 +13,7 @@ import '../../../core/widgets/line_badge.dart';
 import '../../../l10n/l10n.dart';
 import '../../bikes/bike_widgets.dart';
 import '../../daily_trips/daily_trip_widgets.dart';
+import '../../go/go_guidance.dart';
 import '../journey_labels.dart';
 import '../journey_providers.dart';
 import '../journey_retime.dart';
@@ -103,7 +104,8 @@ class JourneySectionTile extends StatelessWidget {
           SectionKind.car => [context.l10n.sectionCar, formatDuration(section.duration), ?distance],
           SectionKind.transfer => [context.l10n.goTransferWalk(formatDuration(section.duration))],
           _ => [context.l10n.walkFor(formatDuration(section.duration)), ?distance],
-        }.join(' · ');
+          // No line starts with the mark
+        }.join('\u00a0· ');
         final label = switch (waitAfter) {
           final wait? when wait >= 60 => '$move, ${context.l10n.waitAfterMove(formatDuration(wait))}',
           _ => move,
@@ -144,7 +146,8 @@ class JourneySectionTile extends StatelessWidget {
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.turn_right, size: 18),
+                              // GO's arrows: the way it turns, and where the walk starts
+                              leading: Icon(step.offset == 0 ? Icons.navigation_outlined : turnIcon(step.direction), size: 18),
                               title: Text(step.instruction),
                             ),
                         ],
@@ -200,7 +203,7 @@ class _BikeShareTile extends ConsumerWidget {
     final distance = section.length == null || section.length == 0 ? '' : ' (${formatDistance(section.length!)})';
 
     Widget stationRow(JourneyPoint? point, BikeStation? live, {required bool start}) => TimelineRow(
-      color: velibColor,
+      color: context.colors.bike,
       time: formatClock(start ? section.departure : section.arrival),
       dot: true,
       child: InkWell(
@@ -229,7 +232,7 @@ class _BikeShareTile extends ConsumerWidget {
       children: [
         stationRow(section.from, take, start: true),
         TimelineRow(
-          color: velibColor,
+          color: context.colors.bike,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(

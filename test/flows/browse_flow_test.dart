@@ -24,6 +24,7 @@ import 'package:website_app/features/stops/widgets/stop_line_chips.dart';
 
 import '../support/fake_live_journey.dart';
 import '../support/memory_store.dart';
+import '../support/fake_backend.dart';
 import '../support/samples.dart';
 import '../support/standard_backend.dart';
 import '../support/test_app.dart';
@@ -144,7 +145,7 @@ void main() {
     // From where the user is, about 10 m: an address only how far
     expect(find.byIcon(Icons.local_pharmacy_outlined), findsOneWidget);
     // In minutes on foot, as every distance of the app (audit H6)
-    expect(find.text('Boulevard de Sébastopol · ${currentL10n.minutesOnFoot(2)}'), findsOneWidget);
+    expect(find.text('Boulevard de Sébastopol\u00a0· ${currentL10n.minutesOnFoot(2)}'), findsOneWidget);
     expect(find.text(currentL10n.minutesOnFoot(6)), findsOneWidget);
 
     // Its page, the one of every place: its name and street, then the way there
@@ -224,6 +225,20 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a search without result says what can be searched, and the long press on the map', (tester) async {
+    final backend = standardBackend()..on('GET', '/api/v2/search', (_) => FakeResponse(const SearchResult(places: [], lines: []).toJson()));
+    await pumpApp(tester, backend);
+    await tapOn(tester, find.text(currentL10n.homeSearchHint));
+    await tester.enterText(find.byType(TextField), 'xyzzy');
+    await settle(tester);
+
+    expect(find.text(currentL10n.noResults), findsOneWidget);
+    expect(find.text(currentL10n.noResultsHint), findsOneWidget);
+    expect(find.text(currentL10n.noResultsMapHint), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('the traffic summary leads to the traffic of every line', (tester) async {
     final backend = standardBackend();
     await pumpApp(tester, backend);
@@ -232,7 +247,7 @@ void main() {
     await scrollTo(tester, find.byType(TrafficSummaryCard));
     expect(find.descendant(of: find.byType(TrafficSummaryCard), matching: find.textContaining('perturbée')), findsOneWidget);
     await tapOn(tester, find.byType(TrafficSummaryCard));
-    expect(find.textContaining('Métro 1 : trafic interrompu'), findsWidgets);
+    expect(find.textContaining('Trafic interrompu'), findsWidgets);
     // Bus lines under their own title, the ones around the user
     expect(find.textContaining('ligne de bus perturbée'), findsOneWidget);
     // The RER A in works: the works sign on its badge, not a severity dot, and said so to a screen reader (the
