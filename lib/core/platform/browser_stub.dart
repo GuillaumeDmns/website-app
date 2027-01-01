@@ -2,7 +2,7 @@
 
 Future<void> keepScreenOn(bool on) async {}
 
-Future<bool> share(String title, String url) async => false;
+Future<bool> share(String title, String url, {String? text}) async => false;
 
 void reload() {}
 

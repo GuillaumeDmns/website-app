@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,7 +124,10 @@ void main() {
     expect(find.byType(VehicleRide), findsOneWidget);
     expect(find.text(currentL10n.vehicleFollow), findsNothing);
     expect(overlay(tester).follow, isNotNull);
-    await tapOn(tester, find.text(currentL10n.vehicleFollowStop));
+    // Esc as the system's Back: following stops, the page stays
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.byType(VehicleScreen), findsOneWidget);
     expect(find.text(currentL10n.vehicleFollow), findsOneWidget);
     expect(overlay(tester).follow, isNull);
 

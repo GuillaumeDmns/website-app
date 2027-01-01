@@ -22,6 +22,7 @@ import 'journey_labels.dart';
 import 'journey_providers.dart';
 import 'journey_request.dart';
 import 'journey_retime.dart';
+import 'journey_share.dart';
 import 'station_accesses.dart';
 import 'widgets/journey_map.dart';
 import 'widgets/journey_sections.dart';
@@ -257,10 +258,8 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                 icon: const Icon(Icons.ios_share),
                 onPressed: () => shareLink(
                   context,
-                  title: context.l10n.journeyShareTitle(
-                    journey.sections.firstOrNull?.from?.name ?? '',
-                    journey.sections.lastOrNull?.to?.name ?? '',
-                  ),
+                  title: journeyShareTitle(journey),
+                  text: journeyShareText(journey, now),
                   location: Routes.journeyDetailOf((request ?? const JourneyRequest()).forSharing(planned), planned),
                 ),
               ),
