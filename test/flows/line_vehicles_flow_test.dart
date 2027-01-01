@@ -149,6 +149,9 @@ void main() {
     expect(page, findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle(tester);
+    backend.get('/api/v2/lines/C01371/vehicles', vehicles);
+    container.invalidate(lineVehiclesProvider);
+    await settle(tester);
 
     // Both ways, a metro's directions run side by side: one path, the other direction's only where it serves other
     // stops (a bus's two ways are both drawn, often by other streets); one direction, its own
