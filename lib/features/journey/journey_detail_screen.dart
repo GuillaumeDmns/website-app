@@ -258,10 +258,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                 icon: const Icon(Icons.ios_share),
                 onPressed: () => shareLink(
                   context,
-                  title: context.l10n.journeyShareTitle(
-                    journey.sections.firstOrNull?.from?.name ?? '',
-                    journey.sections.lastOrNull?.to?.name ?? '',
-                  ),
+                  title: journeyShareTitle(journey),
                   text: journeyShareText(journey, now),
                   location: Routes.journeyDetailOf((request ?? const JourneyRequest()).forSharing(planned), planned),
                 ),

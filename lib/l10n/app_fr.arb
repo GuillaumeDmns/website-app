@@ -566,6 +566,8 @@
       }
     }
   },
+  "journeyShareTitleTo": "Itinéraire vers {to}",
+  "@journeyShareTitleTo": {"placeholders": {"to": {"type": "String"}}},
   "journeyShareTitle": "Itinéraire {from} → {to}",
   "@journeyShareTitle": {
     "placeholders": {

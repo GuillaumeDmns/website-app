@@ -25,7 +25,8 @@ void main() {
     await tapOn(tester, find.byTooltip(currentL10n.share));
 
     final [title, times, train, link] = shared.single.split('\n');
-    expect(title, startsWith('Itinéraire '));
+    // From here: where it goes alone
+    expect(title, startsWith('Itinéraire vers '));
     expect(times, matches(RegExp(r'^(demain, )?\d\d:\d\d → \d\d:\d\d · Métro 1')));
     expect(train, matches(RegExp(r'^Direction .+ à \d\d:\d\d depuis Châtelet$')));
     expect(Uri.parse(link).path, '/journey/detail');

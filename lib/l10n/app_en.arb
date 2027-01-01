@@ -216,6 +216,7 @@
   "co2": "{grams} g CO₂",
   "journeyShareRide": "Towards {destination} at {time} from {stop}",
   "journeyShareTitle": "Journey {from} → {to}",
+  "journeyShareTitleTo": "Journey to {to}",
   "go": "GO",
   "goResume": "Resume GO",
   "waitFor": "Wait {duration}",

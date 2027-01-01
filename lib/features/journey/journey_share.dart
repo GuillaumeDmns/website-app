@@ -4,6 +4,16 @@ import '../../core/utils/time_format.dart';
 import '../../l10n/l10n.dart';
 import 'journey_labels.dart';
 
+/// `Itinéraire Maison → Nation`. "Ma position" says nothing to who receives it: `Itinéraire vers Nation`, and a journey
+/// back to it ends at a point on the map, as its link says.
+String journeyShareTitle(JourneyOption journey) {
+  final from = journey.sections.firstOrNull?.from?.name ?? '';
+  final to = journey.sections.lastOrNull?.to?.name ?? '';
+  final here = currentL10n.myLocation;
+  final end = to == here ? currentL10n.pointOnMap : to;
+  return from == here ? currentL10n.journeyShareTitleTo(end) : currentL10n.journeyShareTitle(from, end);
+}
+
 /// What a shared journey says over its link, at the times its page shows: `18:12 → 18:47 · RER A, métro 1` (its day
 /// before when it isn't today), then the first train to catch, `Direction Nation à 18:20 depuis Châtelet`; one without
 /// public transport its duration and distance alone, `35 min à pied · 2,4 km`

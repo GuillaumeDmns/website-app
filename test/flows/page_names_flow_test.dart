@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:website_app/app/page_names.dart';
 import 'package:website_app/app/routes.dart';
+import 'package:website_app/core/location/position_feed.dart';
 import 'package:website_app/features/journey/journey_request.dart';
 import 'package:website_app/l10n/l10n.dart';
 
@@ -62,7 +63,9 @@ void main() {
 
   testWidgets('every page of the app has a name of its own, but the home page', (tester) async {
     final names = windowNames(tester);
-    await pumpApp(tester, standardBackend(), overrides: [pagesNameWindowProvider.overrideWithValue(true)]);
+    // The on-board page listens to the device's position
+    final feed = PositionFeed(open: (_) => const Stream.empty());
+    await pumpApp(tester, standardBackend(), overrides: [pagesNameWindowProvider.overrideWithValue(true)], positionFeed: feed);
     final app = currentL10n.appTitle;
     final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
     final place = JourneyPlace.stopArea(name: gareDeLyon.name, id: gareDeLyon.id, lat: gareDeLyon.lat, lon: gareDeLyon.lon);

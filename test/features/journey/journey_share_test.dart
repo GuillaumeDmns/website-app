@@ -23,6 +23,15 @@ void main() {
     walk(at(27), 480, from: point(nation), to: address),
   ]);
 
+  test("where it goes, never the sender's own position", () {
+    useLocale(const Locale('fr'));
+    final here = JourneyPoint(name: currentL10n.myLocation, lat: 48.86, lon: 2.34);
+    final to = byTrain.sections.last.to!.name;
+    expect(journeyShareTitle(journey([walk(start, 480, from: here, to: point(nation))])), 'Itinéraire vers Nation');
+    expect(journeyShareTitle(journey([walk(start, 480, from: point(nation), to: here)])), 'Itinéraire Nation → Point sur la carte');
+    expect(journeyShareTitle(journey([walk(start, 480, from: point(chatelet)), ...byTrain.sections.skip(1)])), 'Itinéraire Châtelet → $to');
+  });
+
   test('its times, its lines in order, then the first train to catch', () {
     useLocale(const Locale('fr'));
     expect(journeyShareText(byTrain, now), '${clock(0)} → ${clock(35)} · RER A, métro 1\nDirection Boissy-Saint-Léger à ${clock(8)} depuis Châtelet');
