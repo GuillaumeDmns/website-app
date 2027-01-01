@@ -266,7 +266,7 @@ class _GuessRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  vehicle == null ? l10n.towards(guess.way.branch.headsign) : vehicleTitle(vehicle.name, vehicle.destination ?? guess.way.branch.headsign),
+                  vehicle == null ? l10n.towards(guess.way.branch.headsign) : vehicleTitle(vehicle.name, vehicle.destination ?? guess.way.branch.headsign, line: line),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
