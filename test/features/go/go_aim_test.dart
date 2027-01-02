@@ -135,11 +135,11 @@ void main() {
         (_) => FakeResponse([if (!go.now().isBefore(at(7, 20))) DepartedRide(trainNumber: 'A', aimedTime: at(6), leftAt: at(6, 20)).toJson()]));
     // Rough positions of someone standing in the station, the first precise one on the platform at 6:20
     for (var second = 0; second <= 15; second += 5) {
-      go.fix(6, second, accuracy: 45);
+      go.fix(6, second, accuracy: 80, along: second.toDouble());
       await pumpEventQueue();
     }
     for (var second = 20; second <= 150; second += 5) {
-      go.fix(6, second);
+      go.fix(6, second, along: second % 10);
       if (second % 30 == 20) {
         go.list([if (second < 50) a, b]);
       }
