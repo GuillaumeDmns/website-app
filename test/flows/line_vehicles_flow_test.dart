@@ -26,7 +26,7 @@ void main() {
   testWidgets('vehicles glide along the line, pointing the way they go', (tester) async {
     final backend = standardBackend();
     final now = DateTime.now().toUtc();
-    backend.get('/api/v2/lines/C01371/vehicles', [
+    final vehicles = [
       // Halfway from Châtelet to Gare de Lyon, two minutes late
       Vehicle(
         id: 'moving',
@@ -67,7 +67,8 @@ void main() {
         progress: 0.4,
         expectedAt: now.add(const Duration(seconds: 80)),
       ).toJson(),
-    ]);
+    ];
+    backend.get('/api/v2/lines/C01371/vehicles', vehicles);
     await pumpApp(tester, backend);
 
     await tapOn(tester, find.text('Châtelet'));
@@ -136,10 +137,20 @@ void main() {
       await tester.pump();
     }
     expect(reached(), isTrue);
+    // The next fetch gives the vehicles in another order: still on the same one
+    backend.get('/api/v2/lines/C01371/vehicles', vehicles.reversed.toList());
+    container.invalidate(lineVehiclesProvider);
+    await settle(tester);
+    expect(reached(), isTrue);
+    // What Enter asks in a browser, unlike on the other platforms
+    expect(Actions.maybeFind<ButtonActivateIntent>(FocusManager.instance.primaryFocus!.context!), isNotNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(tester);
     expect(page, findsOneWidget);
     await tester.binding.handlePopRoute();
+    await settle(tester);
+    backend.get('/api/v2/lines/C01371/vehicles', vehicles);
+    container.invalidate(lineVehiclesProvider);
     await settle(tester);
 
     // Both ways, a metro's directions run side by side: one path, the other direction's only where it serves other

@@ -770,9 +770,12 @@ class _VehicleMarks {
     final tapWidth = math.max(LineVehicleMark.size, 40.0);
     const box = LineVehicleMark.length;
     final kept = <String, Widget>{};
+    final keyed = <String>{};
     final widgets = [
       for (final (:at, :mark) in _marks())
         Positioned(
+          // Its vehicle's: the one reached with the keyboard stays it when the next fetch gives them in another order
+          key: keyed.add(mark.vehicles.first.id) ? ValueKey(mark.vehicles.first.id) : null,
           left: at.dx - tapWidth / 2,
           top: at.dy - box / 2,
           width: tapWidth,
