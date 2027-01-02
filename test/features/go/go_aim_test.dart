@@ -124,6 +124,37 @@ void main() {
     go.controller.stop();
   });
 
+  test('on the platform between the time announced and when the train really left: neither late for it nor still waiting for '
+      'it, the next one aimed at', () async {
+    final a = train('A', at(6), at(6), platform: '2');
+    final b = train('B', at(12), at(12), platform: '4');
+    final go = await harness([a, b]);
+    GoState state() => go.container.read(goControllerProvider)!;
+    // Measured leaving 20 s after its time, as a train's feed says a minute later
+    go.backend.on('GET', '/api/v2/lines/*/departed',
+        (_) => FakeResponse([if (!go.now().isBefore(at(7, 20))) DepartedRide(trainNumber: 'A', aimedTime: at(6), leftAt: at(6, 20)).toJson()]));
+    // Rough positions of someone standing in the station, the first precise one on the platform at 6:20
+    for (var second = 0; second <= 15; second += 5) {
+      go.fix(6, second, accuracy: 45);
+      await pumpEventQueue();
+    }
+    for (var second = 20; second <= 150; second += 5) {
+      go.fix(6, second);
+      if (second % 30 == 20) {
+        go.list([if (second < 50) a, b]);
+      }
+      go.controller.tick();
+      await pumpEventQueue();
+    }
+    final onPlatform = state().tracker.onPlatformAt(state().progress)!;
+    expect(onPlatform.isAfter(at(6)), isTrue);
+    expect(onPlatform.isBefore(at(6, 35)), isTrue);
+    expect(state().progress.phase, GoPhase.waiting);
+    expect(state().progress.issue, isNull);
+    expect(state().vehicle?.trainNumber, 'B');
+    go.controller.stop();
+  });
+
   test('a direct train arriving first aimed at instead of the planned stopping one: said as such, a metro is not', () async {
     final stopping = train('135000', at(6), at(6), platform: 'A', mission: 'POPE');
     final direct = train('134000', at(8), at(8), platform: 'C', mission: 'PEBU', perStop: 1);

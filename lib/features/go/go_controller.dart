@@ -1206,12 +1206,14 @@ class GoController extends Notifier<GoState?> {
     // platform or gone (principle 8: the real time may say a train gone a minute before it leaves, or drop it a while)
     final gone = waitingHere && leaves.isBefore(now);
     final onPlatform = state.tracker.onPlatformAt(progress);
-    if (gone && (onPlatform == null || onPlatform.isAfter(leaves))) {
-      return;
-    }
     final belief = progress.belief;
-    if (gone && (belief == null || belief.step != of.step || belief.goneWithout(now) == null)) {
-      return;
+    if (gone) {
+      // When it left as the belief has it, the time `GoTracker._wait` compares with too: with the time announced instead,
+      // a user on the platform between the two was neither late for it nor let go of it
+      final leftAt = belief == null || belief.step != of.step ? null : belief.goneWithout(now);
+      if (leftAt == null || onPlatform == null || onPlatform.isAfter(leftAt)) {
+        return;
+      }
     }
     // Never one the belief says left without the user (a train said at the stop a minute and more after it left)
     final candidates = belief == null || belief.step != of.step ? rides : [for (final ride in rides) if (!belief.notTaken(ride.departure, now)) ride];

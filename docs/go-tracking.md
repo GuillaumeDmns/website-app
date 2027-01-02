@@ -246,6 +246,10 @@ tells, at its speed:
   - **let go** when they were on the platform before it left: no alert, the next one simply aimed at
     (`GoController._retarget`). Unsure, nothing changes: they may be on it, late at the platform or gone.
 
+  Both compare with the same time, when it left as the belief has it, never the one announced: La Défense, 1 January
+  2027, the user out of the RER A between the two (the L announced leaving at 14:58:06, measured at 14:58:13) was neither
+  late for it nor let go of it, and GO waited a quarter of an hour for a train gone.
+
   A departure gone without the user (`notTaken`) is never aimed at again.
 
 Also while waiting: `delay-<step>` when the vehicle is ≥ 3 min late, `soon-<step>` within 2 min, `cancel-<step>`,
